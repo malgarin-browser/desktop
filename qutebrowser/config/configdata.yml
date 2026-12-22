@@ -2568,7 +2568,7 @@ url.default_page:
   type: FuzzyUrl
   default: https://start.duckduckgo.com/
   desc: >-
-    Page to open if :open -t/-b/-w is used without URL.
+    Page to open with :malgarin-new-tab or when :open -t/-b/-w is used without a URL.
 
     Use `about:blank` for a blank page.
 
@@ -3690,7 +3690,7 @@ bindings.default:
       ?: cmd-set-text ?
       ":": "cmd-set-text :"
       ga: open -t
-      <Ctrl-T>: open -t
+      <Ctrl-T>: malgarin-new-tab
       <Ctrl-N>: open -w
       <Ctrl-Shift-N>: open -p
       d: tab-close
@@ -3878,6 +3878,7 @@ bindings.default:
         all no-3rdparty never ;; reload
     insert:
       <Ctrl-E>: edit-text
+      <Ctrl-T>: malgarin-new-tab
       <Shift-Ins>: insert-text -- {primary}
       <Escape>: mode-leave
       <Shift-Escape>: fake-key <Escape>
