@@ -1,0 +1,20 @@
+= 0001 · Start from qutebrowser 3.7.0
+
+*Accepted* · Desktop foundations
+
+== Why
+
+Malgarin's configuration was tested against qutebrowser 3.7.0.
+Starting from the development branch would bring in 58 more commits and make
+it harder to separate upstream changes from migration bugs.
+
+== Decision
+
+Start `dev` and `main` at https://github.com/qutebrowser/qutebrowser/releases/tag/v3.7.0[v3.7.0].
+Keep an unmodified copy of the upstream development branch in `upstream`.
+
+== Trade-off
+
+We gain a repeatable starting point but must review upstream fixes separately.
+Bring updates through `sync/` branches into `dev`. Assess security fixes as they
+arrive rather than waiting for the next release.

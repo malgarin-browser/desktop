@@ -1,4 +1,6 @@
-Please report security bugs to [security@qutebrowser.org](mailto:security@qutebrowser.org).
-(or if GPG encryption is desired, contact me@the-compiler.org with GPG ID [0x916EB0C8FD55A072](https://www.the-compiler.org/pubkey.asc)).
+# Report a vulnerability
 
-Alternatively, [report a vulnerability](https://github.com/qutebrowser/qutebrowser/security/advisories/new) via GitHub's [private reporting feature](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing/privately-reporting-a-security-vulnerability).
+[Send a private report to Malgarin](https://github.com/malgarin-browser/desktop/security/advisories/new).
+Include the affected version, impact and steps to reproduce. Keep sensitive details out of public issues and discussions.
+
+If the problem also affects unmodified qutebrowser, [notify upstream privately](https://github.com/qutebrowser/qutebrowser/security/policy).

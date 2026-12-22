@@ -1,0 +1,26 @@
+name: Propose a design
+description: Open a request for comments (RFC) before a substantial change.
+title: "RFC: "
+labels: ["rfc"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Who needs this?
+      description: Describe one situation where the current design gets in the way.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What should change?
+      description: Walk through the new behavior. A sketch or example helps.
+    validations:
+      required: true
+  - type: textarea
+    id: tradeoffs
+    attributes:
+      label: What would we give up?
+      description: Compare an alternative. Note any privacy or upstream merge costs.
+    validations:
+      required: true
