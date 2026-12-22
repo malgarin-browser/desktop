@@ -1,1 +1,5 @@
-<!-- Thanks for submitting a pull request! Please pick a descriptive title (not just "issue 12345"). If there is an open issue associated to your PR, please add a line like "Closes #12345" somewhere in the PR description (outside of this comment) -->
+**What changed and why?**
+<!-- Link the issue or proposal. Use “Closes #…” only when this finishes the work. -->
+
+**How did you check it?**
+<!-- Include the result. For visual changes, show before and after without private data. -->

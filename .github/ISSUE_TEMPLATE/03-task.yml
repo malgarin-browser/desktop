@@ -1,0 +1,18 @@
+name: Plan a task
+description: Define a change that is ready to implement.
+labels: ["task"]
+body:
+  - type: textarea
+    id: scope
+    attributes:
+      label: What needs to change?
+      description: Keep it to one outcome. Link the decision or discussion if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: How will we know it works?
+      description: Describe what someone can do and what they should see.
+    validations:
+      required: true

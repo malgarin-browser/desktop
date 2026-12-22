@@ -1,5 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: ❓ Support Question
-    url: https://github.com/qutebrowser/qutebrowser/discussions
-    about: Use GitHub's new discussions feature for questions
+  - name: Share an idea
+    url: https://github.com/malgarin-browser/desktop/discussions/categories/ideas
+    about: Describe what you want to do, even without a design in mind.
+  - name: Ask a question
+    url: https://github.com/malgarin-browser/desktop/discussions/categories/q-a
+    about: Get help from the Malgarin community.
+  - name: Report a vulnerability privately
+    url: https://github.com/malgarin-browser/desktop/security/advisories/new
+    about: Send sensitive details directly to the maintainers.

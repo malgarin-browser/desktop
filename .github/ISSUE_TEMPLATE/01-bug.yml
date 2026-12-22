@@ -1,0 +1,29 @@
+name: Report a bug
+description: Tell us what went wrong and how to reproduce it.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report is public. Remove private URLs, paths and account details.
+        [Report security issues privately][security].
+
+        [security]: https://github.com/malgarin-browser/desktop/security/advisories/new
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Start with the window or tab you had open.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened instead of what you expected?
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser version and Linux setup
+      description: Include the build or commit, distribution and Wayland or X11.
