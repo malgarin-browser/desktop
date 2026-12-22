@@ -1,0 +1,45 @@
+name: Malgarin
+
+on:
+  pull_request:
+    branches: [dev]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: malgarin-startup-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  startup:
+    name: Linux startup and session restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            misc/requirements/requirements-pyqt-6.txt
+            misc/requirements/requirements-tests.txt
+      - name: Install Qt and test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends dbus-daemon libegl1 libxkbcommon-x11-0 libxcb-cursor0
+          python -m pip install -r requirements.txt -r misc/requirements/requirements-pyqt-6.txt -r misc/requirements/requirements-tests.txt
+      - name: Open a local page, quit and restore the profile
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_QUICK_BACKEND: software
+          QSG_RHI_BACKEND: 'null'
+          QUTE_QT_WRAPPER: PyQt6
+          PYTEST_QT_API: pyqt6
+        run: >-
+          dbus-run-session -- python -bb -m pytest -q --no-xvfb --qute-backend webengine
+          tests/end2end/test_invocations.py::test_malgarin_startup_restore

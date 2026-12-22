@@ -293,6 +293,46 @@ def test_malgarin_profile(tmp_path, temp_basedir_env):
 
 
 @pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_startup_restore(short_tmpdir):
+    """Run the checkout launcher twice, only opening the local page on the first run."""
+    root = Path(__file__).resolve().parents[2]
+    home = Path(str(short_tmpdir))
+    page = home / 'local.html'
+    env = {
+        **os.environ,
+        'QT_QPA_PLATFORM': 'offscreen',
+        'HOME': str(home),
+        'XDG_CONFIG_HOME': str(home / 'config'),
+        'XDG_DATA_HOME': str(home / 'data'),
+        'XDG_CACHE_HOME': str(home / 'cache'),
+        'XDG_STATE_HOME': str(home / 'state'),
+        'XDG_RUNTIME_DIR': str(home),
+        'PATH': f'{Path(sys.executable).parent}{os.pathsep}{os.environ["PATH"]}',
+    }
+    probe = Path(__file__).resolve().parent / 'data' / 'startup_probe.py'
+    args = [str(root / 'malgarin'), '--no-err-windows', '--basedir', str(home / 'profile'),
+            '--backend', 'webengine', '--qt-wrapper', 'PyQt6',
+            '--set', 'url.start_pages', 'about:blank']
+    args += testutils.SOFTWARE_RENDERING_ARGS
+
+    for stage in ['initial', 'restored']:
+        # Changing the content distinguishes a real reload from stale session data.
+        page.write_text(f'<p>{stage}</p>', encoding='utf-8')
+        urls = [page.as_uri()] if stage == 'initial' else []
+        result = subprocess.run(
+            [*args, *urls, f':config-source "{probe}"'],
+            cwd=home, env=env, check=True, text=True, stdout=subprocess.PIPE, timeout=30)
+        report = result.stdout.splitlines()
+        assert 'Application: malgarin' in report
+        assert f'Package: {root / "qutebrowser"}' in report
+        assert f'URL: {page.as_uri()}' in report
+        assert f'Page: {stage}' in report
+
+
+@pytest.mark.linux
 @pytest.mark.qtwebkit_skip
 def test_temp_profile_cleanup(request, short_tmpdir, quteproc_new):
     """A late WebEngine cache flush must not recreate the temporary profile."""
