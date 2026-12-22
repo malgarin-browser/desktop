@@ -352,7 +352,7 @@
 |<<tabs.width,tabs.width>>|Width (in pixels or as percentage of the window) of the tab bar if it's vertical.
 |<<tabs.wrap,tabs.wrap>>|Wrap when changing tabs.
 |<<url.auto_search,url.auto_search>>|What search to start when something else than a URL is entered.
-|<<url.default_page,url.default_page>>|Page to open if :open -t/-b/-w is used without URL.
+|<<url.default_page,url.default_page>>|Page to open with :malgarin-new-tab or when :open -t/-b/-w is used without a URL.
 |<<url.incdec_segments,url.incdec_segments>>|URL segments where `:navigate increment/decrement` will search for a number.
 |<<url.open_base_url,url.open_base_url>>|Open base URL of the searchengine if a searchengine shortcut is invoked without parameters.
 |<<url.searchengines,url.searchengines>>|Search engines which can be used via the address bar.
@@ -558,6 +558,7 @@ Default:
 - +pass:[insert]+:
 
 * +pass:[&lt;Ctrl-E&gt;]+: +pass:[edit-text]+
+* +pass:[&lt;Ctrl-T&gt;]+: +pass:[malgarin-new-tab]+
 * +pass:[&lt;Escape&gt;]+: +pass:[mode-leave]+
 * +pass:[&lt;Shift-Escape&gt;]+: +pass:[fake-key &lt;Escape&gt;]+
 * +pass:[&lt;Shift-Ins&gt;]+: +pass:[insert-text -- {primary}]+
@@ -607,7 +608,7 @@ Default:
 * +pass:[&lt;Ctrl-Shift-T&gt;]+: +pass:[undo]+
 * +pass:[&lt;Ctrl-Shift-Tab&gt;]+: +pass:[nop]+
 * +pass:[&lt;Ctrl-Shift-W&gt;]+: +pass:[close]+
-* +pass:[&lt;Ctrl-T&gt;]+: +pass:[open -t]+
+* +pass:[&lt;Ctrl-T&gt;]+: +pass:[malgarin-new-tab]+
 * +pass:[&lt;Ctrl-Tab&gt;]+: +pass:[tab-focus last]+
 * +pass:[&lt;Ctrl-U&gt;]+: +pass:[scroll-page 0 -0.5]+
 * +pass:[&lt;Ctrl-V&gt;]+: +pass:[mode-enter passthrough]+
@@ -4653,7 +4654,7 @@ Default: +pass:[naive]+
 
 [[url.default_page]]
 === url.default_page
-Page to open if :open -t/-b/-w is used without URL.
+Page to open with :malgarin-new-tab or when :open -t/-b/-w is used without a URL.
 Use `about:blank` for a blank page.
 
 Type: <<types,FuzzyUrl>>
@@ -4763,7 +4764,7 @@ Format to use for the window title. The same placeholders like for
 
 Type: <<types,FormatString>>
 
-Default: +pass:[{perc}{current_title}{title_sep}qutebrowser]+
+Default: +pass:[{perc}{current_title}{title_sep}Malgarin]+
 
 [[window.transparent]]
 === window.transparent

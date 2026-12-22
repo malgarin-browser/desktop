@@ -292,15 +292,11 @@ def test_malgarin_profile(tmp_path, temp_basedir_env):
         assert not (Path(root) / 'qutebrowser').exists()
 
 
-@pytest.mark.linux
-@pytest.mark.not_frozen
-@pytest.mark.qt6_only
-@pytest.mark.qtwebkit_skip
-def test_malgarin_startup_restore(short_tmpdir):
-    """Run the checkout launcher twice, only opening the local page on the first run."""
+@pytest.fixture
+def run_malgarin(short_tmpdir):
+    """Run the checkout launcher outside the repository with an isolated profile."""
     root = Path(__file__).resolve().parents[2]
     home = Path(str(short_tmpdir))
-    page = home / 'local.html'
     env = {
         **os.environ,
         'QT_QPA_PLATFORM': 'offscreen',
@@ -312,24 +308,63 @@ def test_malgarin_startup_restore(short_tmpdir):
         'XDG_RUNTIME_DIR': str(home),
         'PATH': f'{Path(sys.executable).parent}{os.pathsep}{os.environ["PATH"]}',
     }
-    probe = Path(__file__).resolve().parent / 'data' / 'startup_probe.py'
     args = [str(root / 'malgarin'), '--no-err-windows', '--basedir', str(home / 'profile'),
             '--backend', 'webengine', '--qt-wrapper', 'PyQt6',
             '--set', 'url.start_pages', 'about:blank']
     args += testutils.SOFTWARE_RENDERING_ARGS
 
+    def run(*commands):
+        result = subprocess.run(
+            [*args, *commands],
+            cwd=home, env=env, check=True, text=True, stdout=subprocess.PIPE, timeout=30)
+        return result.stdout.splitlines()
+
+    return run
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_startup_restore(short_tmpdir, run_malgarin):
+    """Run the checkout launcher twice, only opening the local page on the first run."""
+    root = Path(__file__).resolve().parents[2]
+    page = Path(str(short_tmpdir)) / 'local.html'
+    probe = Path(__file__).resolve().parent / 'data' / 'startup_probe.py'
     for stage in ['initial', 'restored']:
         # Changing the content distinguishes a real reload from stale session data.
         page.write_text(f'<p>{stage}</p>', encoding='utf-8')
         urls = [page.as_uri()] if stage == 'initial' else []
-        result = subprocess.run(
-            [*args, *urls, f':config-source "{probe}"'],
-            cwd=home, env=env, check=True, text=True, stdout=subprocess.PIPE, timeout=30)
-        report = result.stdout.splitlines()
+        report = run_malgarin(*urls, f':config-source "{probe}"')
         assert 'Application: malgarin' in report
         assert f'Package: {root / "qutebrowser"}' in report
         assert f'URL: {page.as_uri()}' in report
         assert f'Page: {stage}' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_window_lifecycle(short_tmpdir, run_malgarin):
+    """A new-tab command must stay local to its window across config reloads."""
+    home = Path(str(short_tmpdir))
+    for name in ['first', 'updated']:
+        page = home / f'{name}.html'
+        page.write_text(f'<p>{name}</p>', encoding='utf-8')
+        (home / f'{name}.py').write_text(
+            'config.load_autoconfig(False)\n'
+            'c.tabs.background = True\n'
+            f'c.url.default_page = {page.as_uri()!r}\n', encoding='utf-8')
+
+    probe = Path(__file__).resolve().parent / 'data' / 'window_probe.py'
+    report = run_malgarin('--config-py', str(home / 'first.py'),
+                          ':malgarin-new-tab', f':config-source "{probe}"')
+    assert 'First page: first' in report
+    assert 'Private tabs: 1, regular tabs: 1' in report
+    assert 'Closed controller destroyed: True' in report
+    assert 'New tabs: regular' in report
+    assert 'Active page: updated' in report
 
 
 @pytest.mark.linux

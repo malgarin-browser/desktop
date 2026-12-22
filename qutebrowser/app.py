@@ -34,7 +34,7 @@ from collections.abc import Iterable
 
 from qutebrowser.qt import machinery
 from qutebrowser.qt.widgets import QApplication, QWidget
-from qutebrowser.qt.gui import QDesktopServices, QPixmap, QIcon
+from qutebrowser.qt.gui import QDesktopServices
 from qutebrowser.qt.core import pyqtSlot, QUrl, QObject, QEvent, pyqtSignal, Qt
 
 import qutebrowser
@@ -49,6 +49,7 @@ from qutebrowser.browser.webkit.network import networkmanager
 from qutebrowser.extensions import loader
 from qutebrowser.keyinput import macros, eventfilter
 from qutebrowser.mainwindow import mainwindow, prompt, windowundo
+from qutebrowser.malgarin import application
 from qutebrowser.misc import (ipc, savemanager, sessions, crashsignal,
                               earlyinit, sql, cmdhistory, backendproblem,
                               objects, quitter, nativeeventfilter)
@@ -138,7 +139,7 @@ def init(*, args: argparse.Namespace) -> None:
     objects.qapp.setQuitLockEnabled(False)
     quitter.instance.shutting_down.connect(QApplication.closeAllWindows)
 
-    _init_icon()
+    application.Profile(objects.qapp, config.val)
 
     loader.init()
     loader.load_components()
@@ -164,19 +165,6 @@ def init(*, args: argparse.Namespace) -> None:
 
     log.init.debug("Init done!")
     crashsignal.crash_handler.raise_crashdlg()
-
-
-def _init_icon():
-    """Use the desktop theme's Malgarin icon or the bundled logo."""
-    icon = QIcon.fromTheme(qutebrowser.APP_NAME)
-    if icon.isNull():
-        pixmap = QPixmap()
-        pixmap.loadFromData(resources.read_file_binary('icons/malgarin.png'))
-        icon = QIcon(pixmap)
-    if icon.isNull():
-        log.init.warning("Failed to load icon")
-    else:
-        objects.qapp.setWindowIcon(icon)
 
 
 def _process_args(args):
