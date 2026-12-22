@@ -30,8 +30,10 @@ def origin():
         def do_GET(self):
             self.send_response(200)
             self.send_header('Content-Type', 'text/plain')
-            if self.path.startswith('/set/'):
-                self.send_header('Set-Cookie', f'orbit={self.path[5:]}; Path=/')
+            if self.path == '/set/home':
+                self.send_header('Set-Cookie', 'orbit=home; Path=/')
+            elif self.path == '/set/work':
+                self.send_header('Set-Cookie', 'orbit=work; Path=/')
             self.end_headers()
             cookie = self.headers.get('Cookie', '-')
             self.wfile.write(f'{self.path} {cookie}'.encode('ascii'))
