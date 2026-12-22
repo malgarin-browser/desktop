@@ -18,4 +18,7 @@ __version__ = "3.7.0"
 __version_info__ = tuple(int(part) for part in __version__.split('.'))
 __description__ = "A keyboard-driven, vim-like browser based on Python and Qt."
 
+APP_NAME = "malgarin"
+DISPLAY_NAME = "Malgarin"
+
 basedir = os.path.dirname(os.path.realpath(__file__))

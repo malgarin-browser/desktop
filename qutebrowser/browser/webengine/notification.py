@@ -42,7 +42,7 @@ from qutebrowser.qt.core import (Qt, QObject, QVariant, QMetaType, QByteArray, p
 from qutebrowser.qt.gui import QImage, QIcon, QPixmap
 from qutebrowser.qt.dbus import (QDBusConnection, QDBusInterface, QDBus, QDBusServiceWatcher,
                           QDBusArgument, QDBusMessage, QDBusError)
-from qutebrowser.qt.widgets import QSystemTrayIcon
+from qutebrowser.qt.widgets import QApplication, QSystemTrayIcon
 
 if TYPE_CHECKING:
     # putting these behind TYPE_CHECKING also means this module is importable
@@ -52,7 +52,7 @@ if TYPE_CHECKING:
 from qutebrowser.config import config
 from qutebrowser.misc import objects
 from qutebrowser.utils import (
-    qtutils, log, utils, debug, message, objreg, resources, urlutils
+    qtutils, log, utils, debug, message, objreg, urlutils
 )
 from qutebrowser.qt import sip
 
@@ -962,7 +962,7 @@ class DBusNotificationAdapter(AbstractNotificationAdapter):
             # Include the origin in case the user wants to do different things
             # with different origin's notifications.
             "x-qutebrowser-origin": origin_url_str,
-            "desktop-entry": "org.qutebrowser.qutebrowser",
+            "desktop-entry": QApplication.desktopFileName(),
         }
 
         is_useful_origin = self._should_include_origin(origin_url)
@@ -970,8 +970,7 @@ class DBusNotificationAdapter(AbstractNotificationAdapter):
             hints["x-kde-origin-name"] = origin_url_str
 
         if icon.isNull():
-            filename = 'icons/qutebrowser-64x64.png'
-            icon = QImage.fromData(resources.read_file_binary(filename))
+            icon = QApplication.windowIcon().pixmap(64, 64).toImage()
 
         key = self._quirks.icon_key or "image-data"
         data = self._convert_image(icon)
@@ -1016,7 +1015,7 @@ class DBusNotificationAdapter(AbstractNotificationAdapter):
             replaces_id = 0  # 0 is never a valid ID according to the spec
 
         reply = self._call_notify_wrapper(
-            appname="qutebrowser",
+            appname=QApplication.applicationDisplayName(),
             replaces_id=_as_uint32(replaces_id),
             icon="",  # we use image-data and friends instead
             title=self._get_title_arg(qt_notification.title()),
@@ -1050,6 +1049,9 @@ class DBusNotificationAdapter(AbstractNotificationAdapter):
 
         https://specifications.freedesktop.org/notification-spec/latest/ar01s05.html#icons-and-images-formats
         """
+        if qimage.isNull():
+            return None
+
         bits_per_color = 8
         has_alpha = qimage.hasAlphaChannel()
         if has_alpha:

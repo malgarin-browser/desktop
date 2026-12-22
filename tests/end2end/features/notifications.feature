@@ -12,7 +12,7 @@ Feature: Notifications
         When I run :click-element id show-button
         Then the javascript message "notification shown" should be logged
         And 1 notification should be presented
-        # qutebrowser logo
+        # Application icon
         And the notification should have image dimensions 64x64
 
     Scenario: Notification containing escaped characters

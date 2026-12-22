@@ -17,4 +17,8 @@ Keep a project’s tabs in a **Space**. Preview a link without leaving your page
 
 We're moving these features from a qutebrowser configuration into a standalone browser. **The fork is still at the foundations stage**, not a Malgarin release.
 
+### Run from source
+
+With Python 3.10+, PyQt6, QtWebEngine, Jinja2 and PyYAML installed, run `./malgarin` from the checkout. Malgarin keeps its own profile alongside qutebrowser. Use `./malgarin --temp-basedir` for a disposable session.
+
 [Report a bug](https://github.com/malgarin-browser/desktop/issues/new?template=01-bug.yml) · [Share an idea](https://github.com/malgarin-browser/desktop/discussions/categories/ideas) · [Propose a design](https://github.com/malgarin-browser/desktop/issues/new?template=02-rfc.yml) · [Contribute](CONTRIBUTING.asciidoc)

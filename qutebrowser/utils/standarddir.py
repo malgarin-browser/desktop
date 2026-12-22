@@ -14,6 +14,7 @@ import tempfile
 from typing import Optional
 from collections.abc import Iterator
 
+import qutebrowser
 from qutebrowser.qt.core import QStandardPaths
 from qutebrowser.qt.widgets import QApplication
 
@@ -37,7 +38,7 @@ class _Location(enum.Enum):
     config_py = enum.auto()
 
 
-APPNAME = 'qutebrowser'
+APPNAME = qutebrowser.APP_NAME
 
 
 class EmptyValueError(Exception):
@@ -211,7 +212,7 @@ def _init_runtime(args: Optional[argparse.Namespace]) -> None:
                 QStandardPaths.StandardLocation.TempLocation)
 
         # This is generic, but per-user.
-        # _writable_location makes sure we have a qutebrowser-specific subdir.
+        # _writable_location makes sure we have an application-specific subdir.
         #
         # For TempLocation:
         # "The returned value might be application-specific, shared among
@@ -358,7 +359,7 @@ def _init_cachedir_tag() -> None:
             with open(cachedir_tag, 'w', encoding='utf-8') as f:
                 f.write("Signature: 8a477f597d28d172789f06886806bc55\n")
                 f.write("# This file is a cache directory tag created by "
-                        "qutebrowser.\n")
+                        f"{qutebrowser.DISPLAY_NAME}.\n")
                 f.write("# For information about cache directory tags, see:\n")
                 f.write("#  https://bford.info/cachedir/\n")
         except OSError:

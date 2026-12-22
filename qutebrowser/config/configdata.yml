@@ -2672,7 +2672,7 @@ window.title_format:
       - current_url
       - protocol
       - audio
-  default: '{perc}{current_title}{title_sep}qutebrowser'
+  default: '{perc}{current_title}{title_sep}Malgarin'
   desc: |
     Format to use for the window title. The same placeholders like for
     `tabs.title.format` are defined.

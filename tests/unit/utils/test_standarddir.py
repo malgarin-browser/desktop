@@ -300,7 +300,7 @@ class TestInitCacheDirTag:
         data = (tmpdir / 'CACHEDIR.TAG').read_text('utf-8')
         assert data == textwrap.dedent("""
             Signature: 8a477f597d28d172789f06886806bc55
-            # This file is a cache directory tag created by qutebrowser.
+            # This file is a cache directory tag created by Malgarin.
             # For information about cache directory tags, see:
             #  https://bford.info/cachedir/
         """).lstrip()

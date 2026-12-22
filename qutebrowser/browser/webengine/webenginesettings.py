@@ -24,7 +24,7 @@ from qutebrowser.browser.webengine import (spell, webenginequtescheme, cookies,
                                            webenginedownloads, notification)
 from qutebrowser.config import config, websettings
 from qutebrowser.config.websettings import AttributeInfo as Attr
-from qutebrowser.misc import pakjoy
+from qutebrowser.misc import objects, pakjoy
 from qutebrowser.utils import (standarddir, qtutils, message, log,
                                urlmatch, usertypes, objreg, version, utils)
 if TYPE_CHECKING:
@@ -513,6 +513,10 @@ def _init_default_profile():
             f"  Real version:  {ua_version}")
 
     _clear_webengine_permissions_json()
+    if objects.args.temp_basedir or objects.args.temp_basedir_restarted:
+        # Chromium can flush its disk cache index after temporary profile cleanup.
+        default_profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)
+
     default_profile.setCachePath(
         os.path.join(standarddir.cache(), 'webengine'))
     default_profile.setPersistentStoragePath(

@@ -15,6 +15,7 @@ import re
 import json
 import platform
 from contextlib import nullcontext as does_not_raise
+from pathlib import Path
 from unittest.mock import ANY
 
 import pytest
@@ -83,7 +84,7 @@ def temp_basedir_env(tmp_path, runtime_tmpdir):
         'webkit-warning-shown = 1',
     ]
 
-    state_file = data_dir / 'qutebrowser' / 'state'
+    state_file = data_dir / 'malgarin' / 'state'
     state_file.parent.mkdir(parents=True)
     state_file.write_text('\n'.join(lines), encoding='utf-8')
 
@@ -271,8 +272,37 @@ def test_version(request):
     assert ok
     assert proc.exitStatus() == QProcess.ExitStatus.NormalExit
 
-    match = re.search(r'^qutebrowser\s+v\d+(\.\d+)', stdout, re.MULTILINE)
+    match = re.search(r'^Malgarin \(qutebrowser v\d+\.\d+', stdout, re.MULTILINE)
     assert match is not None
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+def test_malgarin_profile(tmp_path, temp_basedir_env):
+    """Launching outside the checkout must never pick the system browser."""
+    launcher = Path(__file__).resolve().parents[2] / 'malgarin'
+    result = subprocess.run(
+        [str(launcher), '--version', '--no-err-windows'],
+        cwd=tmp_path, env={**os.environ, **temp_basedir_env},
+        check=True, text=True, stdout=subprocess.PIPE, timeout=10)
+    paths = result.stdout.splitlines()
+    for name, root in temp_basedir_env.items():
+        location = name.split('_')[1].lower()
+        assert f'{location}: {root}/malgarin' in paths
+        assert not (Path(root) / 'qutebrowser').exists()
+
+
+@pytest.mark.linux
+@pytest.mark.qtwebkit_skip
+def test_temp_profile_cleanup(request, short_tmpdir, quteproc_new):
+    """A late WebEngine cache flush must not recreate the temporary profile."""
+    quteproc_new.start(['--temp-basedir'] + _base_args(request.config),
+                       env={'TMPDIR': str(short_tmpdir)})
+    quteproc_new.open_path('data/darkmode/prefers-color-scheme.html')
+    profile, = Path(str(short_tmpdir)).glob('*/data/webengine')
+    quteproc_new.send_cmd(':quit')
+    quteproc_new.wait_for_quit()
+    assert not profile.parents[1].exists()
 
 
 def test_qt_arg(request, quteproc_new, tmp_path):

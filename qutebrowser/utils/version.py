@@ -50,24 +50,6 @@ from qutebrowser.config import config
 if TYPE_CHECKING:
     from qutebrowser.config import websettings
 
-_LOGO = r'''
-         ______     ,,
-    ,.-"`      | ,-` |
-  .^           ||    |
- /    ,-*^|    ||    |
-;    /    |    ||    ;-*```^*.
-;   ;     |    |;,-*`         \
-|   |     |  ,-*`    ,-"""\    \
-|    \   ,-"`    ,-^`|     \    |
- \    `^^    ,-;|    |     ;    |
-  *;     ,-*`  ||    |     /   ;;
-    `^^`` |    ||    |   ,^    /
-          |    ||    `^^`    ,^
-          |  _,"|        _,-"
-          -*`   ****"""``
-
-'''
-
 
 @dataclasses.dataclass
 class DistributionInfo:
@@ -998,9 +980,7 @@ def _config_py_loaded() -> str:
 
 def version_info() -> str:
     """Return a string with various version information."""
-    lines = _LOGO.lstrip('\n').splitlines()
-
-    lines.append("qutebrowser v{}".format(qutebrowser.__version__))
+    lines = [f"{qutebrowser.DISPLAY_NAME} (qutebrowser v{qutebrowser.__version__})"]
     gitver = _git_str()
     if gitver is not None:
         lines.append("Git commit: {}".format(gitver))

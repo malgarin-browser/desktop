@@ -17,7 +17,7 @@ include misc/org.qutebrowser.qutebrowser.desktop
 include misc/org.qutebrowser.qutebrowser.appdata.xml
 include misc/Makefile
 include requirements.txt
-include qutebrowser.py
+include malgarin
 include misc/cheatsheet.svg
 include qutebrowser/config/configdata.yml
 include pytest.ini
