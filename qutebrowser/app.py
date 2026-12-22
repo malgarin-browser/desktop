@@ -66,7 +66,7 @@ from qutebrowser.browser import commands
 def run(args):
     """Initialize everything and run the application."""
     if args.temp_basedir:
-        args.basedir = tempfile.mkdtemp(prefix='qutebrowser-basedir-')
+        args.basedir = tempfile.mkdtemp(prefix=f'{qutebrowser.APP_NAME}-basedir-')
 
     log.init.debug("Main process PID: {}".format(os.getpid()))
 
@@ -80,9 +80,9 @@ def run(args):
     log.init.debug("Initializing application...")
     app = Application(args)
     objects.qapp = app
-    app.setOrganizationName("qutebrowser")
-    app.setApplicationName("qutebrowser")
-    # Default DesktopFileName is org.qutebrowser.qutebrowser, set in `get_argparser()`
+    app.setOrganizationName(qutebrowser.APP_NAME)
+    app.setApplicationName(qutebrowser.APP_NAME)
+    app.setApplicationDisplayName(qutebrowser.DISPLAY_NAME)
     app.setDesktopFileName(args.desktop_file_name)
     app.setApplicationVersion(qutebrowser.__version__)
 
@@ -167,17 +167,12 @@ def init(*, args: argparse.Namespace) -> None:
 
 
 def _init_icon():
-    """Initialize the icon of qutebrowser."""
-    fallback_icon = QIcon()
-    for size in [16, 24, 32, 48, 64, 96, 128, 256, 512]:
-        filename = 'icons/qutebrowser-{size}x{size}.png'.format(size=size)
+    """Use the desktop theme's Malgarin icon or the bundled logo."""
+    icon = QIcon.fromTheme(qutebrowser.APP_NAME)
+    if icon.isNull():
         pixmap = QPixmap()
-        pixmap.loadFromData(resources.read_file_binary(filename))
-        if pixmap.isNull():
-            log.init.warning("Failed to load {}".format(filename))
-        else:
-            fallback_icon.addPixmap(pixmap)
-    icon = QIcon.fromTheme('qutebrowser', fallback_icon)
+        pixmap.loadFromData(resources.read_file_binary('icons/malgarin.png'))
+        icon = QIcon(pixmap)
     if icon.isNull():
         log.init.warning("Failed to load icon")
     else:

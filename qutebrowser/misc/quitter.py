@@ -65,7 +65,7 @@ class Quitter(QObject):
 
     def _compile_modules(self) -> None:
         """Compile all modules to catch SyntaxErrors."""
-        if os.path.basename(sys.argv[0]) == 'qutebrowser':
+        if os.path.basename(sys.argv[0]) == qutebrowser.APP_NAME:
             # Launched via launcher script
             return
         elif hasattr(sys, 'frozen'):
@@ -97,9 +97,9 @@ class Quitter(QObject):
         Return:
             The commandline as a list of strings.
         """
-        if os.path.basename(sys.argv[0]) == 'qutebrowser':
-            # Launched via launcher script
-            args = [sys.argv[0]]
+        if os.path.basename(sys.argv[0]) == qutebrowser.APP_NAME:
+            # A module lookup from the caller's cwd could find stock qutebrowser.
+            args = [os.path.abspath(sys.argv[0])]
         elif hasattr(sys, 'frozen'):
             args = [sys.executable]
         else:

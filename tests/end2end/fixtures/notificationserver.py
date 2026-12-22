@@ -81,7 +81,7 @@ class TestNotificationServer(QObject):
         Checks all constant values and returns a NotificationProperties object for
         values being checked inside test cases.
         """
-        assert appname == "qutebrowser"
+        assert appname == "Malgarin"
         assert icon == ''  # using icon data
         assert actions == ['default', 'Activate']
         assert timeout == -1
@@ -99,7 +99,7 @@ class TestNotificationServer(QObject):
             assert url.scheme() == 'http', value
             assert url.host() == 'localhost', value
 
-        assert hints['desktop-entry'] == 'org.qutebrowser.qutebrowser'
+        assert hints['desktop-entry'] == 'malgarin'
 
         img = self._parse_image(*hints["image-data"])
 

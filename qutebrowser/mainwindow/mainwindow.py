@@ -214,7 +214,7 @@ class MainWindow(QWidget):
         objreg.register('tab-registry', tab_registry, scope='window',
                         window=self.win_id)
 
-        self.setWindowTitle('qutebrowser')
+        self.setWindowTitle(objects.qapp.applicationDisplayName())
         self._vbox = QVBoxLayout(self)
         self._vbox.setContentsMargins(0, 0, 0, 0)
         self._vbox.setSpacing(0)

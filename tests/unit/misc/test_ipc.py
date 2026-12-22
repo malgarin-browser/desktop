@@ -200,7 +200,7 @@ class TestSocketName:
     def test_mac(self, basedir, expected):
         socketname = ipc._get_socketname(basedir)
         parts = socketname.split(os.sep)
-        assert parts[-2] == 'qutebrowser'
+        assert parts[-2] == 'malgarin'
         assert parts[-1] == expected
 
     @pytest.mark.linux
@@ -211,7 +211,7 @@ class TestSocketName:
     ])
     def test_linux(self, basedir, fake_runtime_dir, expected):
         socketname = ipc._get_socketname(basedir)
-        expected_path = str(fake_runtime_dir / 'qutebrowser' / expected)
+        expected_path = str(fake_runtime_dir / 'malgarin' / expected)
         assert socketname == expected_path
 
     # We can't use the fake_flatpak fixture here, because it conflicts with

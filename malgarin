@@ -1,13 +1,15 @@
-#!/usr/bin/env python3
+#!/usr/bin/env -S python3 -I
 
 # SPDX-FileCopyrightText: Freya Bruhin (The Compiler) <mail@qutebrowser.org>
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Simple launcher for qutebrowser."""
+"""Run Malgarin from this checkout, not a system qutebrowser install."""
 
+from pathlib import Path
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 import qutebrowser.qutebrowser
 
 

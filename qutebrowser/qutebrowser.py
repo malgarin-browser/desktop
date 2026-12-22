@@ -45,7 +45,7 @@ from qutebrowser.qt import machinery
 
 def get_argparser():
     """Get the argparse parser."""
-    parser = argparse.ArgumentParser(prog='qutebrowser',
+    parser = argparse.ArgumentParser(prog=qutebrowser.APP_NAME,
                                      description=qutebrowser.__description__)
     parser.add_argument('-B', '--basedir', help="Base directory for all "
                         "storage.")
@@ -66,7 +66,7 @@ def get_argparser():
                                              'tab-silent', 'tab-bg-silent',
                                              'window', 'private-window'],
                         help="How URLs should be opened if there is already a "
-                             "qutebrowser instance running.")
+                             f"{qutebrowser.DISPLAY_NAME} instance running.")
     parser.add_argument('--backend', choices=['webkit', 'webengine'],
                         help="Which backend to use.")
     parser.add_argument('--qt-wrapper', choices=machinery.WRAPPERS,
@@ -75,7 +75,7 @@ def get_argparser():
                         "If both are set, the command line argument takes "
                         "precedence.")
     parser.add_argument('--desktop-file-name',
-                        default="org.qutebrowser.qutebrowser",
+                        default=qutebrowser.APP_NAME,
                         help="Set the base name of the desktop entry for this "
                         "application. Used to set the app_id under Wayland. See "
                         "https://doc.qt.io/qt-6/qguiapplication.html#desktopFileName-prop")
