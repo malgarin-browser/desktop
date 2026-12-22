@@ -9,6 +9,7 @@ from qutebrowser.qt.gui import QIcon, QPixmap
 
 import qutebrowser
 from qutebrowser.mainwindow import mainwindow
+from qutebrowser.malgarin.orbit.registry import Registry
 from qutebrowser.malgarin.window import MalgarinWindow
 from qutebrowser.utils import log, objreg, resources
 
@@ -24,6 +25,7 @@ class Profile(QObject):
     def __init__(self, application: 'app.Application', settings: 'config.ConfigContainer') -> None:
         super().__init__(application)
         self.settings = settings
+        self.orbit = Registry()
         # MainWindow emits this synchronously before callers can open or restore tabs.
         application.new_window.connect(self._on_new_window)
 

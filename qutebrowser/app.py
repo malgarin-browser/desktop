@@ -220,7 +220,10 @@ def process_pos_args(args, via_ipc=False, cwd=None, target_arg=None):
     window: Optional[mainwindow.MainWindow] = None
 
     if via_ipc and (not args or args == ['']):
-        window = mainwindow.get_window(via_ipc=via_ipc, target=new_window_target)
+        # A bare launch activates this profile. An explicit window request or
+        # an empty positional window separator still opens another window.
+        target = new_window_target if args else (target_arg or 'tab')
+        window = mainwindow.get_window(via_ipc=True, target=target)
         _open_startpage(window)
         window.show()
         window.maybe_raise()

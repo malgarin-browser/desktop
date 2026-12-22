@@ -56,7 +56,8 @@ def get_window(*, via_ipc: bool,
     # Try to find the existing tab target if opening in a tab
     if target not in {'window', 'private-window'}:
         window = get_target_window()
-        window.should_raise = target not in {'tab-silent', 'tab-bg-silent'} and not no_raise
+        if window is not None:
+            window.should_raise = target not in {'tab-silent', 'tab-bg-silent'} and not no_raise
 
     is_private = target == 'private-window'
 
@@ -96,9 +97,17 @@ def get_target_window():
     }
     getter = getters[config.val.new_instance_open_target_window]
     try:
-        return getter()
+        window = getter()
     except objreg.NoWindow:
         return None
+    if not window.is_private:
+        return window
+
+    # A normal launch must never surface an existing private session.
+    choose = min if config.val.new_instance_open_target_window == 'first-opened' else max
+    return choose((win for win in objreg.window_registry.values()
+                   if not win.is_private and not win.tabbed_browser.is_shutting_down),
+                  key=lambda win: win.win_id, default=None)
 
 
 _OverlayInfoType = tuple[QWidget, pyqtBoundSignal, bool, str]

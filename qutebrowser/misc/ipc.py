@@ -12,7 +12,7 @@ import binascii
 import hashlib
 from typing import Optional
 
-from qutebrowser.qt.core import pyqtSignal, pyqtSlot, QObject, Qt
+from qutebrowser.qt.core import pyqtSignal, pyqtSlot, QObject, Qt, QStandardPaths
 from qutebrowser.qt.network import QLocalSocket, QLocalServer, QAbstractSocket
 
 import qutebrowser
@@ -66,7 +66,14 @@ def _get_socketname(basedir):
 
     prefix = 'i-' if utils.is_mac else 'ipc-'
     filename = '{}{}'.format(prefix, md5)
-    return os.path.join(standarddir.runtime(), filename)
+    path = os.path.join(standarddir.runtime(), filename)
+    if utils.is_linux and basedir is not None and len(os.fsencode(path)) >= 108:
+        # Deep profile directories can overflow sockaddr_un.sun_path. Keep
+        # the basedir hash and use Qt's private, per-user runtime directory.
+        runtime = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.RuntimeLocation)
+        if runtime:
+            return os.path.join(runtime, qutebrowser.APP_NAME + '-' + filename)
+    return path
 
 
 class Error(Exception):

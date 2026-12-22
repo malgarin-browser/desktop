@@ -1,0 +1,16 @@
+{
+  "icons/*.svg": "Phosphor Core 2.1.1 (MIT, see icons/LICENSE), tinted for Orbit.",
+  "qutebrowser/icons/malgarin.png": {
+    "source": "Hush, original artwork for Malgarin.",
+    "changes": "The sunset and two waves are separated by transparent space."
+  },
+  "planets/mars.png, planets/saturn.png, planets/neptune.png, planets/violet.png, planets/pearl.png, planets/jupiter.png, planets/jade.png": {
+    "source": "Solar System Scope, https://www.solarsystemscope.com/textures/",
+    "license": "CC BY 4.0, https://creativecommons.org/licenses/by/4.0/",
+    "changes": "Projected, relit and recolored planetary maps with rings."
+  },
+  "planets/earth.png": "Earth, cloud and night maps from https://github.com/mrdoob/three.js/tree/dev/examples/textures/planets, projected and relit",
+  "horizon.jpg, atlases/atlas-saturn.png": "Original Orbit star chart and engraved Saturn.",
+  "atlases/atlas-earth.png, atlases/atlas-mars.png, atlases/atlas-neptune.png, atlases/atlas-violet.png, atlases/atlas-pearl.png, atlases/atlas-jupiter.png, atlases/atlas-jade.png": "Engraved reliefs derived from the corresponding planetary maps above, with the same sources and licenses.",
+  "fonts/Geist.ttf": "https://github.com/google/fonts/tree/main/ofl/geist (SIL OFL 1.1, see fonts/OFL.txt)"
+}

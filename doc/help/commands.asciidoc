@@ -94,6 +94,8 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<navigate,navigate>>|Open typical prev/next links or navigate using the URL path.
 |<<nop,nop>>|Do nothing.
 |<<open,open>>|Open a URL in the current/[count]th tab.
+|<<orbit,orbit>>|Choose a profile in Orbit or activate one by shortcut.
+|<<orbit-open,orbit-open>>|Open the current web page in another profile without closing this tab.
 |<<print,print>>|Print the current/[count]th tab.
 |<<process,process>>|Manage processes spawned by qutebrowser.
 |<<quickmark-add,quickmark-add>>|Add a new quickmark.
@@ -1035,6 +1037,24 @@ The tab index to open the URL in.
 
 ==== note
 * This command does not split arguments after the last argument and handles quotes literally.
+
+[[orbit]]
+=== orbit
+Syntax: +:orbit ['shortcut']+
+
+Choose a profile in Orbit or activate one by shortcut.
+
+==== positional arguments
+* +'shortcut'+: Profile to open, e.g. `main`. Omit to manage profiles.
+
+[[orbit-open]]
+=== orbit-open
+Syntax: +:orbit-open 'shortcut'+
+
+Open the current web page in another profile without closing this tab.
+
+==== positional arguments
+* +'shortcut'+: Destination profile in Orbit.
 
 [[print]]
 === print

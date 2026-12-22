@@ -33,7 +33,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends dbus-daemon libegl1 libxkbcommon-x11-0 libxcb-cursor0
           python -m pip install -r requirements.txt -r misc/requirements/requirements-pyqt-6.txt -r misc/requirements/requirements-tests.txt
-      - name: Check startup, session restore and window lifecycle
+      - name: Check startup, session restore, windows and Orbit routing
         env:
           QT_QPA_PLATFORM: offscreen
           QT_QUICK_BACKEND: software
@@ -44,3 +44,5 @@ jobs:
           dbus-run-session -- python -bb -m pytest -q --no-xvfb --qute-backend webengine
           tests/end2end/test_invocations.py::test_malgarin_startup_restore
           tests/end2end/test_invocations.py::test_malgarin_window_lifecycle
+          tests/end2end/test_orbit.py
+          tests/unit/test_orbit_registry.py

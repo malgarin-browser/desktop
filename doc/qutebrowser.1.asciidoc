@@ -43,6 +43,9 @@ show it.
 *-B* 'BASEDIR', *--basedir* 'BASEDIR'::
     Base directory for all storage.
 
+*--profile* 'SHORTCUT'::
+    Open an Orbit profile instead of the default. Use :orbit to create or manage profiles.
+
 *-C* 'CONFIG', *--config-py* 'CONFIG'::
     Path to config.py.
 
@@ -59,7 +62,7 @@ show it.
     Don't restore a session even if one would be restored.
 
 *--target* '{auto,tab,tab-bg,tab-silent,tab-bg-silent,window,private-window}'::
-    How URLs should be opened if there is already a qutebrowser instance running.
+    How URLs should be opened if there is already a Malgarin instance running.
 
 *--backend* '{webkit,webengine}'::
     Which backend to use.
