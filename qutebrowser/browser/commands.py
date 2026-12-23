@@ -450,7 +450,10 @@ class CommandDispatcher:
             raise cmdutils.CommandError("Can't take a tab from the same "
                                         "window")
 
-        self._open(tab.url(), tab=True)
+        # A transfer must create a distinct destination before retiring the source.
+        url = tab.url()
+        urlutils.raise_cmdexc_if_invalid(url)
+        self._tabbed_browser.tabopen(url, background=False, related=False, force_new=True)
         if not keep:
             tabbed_browser.close_tab(tab, add_undo=False, transfer=True)
 
@@ -498,7 +501,7 @@ class CommandDispatcher:
                 raise cmdutils.CommandError(
                     "The window with id {} is not private".format(win_id))
 
-        tabbed_browser.tabopen(self._current_url())
+        tabbed_browser.tabopen(self._current_url(), force_new=True)
         tabbed_browser.window().show()
 
         if not keep:

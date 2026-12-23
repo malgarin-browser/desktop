@@ -326,6 +326,25 @@ def run_malgarin(short_tmpdir):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_tabs(server, run_malgarin):
+    """Exercise real web histories, duplicate decisions and close confirmation."""
+    probe = Path(__file__).resolve().parent / 'data' / 'tabs_probe.py'
+    first = f'http://localhost:{server.port}/data/numbers/1.txt'
+    report = run_malgarin('--set', 'url.default_page', first, first, f':config-source "{probe}"')
+    assert 'Cancel close: original page visible, 0 undo entries' in report
+    assert 'Cancel duplicate: second tab, 0 created' in report
+    assert 'Background: second tab, 0 created' in report
+    assert 'Switch: first tab, 0 created' in report
+    assert 'Yes: first tab, 0 created' in report
+    assert 'No: third tab, 1 created' in report
+    assert 'Restored: 2 tabs, pin at 2, original history intact' in report
+    assert 'Back: two' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_startup_restore(short_tmpdir, run_malgarin):
     """Run the checkout launcher twice, only opening the local page on the first run."""
     root = Path(__file__).resolve().parents[2]

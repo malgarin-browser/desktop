@@ -286,6 +286,7 @@
 |<<keyhint.radius,keyhint.radius>>|Rounding radius (in pixels) for the edges of the keyhint dialog.
 |<<logging.level.console,logging.level.console>>|Level for console (stdout/stderr) logs. Ignored if the `--loglevel` or `--debug` CLI flags are used.
 |<<logging.level.ram,logging.level.ram>>|Level for in-memory logs.
+|<<malgarin.duplicate_tabs,malgarin.duplicate_tabs>>|How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected.
 |<<messages.timeout,messages.timeout>>|Duration (in milliseconds) to show messages in the statusbar for.
 |<<new_instance_open_target,new_instance_open_target>>|How to open links in an existing instance if a new one is launched.
 |<<new_instance_open_target_window,new_instance_open_target_window>>|Which window to choose when opening links as new tabs.
@@ -3755,6 +3756,21 @@ Valid values:
  * +critical+
 
 Default: +pass:[debug]+
+
+[[malgarin.duplicate_tabs]]
+=== malgarin.duplicate_tabs
+How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected.
+Query strings and fragments must match. Addresses with credentials, explicit copies, transfers, session restore and undo always get their own tabs. This setting has no effect with `tabs.tabs_are_windows`.
+
+Type: <<types,String>>
+
+Valid values:
+
+ * +allow+: Always open a new tab.
+ * +switch+: Reuse the matching tab without reloading it.
+ * +ask+: Ask whether to reuse the tab. No opens a copy; Escape cancels.
+
+Default: +pass:[allow]+
 
 [[messages.timeout]]
 === messages.timeout
