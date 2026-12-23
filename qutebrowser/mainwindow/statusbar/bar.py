@@ -13,6 +13,7 @@ from qutebrowser.qt.widgets import QWidget, QHBoxLayout, QStackedLayout, QSizePo
 from qutebrowser.browser import browsertab
 from qutebrowser.config import config, stylesheet
 from qutebrowser.keyinput import modeman
+from qutebrowser.malgarin import icons
 from qutebrowser.utils import usertypes, log, objreg, utils
 from qutebrowser.mainwindow.statusbar import (backforward, command, progress,
                                               keystring, percentage, url,
@@ -99,6 +100,8 @@ def _generate_stylesheet():
 
         QWidget#StatusBar {
             background-color: {{ conf.colors.statusbar.normal.bg }};
+            selection-color: {{ conf.colors.prompts.selected.fg }};
+            selection-background-color: {{ conf.colors.prompts.selected.bg }};
         }
     """
     for flag, option in flags:
@@ -163,7 +166,9 @@ class StatusBar(QWidget):
 
         self._hbox = QHBoxLayout(self)
         self._set_hbox_padding()
-        self._hbox.setSpacing(5)
+        self._hbox.setSpacing(9)
+        self._mode_icon = icons.ModeIcon(private=private)
+        self._hbox.addWidget(self._mode_icon)
 
         self._stack = QStackedLayout()
         self._hbox.addLayout(self._stack)
@@ -334,6 +339,7 @@ class StatusBar(QWidget):
         if mode == usertypes.KeyMode.command:
             log.statusbar.debug("Setting command flag to {}".format(val))
             self._color_flags.command = val
+            self._mode_icon.set_command(val)
         elif mode in [usertypes.KeyMode.prompt, usertypes.KeyMode.yesno]:
             log.statusbar.debug("Setting prompt flag to {}".format(val))
             self._color_flags.prompt = val

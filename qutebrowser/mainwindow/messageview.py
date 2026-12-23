@@ -8,9 +8,11 @@ from typing import Optional
 from collections.abc import MutableSequence
 
 from qutebrowser.qt.core import pyqtSlot, pyqtSignal, Qt
+from qutebrowser.qt.gui import QPaintEvent
 from qutebrowser.qt.widgets import QWidget, QVBoxLayout, QLabel, QSizePolicy
 
 from qutebrowser.config import config, stylesheet
+from qutebrowser.malgarin import icons
 from qutebrowser.utils import usertypes, message
 
 
@@ -32,35 +34,23 @@ class Message(QLabel):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setWordWrap(True)
         self.setTextFormat(text_format)
+        self._icon = {
+            usertypes.MessageLevel.error: 'x-circle',
+            usertypes.MessageLevel.warning: 'warning-circle',
+            usertypes.MessageLevel.info: 'info',
+        }[level]
         qss = """
-            padding-top: 2px;
-            padding-bottom: 2px;
+            padding: 8px 12px 8px 38px;
+            background-color: {{ conf.colors.messages.LEVEL.bg }};
+            color: {{ conf.colors.messages.LEVEL.fg }};
+            font: {{ conf.fonts.messages.LEVEL }};
+            border-left: 3px solid {{ conf.colors.messages.LEVEL.border }};
         """
-        if level == usertypes.MessageLevel.error:
-            qss += """
-                background-color: {{ conf.colors.messages.error.bg }};
-                color: {{ conf.colors.messages.error.fg }};
-                font: {{ conf.fonts.messages.error }};
-                border-bottom: 1px solid {{ conf.colors.messages.error.border }};
-            """
-        elif level == usertypes.MessageLevel.warning:
-            qss += """
-                background-color: {{ conf.colors.messages.warning.bg }};
-                color: {{ conf.colors.messages.warning.fg }};
-                font: {{ conf.fonts.messages.warning }};
-                border-bottom:
-                    1px solid {{ conf.colors.messages.warning.border }};
-            """
-        elif level == usertypes.MessageLevel.info:
-            qss += """
-                background-color: {{ conf.colors.messages.info.bg }};
-                color: {{ conf.colors.messages.info.fg }};
-                font: {{ conf.fonts.messages.info }};
-                border-bottom: 1px solid {{ conf.colors.messages.info.border }}
-            """
-        else:  # pragma: no cover
-            raise ValueError("Invalid level {!r}".format(level))
-        stylesheet.set_register(self, qss, update=False)
+        stylesheet.set_register(self, qss.replace('LEVEL', level.name))
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        super().paintEvent(event)
+        icons.paint(self, self._icon, left=12)
 
     @staticmethod
     def _text_format(info: message.MessageInfo) -> Qt.TextFormat:

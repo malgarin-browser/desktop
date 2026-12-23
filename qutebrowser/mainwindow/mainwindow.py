@@ -149,6 +149,8 @@ class MainWindow(QWidget):
         }
 
         QToolTip {
+            padding: 5px 8px;
+            border: {{ conf.colors.prompts.border }};
             {% if conf.fonts.tooltip %}
                 font: {{ conf.fonts.tooltip }};
             {% endif %}
@@ -161,6 +163,8 @@ class MainWindow(QWidget):
         }
 
         QMenu {
+            padding: 5px;
+            border: {{ conf.colors.prompts.border }};
             {% if conf.fonts.contextmenu %}
                 font: {{ conf.fonts.contextmenu }};
             {% endif %}
@@ -170,6 +174,17 @@ class MainWindow(QWidget):
             {% if conf.colors.contextmenu.menu.fg %}
                 color: {{ conf.colors.contextmenu.menu.fg }};
             {% endif %}
+        }
+
+        QMenu::item {
+            padding: 6px 28px 6px 24px;
+            border-radius: 5px;
+        }
+
+        QMenu::separator {
+            height: 1px;
+            margin: 4px 8px;
+            background-color: {{ conf.colors.prompts.selected.bg }};
         }
 
         QMenu::item:selected {
@@ -322,8 +337,13 @@ class MainWindow(QWidget):
             left = padding
         else:
             size_hint = widget.sizeHint()
-            width = min(size_hint.width(), self.width() - 2 * padding)
-            height = size_hint.height()
+            width = size_hint.width()
+            if centered:
+                # Leave room for typing, but keep prompts inside narrow windows.
+                width = max(width, 42 * widget.fontMetrics().averageCharWidth())
+            width = min(width, self.width() - 2 * padding)
+            height = (widget.heightForWidth(width) if widget.hasHeightForWidth()
+                      else size_hint.height())
             left = (self.width() - width) // 2 if centered else 0
 
         height_padding = 20
@@ -331,26 +351,26 @@ class MainWindow(QWidget):
         if status_position == 'bottom':
             if self.status.isVisible():
                 status_height = self.status.height()
-                bottom = self.status.geometry().top()
+                bottom = self.status.geometry().top() - 1
             else:
                 status_height = 0
-                bottom = self.height()
+                bottom = self.height() - 1
             top = self.height() - status_height - height
             top = qtutils.check_overflow(top, 'int', fatal=False)
             topleft = QPoint(left, max(height_padding, top))
-            bottomright = QPoint(left + width, bottom)
+            bottomright = QPoint(left + width - 1, bottom)
         elif status_position == 'top':
             if self.status.isVisible():
                 status_height = self.status.height()
-                top = self.status.geometry().bottom()
+                top = self.status.geometry().bottom() + 1
             else:
                 status_height = 0
                 top = 0
             topleft = QPoint(left, top)
             bottom = status_height + height
             bottom = qtutils.check_overflow(bottom, 'int', fatal=False)
-            bottomright = QPoint(left + width,
-                                 min(self.height() - height_padding, bottom))
+            bottomright = QPoint(left + width - 1,
+                                 min(self.height() - height_padding, bottom) - 1)
         else:
             raise ValueError("Invalid position {}!".format(status_position))
 
@@ -411,6 +431,9 @@ class MainWindow(QWidget):
         """Resize the completion if related config options changed."""
         if option == 'statusbar.padding':
             self._update_overlay_geometries()
+        elif option == 'fonts.prompts' or option.startswith('fonts.messages.'):
+            # Message labels register for changes after the main window.
+            QTimer.singleShot(0, self._update_overlay_geometries)
         elif option == 'downloads.position':
             self._add_widgets()
         elif option == 'statusbar.position':
@@ -478,6 +501,7 @@ class MainWindow(QWidget):
 
     def _connect_overlay_signals(self):
         """Connect the resize signal and resize everything once."""
+        self.status.resized.connect(self._update_overlay_geometries)
         for widget, signal, centered, padding in self._overlays:
             signal.connect(
                 functools.partial(self._update_overlay_geometry, widget,

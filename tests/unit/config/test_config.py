@@ -481,6 +481,7 @@ class TestConfig:
 
     def test_get(self, conf):
         """Test conf.get() with a QColor (where get/get_obj is different)."""
+        conf.set_obj('colors.completion.category.fg', 'white')
         assert conf.get('colors.completion.category.fg') == QColor('white')
 
     def test_get_for_url(self, conf):
@@ -514,6 +515,7 @@ class TestConfig:
         assert not conf._mutables
 
     def test_get_obj_simple(self, conf):
+        conf.set_obj('colors.completion.category.fg', 'white')
         assert conf.get_obj('colors.completion.category.fg') == 'white'
 
     @pytest.mark.parametrize('option', ['content.headers.custom',
