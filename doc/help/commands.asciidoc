@@ -124,6 +124,18 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<session-save,session-save>>|Save a session.
 |<<set,set>>|Set an option.
 |<<set-mark,set-mark>>|Set a mark at the current scroll position in the current tab.
+|<<space-add,space-add>>|Pin the current tab and file it in a Space without renumbering tabs.
+|<<space-clear,space-clear>>|Clear all tab marks in this window.
+|<<space-create,space-create>>|Create a Space and any missing parents in this window.
+|<<space-delete,space-delete>>|Remove a leaf Space and keep its tabs pinned under the parent.
+|<<space-file,space-file>>|Pin and move marked tabs in native order, as with a drop on a Space heading.
+|<<space-list,space-list>>|List this window's Spaces and counts, including folded descendants.
+|<<space-mark,space-mark>>|Toggle a tab mark or add a range without changing the current page.
+|<<space-mute,space-mute>>|Mute a Space and its descendants, or unmute if all are muted.
+|<<space-remove,space-remove>>|Remove the current tab from its Space, keeping it pinned.
+|<<space-rename,space-rename>>|Rename a Space in place, including the path of each child.
+|<<space-toggle,space-toggle>>|Fold or unfold a Space without switching pages.
+|<<space-undo,space-undo>>|Restore the last Space move's memberships and pin states for surviving tabs.
 |<<spawn,spawn>>|Spawn an external command.
 |<<stop,stop>>|Stop loading in the current/[count]th tab.
 |<<tab-clone,tab-clone>>|Duplicate the current tab.
@@ -1396,6 +1408,134 @@ Set a mark at the current scroll position in the current tab.
 
 ==== positional arguments
 * +'key'+: mark identifier; capital indicates a global mark
+
+[[space-add]]
+=== space-add
+Syntax: +:space-add 'path'+
+
+Pin the current tab and file it in a Space without renumbering tabs.
+
+==== positional arguments
+* +'path'+: An existing Space path.
+
+==== note
+* This command does not split arguments after the last argument and handles quotes literally.
+* With this command, +;;+ is interpreted literally instead of splitting off a second command.
+* This command does not replace variables like +\{url\}+.
+
+[[space-clear]]
+=== space-clear
+Clear all tab marks in this window.
+
+[[space-create]]
+=== space-create
+Syntax: +:space-create 'path'+
+
+Create a Space and any missing parents in this window.
+
+==== positional arguments
+* +'path'+: A name or slash-separated path, e.g. `Work/Research`.
+
+==== note
+* This command does not split arguments after the last argument and handles quotes literally.
+* With this command, +;;+ is interpreted literally instead of splitting off a second command.
+* This command does not replace variables like +\{url\}+.
+
+[[space-delete]]
+=== space-delete
+Syntax: +:space-delete 'path'+
+
+Remove a leaf Space and keep its tabs pinned under the parent.
+
+==== positional arguments
+* +'path'+: A Space with no children.
+
+==== note
+* This command does not split arguments after the last argument and handles quotes literally.
+* With this command, +;;+ is interpreted literally instead of splitting off a second command.
+* This command does not replace variables like +\{url\}+.
+
+[[space-file]]
+=== space-file
+Syntax: +:space-file 'path'+
+
+Pin and move marked tabs in native order, as with a drop on a Space heading.
+
+==== positional arguments
+* +'path'+: An existing destination Space.
+
+==== note
+* This command does not split arguments after the last argument and handles quotes literally.
+* With this command, +;;+ is interpreted literally instead of splitting off a second command.
+* This command does not replace variables like +\{url\}+.
+
+[[space-list]]
+=== space-list
+List this window's Spaces and counts, including folded descendants.
+
+[[space-mark]]
+=== space-mark
+Syntax: +:space-mark ['numbers']+
+
+Toggle a tab mark or add a range without changing the current page.
+
+Ctrl-click toggles a mark. Shift-click extends a visible range.
+
+==== positional arguments
+* +'numbers'+: A native tab number (default: current) or list such as `2-5,8`.
+
+==== note
+* This command does not split arguments after the last argument and handles quotes literally.
+
+[[space-mute]]
+=== space-mute
+Syntax: +:space-mute 'path'+
+
+Mute a Space and its descendants, or unmute if all are muted.
+
+==== positional arguments
+* +'path'+: A Space, including a folded one.
+
+==== note
+* This command does not split arguments after the last argument and handles quotes literally.
+* With this command, +;;+ is interpreted literally instead of splitting off a second command.
+* This command does not replace variables like +\{url\}+.
+
+[[space-remove]]
+=== space-remove
+Remove the current tab from its Space, keeping it pinned.
+
+[[space-rename]]
+=== space-rename
+Syntax: +:space-rename 'path' 'name'+
+
+Rename a Space in place, including the path of each child.
+
+==== positional arguments
+* +'path'+: Existing path. Quote paths and names containing spaces.
+* +'name'+: New name without a slash.
+
+==== note
+* With this command, +;;+ is interpreted literally instead of splitting off a second command.
+* This command does not replace variables like +\{url\}+.
+
+[[space-toggle]]
+=== space-toggle
+Syntax: +:space-toggle 'path'+
+
+Fold or unfold a Space without switching pages.
+
+==== positional arguments
+* +'path'+: Space to toggle.
+
+==== note
+* This command does not split arguments after the last argument and handles quotes literally.
+* With this command, +;;+ is interpreted literally instead of splitting off a second command.
+* This command does not replace variables like +\{url\}+.
+
+[[space-undo]]
+=== space-undo
+Restore the last Space move's memberships and pin states for surviving tabs.
 
 [[spawn]]
 === spawn

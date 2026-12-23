@@ -443,6 +443,34 @@ def test_malgarin_layout(short_tmpdir, run_malgarin):
 
 
 @pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_spaces(short_tmpdir, run_malgarin):
+    """Group copies by tab identity and undo a mixed selection across layouts."""
+    page = Path(str(short_tmpdir)) / 'shared.html'
+    page.write_text('<p>Shared</p>', encoding='utf-8')
+    probe = Path(__file__).resolve().parent / 'data' / 'spaces_probe.py'
+    report = run_malgarin('--set', 'tabs.position', 'left', '--set', 'tabs.show', 'always',
+                          page.as_uri(), f':config-source "{probe}"')
+    assert 'Copies: 4 4 1 4' in report
+    assert 'Range: True True' in report
+    original = 'Studio* Studio/Research* Play* -'
+    assert f'Renamed: {original}' in report
+    for layout in ('Sidebar', 'Cove'):
+        assert f'{layout} fold: True True True' in report
+        assert f'{layout} mute: [1, 2] True' in report
+        assert f'{layout} restore: [] True True True' in report
+    assert 'Mark: 1 True' in report
+    assert 'Mark: 2 True' in report
+    assert 'Cove: True True True' in report
+    assert 'Dropped: Play* Studio/Research* Play* Play*' in report
+    assert 'Order: True True' in report
+    assert f'Undo: {original}' in report
+    assert 'Filed: Archive* Archive* Play* Archive*' in report
+
+
+@pytest.mark.linux
 @pytest.mark.qtwebkit_skip
 def test_temp_profile_cleanup(request, short_tmpdir, quteproc_new):
     """A late WebEngine cache flush must not recreate the temporary profile."""
