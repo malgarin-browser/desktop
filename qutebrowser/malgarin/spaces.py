@@ -58,9 +58,11 @@ class Spaces(QObject):
     marks_changed = pyqtSignal()
     audio_changed = pyqtSignal()
 
-    def __init__(self, browser, parent):
+    def __init__(self, browser, parent, splits):
         super().__init__(parent)
         self.tabs = browser.widget
+        self.splits = splits
+        splits.paired.connect(self._paired)
         self._roots: list[Space] = []
         self._membership: dict[AbstractTab, Space] = {}
         self.marked: set[AbstractTab] = set()
@@ -176,13 +178,24 @@ class Spaces(QObject):
                    for node in self.walk(visible=True))
         return pins, ordinary, visible
 
+    def _paired(self, left, right):
+        if left in self.marked or right in self.marked:
+            self.mark_many((left, right))
+
+    def _with_partners(self, tabs):
+        for tab in tabs:
+            yield tab
+            other = self.splits.partner(tab)
+            if other is not None:
+                yield other
+
     def mark(self, tab):
         self.anchor = tab
-        self.marked.symmetric_difference_update((tab,))
+        self.marked.symmetric_difference_update(self._with_partners((tab,)))
         self.marks_changed.emit()
 
     def mark_many(self, tabs):
-        self.marked.update(tabs)
+        self.marked.update(self._with_partners(tabs))
         self.marks_changed.emit()
 
     def clear(self):
@@ -193,7 +206,7 @@ class Spaces(QObject):
 
     def file(self, tabs, destination: Optional[Space]):
         # Native order, not click order, determines placement even across groups.
-        before = {tab: (tab.data.pinned, self.group(tab)) for tab in tabs
+        before = {tab: (tab.data.pinned, self.group(tab)) for tab in self._with_partners(tabs)
                   if self.group(tab) is not destination}
         if before:
             self._last = before

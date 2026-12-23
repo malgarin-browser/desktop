@@ -6,7 +6,8 @@ from qutebrowser.qt.core import QEvent, QRect, QSize, Qt, QTimer, pyqtSignal
 from qutebrowser.qt.widgets import QBoxLayout, QFrame, QHBoxLayout, QToolButton, QWidget
 
 from qutebrowser.config import config, stylesheet
-from qutebrowser.malgarin import icons, spacemenu
+from qutebrowser.malgarin import icons, spacemenu, splitcommands
+from qutebrowser.malgarin.splits import SplitController
 from qutebrowser.malgarin.tabstrip import TabStrip
 
 
@@ -34,7 +35,8 @@ class TabArea(QWidget):
         self._tabs.setParent(self)
         self._rail = QFrame(self)
         self._rail.setObjectName('tabRail')
-        self._strip = TabStrip(browser, self._rail)
+        splits = SplitController(parent)
+        self._strip = TabStrip(browser, self._rail, splits)
         self._strip.setMinimumSize(1, 1)
         self._layout = QBoxLayout(QBoxLayout.Direction.TopToBottom, self._rail)
         self._layout.setSpacing(3)
@@ -44,6 +46,10 @@ class TabArea(QWidget):
         self._folders.clicked.connect(self._space_menu)
         self._strip.spaces.marks_changed.connect(self._update_marks)
         self._update_marks()
+        self._split = self._button()
+        self._split.setToolTip('Split view')
+        self._split.setAccessibleName('Split view')
+        self._split.clicked.connect(self._split_menu)
         self._tools.addStretch()
         self._new = self._button('malgarin-new-tab')
         self._new.setToolTip('New tab')
@@ -70,6 +76,10 @@ class TabArea(QWidget):
     def _space_menu(self):
         pos = self._folders.mapToGlobal(self._folders.rect().bottomLeft())
         spacemenu.show(self.window(), self._strip.spaces, pos)
+
+    def _split_menu(self):
+        pos = self._split.mapToGlobal(self._split.rect().bottomLeft())
+        splitcommands.show_menu(self.window(), pos)
 
     def _update_marks(self):
         count = len(self._strip.spaces.marked)
@@ -106,6 +116,7 @@ class TabArea(QWidget):
         name = 'rows' if self._strip.sidebar else 'sidebar-simple'
         self._switch.setIcon(icons.glyph(name, color))
         self._folders.setIcon(icons.glyph('folders', color))
+        self._split.setIcon(icons.glyph('columns', color))
         self._new.setIcon(icons.glyph('plus', color))
 
     def _configure(self):

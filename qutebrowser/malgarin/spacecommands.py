@@ -58,7 +58,7 @@ class SpaceCommands(QObject):
                        no_cmd_split=True, no_replace_variables=True)
     @cmdutils.argument('path', completion=_complete)
     def space_add(self, path: str):
-        """Pin the current tab and file it in a Space without renumbering tabs.
+        """Pin and file the current tab or split in a Space without renumbering tabs.
 
         Args:
             path: An existing Space path.
@@ -67,7 +67,7 @@ class SpaceCommands(QObject):
 
     @cmdutils.register(instance='malgarin-spaces', scope='window')
     def space_remove(self):
-        """Remove the current tab from its Space, keeping it pinned."""
+        """Remove the current tab or split from Spaces, keeping its tabs pinned."""
         self.spaces.file((self.spaces.tabs.currentWidget(),), None)
 
     @cmdutils.register(instance='malgarin-spaces', scope='window',
@@ -108,6 +108,7 @@ class SpaceCommands(QObject):
         """Toggle a tab mark or add a range without changing the current page.
 
         Ctrl-click toggles a mark. Shift-click extends a visible range.
+        Marking either side of a split selects both tabs.
 
         Args:
             numbers: A native tab number (default: current) or list such as `2-5,8`.

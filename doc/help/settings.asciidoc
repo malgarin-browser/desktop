@@ -571,6 +571,9 @@ Default:
 
 * +pass:[&#x27;]+: +pass:[mode-enter jump_mark]+
 * +pass:[+]+: +pass:[zoom-in]+
+* +pass:[,V]+: +pass:[cmd-set-text -s :tab-split]+
+* +pass:[,v]+: +pass:[tab-split]+
+* +pass:[,w]+: +pass:[split-focus]+
 * +pass:[-]+: +pass:[zoom-out]+
 * +pass:[.]+: +pass:[cmd-repeat-last]+
 * +pass:[/]+: +pass:[cmd-set-text /]+

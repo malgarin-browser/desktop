@@ -124,7 +124,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<session-save,session-save>>|Save a session.
 |<<set,set>>|Set an option.
 |<<set-mark,set-mark>>|Set a mark at the current scroll position in the current tab.
-|<<space-add,space-add>>|Pin the current tab and file it in a Space without renumbering tabs.
+|<<space-add,space-add>>|Pin and file the current tab or split in a Space without renumbering tabs.
 |<<space-clear,space-clear>>|Clear all tab marks in this window.
 |<<space-create,space-create>>|Create a Space and any missing parents in this window.
 |<<space-delete,space-delete>>|Remove a leaf Space and keep its tabs pinned under the parent.
@@ -132,11 +132,13 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<space-list,space-list>>|List this window's Spaces and counts, including folded descendants.
 |<<space-mark,space-mark>>|Toggle a tab mark or add a range without changing the current page.
 |<<space-mute,space-mute>>|Mute a Space and its descendants, or unmute if all are muted.
-|<<space-remove,space-remove>>|Remove the current tab from its Space, keeping it pinned.
+|<<space-remove,space-remove>>|Remove the current tab or split from Spaces, keeping its tabs pinned.
 |<<space-rename,space-rename>>|Rename a Space in place, including the path of each child.
 |<<space-toggle,space-toggle>>|Fold or unfold a Space without switching pages.
 |<<space-undo,space-undo>>|Restore the last Space move's memberships and pin states for surviving tabs.
 |<<spawn,spawn>>|Spawn an external command.
+|<<split-focus,split-focus>>|Focus the other tab in the current split.
+|<<split-separate,split-separate>>|Separate the current split without closing either tab.
 |<<stop,stop>>|Stop loading in the current/[count]th tab.
 |<<tab-clone,tab-clone>>|Duplicate the current tab.
 |<<tab-close,tab-close>>|Close the current/[count]th tab.
@@ -149,6 +151,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<tab-pin,tab-pin>>|Pin/Unpin the current/[count]th tab.
 |<<tab-prev,tab-prev>>|Switch to the previous tab, or switch [count] tabs back.
 |<<tab-select,tab-select>>|Select tab by index or url/title best match.
+|<<tab-split,tab-split>>|Show another open tab to the right of the current tab.
 |<<tab-take,tab-take>>|Take a tab from another window.
 |<<unbind,unbind>>|Unbind a keychain.
 |<<undo,undo>>|Re-open the last closed tab(s) or window.
@@ -1413,7 +1416,7 @@ Set a mark at the current scroll position in the current tab.
 === space-add
 Syntax: +:space-add 'path'+
 
-Pin the current tab and file it in a Space without renumbering tabs.
+Pin and file the current tab or split in a Space without renumbering tabs.
 
 ==== positional arguments
 * +'path'+: An existing Space path.
@@ -1479,7 +1482,7 @@ Syntax: +:space-mark ['numbers']+
 
 Toggle a tab mark or add a range without changing the current page.
 
-Ctrl-click toggles a mark. Shift-click extends a visible range.
+Ctrl-click toggles a mark. Shift-click extends a visible range. Marking either side of a split selects both tabs.
 
 ==== positional arguments
 * +'numbers'+: A native tab number (default: current) or list such as `2-5,8`.
@@ -1503,7 +1506,7 @@ Mute a Space and its descendants, or unmute if all are muted.
 
 [[space-remove]]
 === space-remove
-Remove the current tab from its Space, keeping it pinned.
+Remove the current tab or split from Spaces, keeping its tabs pinned.
 
 [[space-rename]]
 === space-rename
@@ -1566,6 +1569,14 @@ Given to userscripts as $QUTE_COUNT.
 
 ==== note
 * This command does not split arguments after the last argument and handles quotes literally.
+
+[[split-focus]]
+=== split-focus
+Focus the other tab in the current split.
+
+[[split-separate]]
+=== split-separate
+Separate the current split without closing either tab.
 
 [[stop]]
 === stop
@@ -1719,6 +1730,16 @@ The tab index to focus, starting with 1.
 
 ==== note
 * This command does not split arguments after the last argument and handles quotes literally.
+
+[[tab-split]]
+=== tab-split
+Syntax: +:tab-split ['number']+
+
+Show another open tab to the right of the current tab.
+
+==== positional arguments
+* +'number'+: One-based tab number. Defaults to the next available tab, or the previous one if there is none to the right.
+
 
 [[tab-take]]
 === tab-take

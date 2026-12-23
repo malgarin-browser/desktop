@@ -3749,6 +3749,9 @@ bindings.default:
       ga: open -t
       <Ctrl-T>: malgarin-new-tab
       <Ctrl-Shift-B>: malgarin-layout
+      ",v": tab-split
+      ",V": cmd-set-text -s :tab-split
+      ",w": split-focus
       <Ctrl-N>: open -w
       <Ctrl-Shift-N>: open -p
       d: tab-close
