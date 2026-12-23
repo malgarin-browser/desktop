@@ -82,6 +82,7 @@ class SplitController(QObject):
 
     paired = pyqtSignal(object, object)
     changed = pyqtSignal()
+    ratio_changed = pyqtSignal()
 
     def __init__(self, window):
         super().__init__(window)
@@ -99,6 +100,27 @@ class SplitController(QObject):
         pair = self._pairs.get(tab)
         return pair.other(tab) if pair is not None else None
 
+    @property
+    def has_pairs(self):
+        return bool(self._pairs)
+
+    def pairs(self):
+        return (pair for tab, pair in self._pairs.items() if pair.left is tab)
+
+    def _attach(self, pair):
+        for tab in (pair.left, pair.right):
+            self._pairs[tab] = pair
+            tab.shutting_down.connect(self._closing)
+
+    def restore(self, pairs):
+        """Attach background pairs without selecting them, then show only the active one."""
+        for pair in pairs:
+            if pair.left not in self._pairs and pair.right not in self._pairs:
+                self._attach(pair)
+        if self._pairs:
+            self._sync()
+            self.changed.emit()
+
     def split(self, target):
         source = self.tabs.currentWidget()
         if source is None or source.pending_removal or source in self._pairs:
@@ -106,10 +128,7 @@ class SplitController(QObject):
         if (target is None or target is source or target.pending_removal or
                 target in self._pairs or self.tabs.indexOf(target) < 0):
             raise cmdutils.CommandError('Choose another unpaired tab in this window.')
-        pair = Pair(source, target, source)
-        for tab in (source, target):
-            self._pairs[tab] = pair
-            tab.shutting_down.connect(self._closing)
+        self._attach(Pair(source, target, source))
         self._sync()
         self.paired.emit(source, target)
         self.changed.emit()
@@ -198,6 +217,7 @@ class SplitController(QObject):
     def _resize(self, ratio):
         self.showing.ratio = ratio
         self._layout()
+        self.ratio_changed.emit()
 
     def _layout(self):
         pair = self.showing

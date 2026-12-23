@@ -21,11 +21,12 @@ from qutebrowser.qt.core import pyqtSignal, pyqtSlot, QTimer, QUrl, QPoint
 from qutebrowser.config import config
 from qutebrowser.keyinput import modeman
 from qutebrowser.mainwindow import tabwidget, mainwindow
-from qutebrowser.malgarin import tabs
+from qutebrowser.malgarin import tabs, workspace
+from qutebrowser.malgarin.spaces import Space, Spaces
 from qutebrowser.browser import signalfilter, browsertab, history
 from qutebrowser.utils import (log, usertypes, utils, qtutils,
                                urlutils, message, jinja, version)
-from qutebrowser.misc import quitter, objects
+from qutebrowser.misc import quitter, objects, sessions
 
 
 @dataclasses.dataclass
@@ -34,9 +35,10 @@ class _UndoEntry:
     """Information needed for :undo."""
 
     url: QUrl
-    history: bytes
+    history: bytes | workspace.PendingSession
     index: int
     pinned: bool
+    space: Optional[Space] = None
     created_at: datetime.datetime = dataclasses.field(
         default_factory=datetime.datetime.now)
 
@@ -526,14 +528,15 @@ class TabbedBrowser(QWidget):
             urlutils.invalid_url_error(tab.url(), "saving tab")
         elif add_undo:
             try:
-                history_data = tab.history.private_api.serialize()
+                history_data = tab.data.pending_session or tab.history.private_api.serialize()
             except browsertab.WebTabError:
                 pass  # special URL
             else:
                 entry = _UndoEntry(url=tab.url(),
                                    history=history_data,
                                    index=idx,
-                                   pinned=tab.data.pinned)
+                                   pinned=tab.data.pinned,
+                                   space=self._window().findChild(Spaces).group(tab))
                 if new_undo or not self.undo_stack:
                     self.undo_stack.append([entry])
                 else:
@@ -580,10 +583,15 @@ class TabbedBrowser(QWidget):
                 self._replacement_tab_id = None
                 use_current_tab = False
             else:
-                newtab = self.tabopen(background=False, idx=entry.index)
+                newtab = self.tabopen(background=False, idx=entry.index, in_window=True)
 
-            newtab.history.private_api.deserialize(entry.history)
+            if isinstance(entry.history, workspace.PendingSession):
+                sessions.session_manager.restore_tab(newtab, entry.history.record)
+            else:
+                newtab.history.private_api.deserialize(entry.history)
             newtab.set_pinned(entry.pinned)
+            if entry.space is not None:
+                self._window().findChild(Spaces).reopen(newtab, entry.space)
             newtab.setFocus()
 
     @pyqtSlot('QUrl', bool)
@@ -630,6 +638,7 @@ class TabbedBrowser(QWidget):
             idx: int = None,
             *, force_new: bool = False,
             opener: Optional[browsertab.AbstractTab] = None,
+            in_window: bool = False,
     ) -> Optional[browsertab.AbstractTab]:
         """Open a new tab with a given URL.
 
@@ -650,6 +659,7 @@ class TabbedBrowser(QWidget):
             idx: The index where the new tab should be opened.
             force_new: Allocate a distinct tab for explicit copies and transfers.
             opener: Actual source of a link, independent of tab placement.
+            in_window: Replay a saved tab in its original window regardless of link policy.
 
         Return:
             The opened or reused tab, or None if the request was cancelled.
@@ -668,7 +678,7 @@ class TabbedBrowser(QWidget):
 
         prev_focus = QApplication.focusWidget()
 
-        if config.val.tabs.tabs_are_windows and self.widget.count() > 0:
+        if not in_window and config.val.tabs.tabs_are_windows and self.widget.count() > 0:
             window = mainwindow.MainWindow(private=self.is_private)
             tab = window.tabbed_browser.tabopen(
                 url=url, background=background, related=related)

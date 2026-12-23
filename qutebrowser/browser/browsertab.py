@@ -35,6 +35,7 @@ from qutebrowser.browser import eventfilter, inspector
 from qutebrowser.qt import sip
 
 if TYPE_CHECKING:
+    from qutebrowser.malgarin.workspace import PendingSession
     from qutebrowser.browser import webelem
     from qutebrowser.browser.inspector import AbstractWebInspector
     from qutebrowser.browser.webengine.webview import WebEngineView
@@ -117,6 +118,7 @@ class TabData:
         pinned: Flag to pin the tab.
         is_preview: This view has not yet joined the browser's tab stack.
         sleeping: WebEngine has discarded the background page.
+        pending_session: Saved history awaiting visibility or its first commit.
         fullscreen: Whether the tab has a video shown fullscreen currently.
         netrc_used: Whether netrc authentication was performed.
         input_mode: current input mode for the tab.
@@ -131,6 +133,7 @@ class TabData:
     pinned: bool = False
     is_preview: bool = False
     sleeping: bool = False
+    pending_session: Optional['PendingSession'] = None
     fullscreen: bool = False
     netrc_used: bool = False
     input_mode: usertypes.KeyMode = usertypes.KeyMode.normal
@@ -1188,7 +1191,10 @@ class AbstractTab(QWidget):
             # https://github.com/qutebrowser/qutebrowser/issues/3498
             return
 
-        if not self.data.is_preview and sessions.session_manager is not None:
+        if self.data.pending_session is not None and self.history.current_item().url().isValid():
+            self.data.pending_session = None
+
+        if not self.is_private and not self.data.is_preview and sessions.session_manager is not None:
             sessions.session_manager.save_autosave()
 
         self.load_finished.emit(ok)

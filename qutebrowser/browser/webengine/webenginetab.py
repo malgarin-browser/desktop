@@ -560,7 +560,10 @@ class WebEngineScroller(browsertab.AbstractScroller):
         self._tab.run_js_async(js_code)
 
     def to_point(self, point):
-        js_code = javascript.assemble('window', 'scroll', point.x(), point.y())
+        # Qt's scrollPositionChanged reports zoomed pixels. window.scroll()
+        # expects CSS pixels, for both saved sessions and jump marks.
+        zoom = self._widget.zoomFactor()
+        js_code = javascript.assemble('window', 'scroll', point.x() / zoom, point.y() / zoom)
         self._tab.run_js_async(js_code)
 
     def to_anchor(self, name):
@@ -641,14 +644,7 @@ class WebEngineHistoryPrivate(browsertab.AbstractHistoryPrivate):
         Just load the current URL, see
         https://github.com/qutebrowser/qutebrowser/issues/5359
         """
-        if not items:
-            return
-
-        for i, item in enumerate(items):
-            if item.active:
-                cur_idx = i
-                break
-
+        cur_idx = next((i for i, item in enumerate(items) if item.active), 0)
         url = items[cur_idx].url
         if (url.scheme(), url.host()) == ('qute', 'back') and cur_idx >= 1:
             url = items[cur_idx - 1].url
@@ -656,30 +652,41 @@ class WebEngineHistoryPrivate(browsertab.AbstractHistoryPrivate):
         self._tab.load_url(url)
 
     def load_items(self, items):
-        self._load_items_workaround(items)
+        if not items:
+            return
+        if machinery.IS_QT5:
+            self._load_items_workaround(items)
+            return
 
-    def _load_items_proper(self, items):
-        """Load session items properly.
+        # A normal load suffices unless there's a stack or a redirect to retain.
+        if len(items) == 1 and items[0].url == items[0].original_url:
+            self._restore_view(items[0].user_data)
+            self._tab.load_url(items[0].url)
+            return
 
-        Currently unused, but should be revived.
-        """
-        if items:
-            self._tab.before_load_started.emit(items[-1].url)
-
-        stream, _data, cur_data = tabhistory.serialize(items)
+        stream, _data, current = tabhistory.serialize(items)
+        self._tab.before_load_started.emit(current.url)
         qtutils.deserialize_stream(stream, self._history)
+        self._restore_view(current.user_data)
 
-        @pyqtSlot()
-        def _on_load_finished():
-            self._tab.scroller.to_point(cur_data['scroll-pos'])
+    def _restore_view(self, user_data):
+        """Apply the selected entry's zoom and scroll once its page is ready."""
+        if not user_data:
+            return
+        if 'zoom' in user_data:
+            self._tab.zoom.set_factor(user_data['zoom'])
+        if 'scroll-pos' not in user_data:
+            return
+
+        pos = user_data['scroll-pos']
+
+        @pyqtSlot(bool)
+        def _on_load_finished(ok):
             self._tab.load_finished.disconnect(_on_load_finished)
+            if ok and self._tab.scroller.pos_px() != pos:
+                self._tab.scroller.to_point(pos)
 
-        if cur_data is not None:
-            if 'zoom' in cur_data:
-                self._tab.zoom.set_factor(cur_data['zoom'])
-            if ('scroll-pos' in cur_data and
-                    self._tab.scroller.pos_px() == QPoint(0, 0)):
-                self._tab.load_finished.connect(_on_load_finished)
+        self._tab.load_finished.connect(_on_load_finished)
 
 
 class WebEngineHistory(browsertab.AbstractHistory):
@@ -1360,6 +1367,8 @@ class WebEngineTab(browsertab.AbstractTab):
         self._widget.load(url)
 
     def url(self, *, requested=False):
+        if self.data.pending_session is not None and self.data.sleeping:
+            return self.data.pending_session.url
         page = self._widget.page()
         if requested:
             return page.requestedUrl()
@@ -1406,6 +1415,8 @@ class WebEngineTab(browsertab.AbstractTab):
         self._widget.stop()
 
     def title(self):
+        if self.data.pending_session is not None and self.data.sleeping:
+            return self.data.pending_session.title
         return self._widget.title()
 
     def renderer_process_pid(self) -> int:

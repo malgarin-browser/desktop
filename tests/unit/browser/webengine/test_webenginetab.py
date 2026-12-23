@@ -8,12 +8,14 @@ import logging
 import textwrap
 
 import pytest
+from qutebrowser.qt.core import QDateTime, QPoint, QUrl
 QtWebEngineCore = pytest.importorskip("qutebrowser.qt.webenginecore")
 QWebEnginePage = QtWebEngineCore.QWebEnginePage
 QWebEngineScriptCollection = QtWebEngineCore.QWebEngineScriptCollection
 QWebEngineScript = QtWebEngineCore.QWebEngineScript
 
 from qutebrowser.browser import greasemonkey
+from qutebrowser.misc.sessions import TabHistoryItem
 from qutebrowser.utils import usertypes
 webenginetab = pytest.importorskip(
     "qutebrowser.browser.webengine.webenginetab")
@@ -187,6 +189,58 @@ class TestWebengineScripts:
         source3 = textwrap.dedent(template.lstrip('\n')).format(header="// @name other")
         script3 = greasemonkey.GreasemonkeyScript.parse(source3)
         scripts_helper.inject([script3])
+
+
+@pytest.mark.qt6_only
+class TestSessionHistory:
+
+    def test_duplicate_urls(self, webengine_tab, qtbot):
+        first = QUrl("qute://testdata/data/backforward/1.txt")
+        second = QUrl("qute://testdata/data/backforward/2.txt")
+        original = QUrl("qute://testdata/data/hello.txt")
+        visited = QDateTime.fromMSecsSinceEpoch(1700000000000)
+        items = [
+            TabHistoryItem(first, "Earlier", original_url=original, last_visited=visited),
+            TabHistoryItem(second, "Back"),
+            TabHistoryItem(first, "Selected", active=True),
+            TabHistoryItem(second, "Forward"),
+        ]
+        history = webengine_tab.history
+        with qtbot.wait_signal(webengine_tab.load_finished):
+            history.private_api.load_items(items)
+
+        restored = list(history)
+        assert [item.url() for item in restored] == [first, second, first, second]
+        assert restored[0].title() == "Earlier"
+        assert restored[0].originalUrl() == original
+        assert restored[0].lastVisited() == visited
+        assert history.current_idx() == 2
+        assert webengine_tab.url() == first
+
+        with qtbot.wait_signal(webengine_tab.load_finished):
+            history.forward()
+        assert history.current_idx() == 3
+        assert webengine_tab.url() == second
+        with qtbot.wait_signal(webengine_tab.load_finished):
+            history.back()
+        assert history.current_idx() == 2
+        assert webengine_tab.url() == first
+
+    @pytest.mark.parametrize("with_forward", [False, True])
+    @pytest.mark.parametrize("zoom", [0.75, 1.25])
+    def test_restore_view(self, webengine_tab, qtbot, with_forward, zoom):
+        webengine_tab.container.expose()
+        pos = QPoint(0, 120)
+        items = [TabHistoryItem(
+            QUrl("qute://testdata/data/scroll/simple.html"), "Scrolling",
+            active=True, user_data={"zoom": zoom, "scroll-pos": pos})]
+        if with_forward:
+            items.append(TabHistoryItem(QUrl("about:blank"), "Forward"))
+
+        with qtbot.wait_signal(webengine_tab.load_finished):
+            webengine_tab.history.private_api.load_items(items)
+        assert webengine_tab.zoom.factor() == zoom
+        qtbot.wait_until(lambda: webengine_tab.scroller.pos_px() == pos)
 
 
 class TestFindFlags:

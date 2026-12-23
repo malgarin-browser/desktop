@@ -128,7 +128,9 @@ session.default_name:
 session.lazy_restore:
   type: Bool
   default: false
-  desc: Load a restored tab as soon as it takes focus.
+  desc: >-
+    Wait to load background tabs until selected. Both visible panes of a split
+    load immediately. Sleeping tabs stay asleep on restore even if this is off.
 
 backend:
   type:
@@ -450,7 +452,9 @@ auto_save.session:
   type: Bool
   default: false
   desc: >-
-    Always restore open sites when qutebrowser is reopened.
+    Restore regular windows, tab histories, Spaces and splits on startup.
+    Private windows are excluded. Starting in private mode leaves the saved
+    session and any crash recovery file untouched.
 
     Without this option set, `:wq` (`:quit --save`) needs to be used to save
     open tabs (and restore them), while quitting qutebrowser in any other way

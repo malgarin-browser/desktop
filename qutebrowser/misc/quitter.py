@@ -171,7 +171,7 @@ class Quitter(QObject):
 
         # Save the session if one is given.
         if session is not None:
-            sessions.session_manager.save(session, with_private=True)
+            sessions.session_manager.save(session)
 
         # Make sure we're not accepting a connection from the new process
         # before we fully exited.
@@ -289,7 +289,7 @@ def quit_(save: bool = False,
 
 @cmdutils.register()
 def restart() -> None:
-    """Restart qutebrowser while keeping existing tabs open."""
+    """Restart the browser, restoring regular windows but not private ones."""
     try:
         ok = instance.restart(session='_restart')
     except sessions.SessionError as e:

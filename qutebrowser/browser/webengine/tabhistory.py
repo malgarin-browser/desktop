@@ -2,7 +2,9 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""QWebHistory serializer for QtWebEngine."""
+"""QWebEngineHistory serializer for saved session entries."""
+
+import struct
 
 from qutebrowser.qt.core import QByteArray, QDataStream, QIODevice, QUrl
 
@@ -48,8 +50,12 @@ def _serialize_item(item, stream):
     stream.writeQString(item.title)
 
     ## QByteArray(encodedPageState.data(), encodedPageState.size());
-    # \xff\xff\xff\xff
-    qtutils.serialize_stream(stream, QByteArray())
+    # Blink's ReadPageState accepts a URL-only Pickle (version -1). Its
+    # payload is a version and a length-prefixed string padded to 4 bytes.
+    # Never copy Chromium's live page state, which can contain form data.
+    url = bytes(item.url.toEncoded())
+    padded = (len(url) + 3) & ~3
+    stream.writeBytes(struct.pack(f'=IiI{padded}s', 8 + padded, -1, len(url), url))
 
     ## static_cast<qint32>(entry->GetTransitionType());
     # chromium/ui/base/page_transition_types.h
@@ -78,31 +84,28 @@ def _serialize_item(item, stream):
     stream.writeBool(False)
 
     ## static_cast<qint64>(entry->GetTimestamp().ToInternalValue());
-    # \x00\x00\x00\x00^\x97$\xe7
-    if item.last_visited is None:
-        unix_msecs = 0
+    if item.last_visited is None or not item.last_visited.isValid():
+        nt_usecs = 0
     else:
-        unix_msecs = item.last_visited.toMSecsSinceEpoch()
-    # 11644516800000 is the number of milliseconds from
-    # 1601-01-01T00:00 (Windows NT Epoch) to 1970-01-01T00:00 (UNIX Epoch)
-    nt_usecs = (unix_msecs + 11644516800000) * 1000
+        # Chromium counts microseconds from 1601-01-01 UTC, not the Unix epoch.
+        nt_usecs = (item.last_visited.toMSecsSinceEpoch() + 11644473600000) * 1000
     stream.writeInt64(nt_usecs)
     ## entry->GetHttpStatusCode();
     # \x00\x00\x00\xc8
-    stream.writeInt(200)
+    stream.writeInt32(200)
 
 
 def serialize(items):
     """Serialize a list of TabHistoryItems to a data stream.
 
     Args:
-        items: An iterable of TabHistoryItems.
+        items: A sequence of TabHistoryItems.
 
     Return:
-        A (stream, data, user_data) tuple.
+        A (stream, data, current) tuple.
             stream: The reset QDataStream.
             data: The QByteArray with the raw data.
-            cur_user_data: The user data for the current item or None.
+            current: The selected TabHistoryItem or None for an empty history.
 
     Warning:
         If 'data' goes out of scope, reading from 'stream' will result in a
@@ -110,8 +113,6 @@ def serialize(items):
     """
     data = QByteArray()
     stream = QDataStream(data, QIODevice.OpenModeFlag.ReadWrite)
-    cur_user_data = None
-
     current_idx = None
 
     for i, item in enumerate(items):
@@ -120,22 +121,23 @@ def serialize(items):
                 raise ValueError("Multiple active items ({} and {}) "
                                  "found!".format(current_idx, i))
             current_idx = i
-            cur_user_data = item.user_data
 
-    if items:
-        if current_idx is None:
-            raise ValueError("No active item found!")
-    else:
+    if not items:
         current_idx = -1
+    elif len(items) == 1:
+        # Older --no-history sessions can omit the active marker.
+        current_idx = 0
+    elif current_idx is None:
+        raise ValueError("No active item found!")
 
     ### src/core/web_contents_adapter.cpp serializeNavigationHistory
     #                                          sample data:
     # kHistoryStreamVersion
-    stream.writeInt(HISTORY_STREAM_VERSION)  # \x00\x00\x00\x03
+    stream.writeInt32(HISTORY_STREAM_VERSION)  # \x00\x00\x00\x03
     # count
-    stream.writeInt(len(items))              # \x00\x00\x00\x01
+    stream.writeInt32(len(items))              # \x00\x00\x00\x01
     # currentIndex
-    stream.writeInt(current_idx)             # \x00\x00\x00\x00
+    stream.writeInt32(current_idx)             # \x00\x00\x00\x00
 
     for item in items:
         _serialize_item(item, stream)
@@ -144,4 +146,4 @@ def serialize(items):
     assert dev is not None
     dev.reset()
     qtutils.check_qdatastream(stream)
-    return stream, data, cur_user_data
+    return stream, data, items[current_idx] if items else None

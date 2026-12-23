@@ -374,6 +374,7 @@ Feature: Saving and loading sessions
       windows:
         - tabs:
           - history:
+            - url: about:blank
             - active: true
               title: Simple downloads
               url: http://localhost:*/data/downloads/downloads.html
