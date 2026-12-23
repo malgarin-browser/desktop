@@ -17,10 +17,12 @@ def show(window, spaces, pos, *, folder=None):
     spaces.tabs.tab_removed.connect(menu.close)
     edit = window.status.cmd.cmd_set_text
     current = spaces.tabs.currentWidget()
-    tabs = spaces.marked or (current,)
+    partner = spaces.splits.partner(current)
+    tabs = spaces.marked or ((current, partner) if partner is not None else (current,))
+    subject = 'split' if partner is not None else 'tab'
     if folder is None:
         menu.addAction('New Space…', functools.partial(edit, ':space-create '))
-        title = f'Move {len(tabs)} marked to' if spaces.marked else 'File current tab in'
+        title = f'Move {len(tabs)} marked to' if spaces.marked else f'File current {subject} in'
         destinations = menu.addMenu(title)
         for node in spaces.walk():
             destinations.addAction(node.path.replace('&', '&&'), functools.partial(spaces.file, tabs, node))
@@ -28,7 +30,7 @@ def show(window, spaces, pos, *, folder=None):
         if any(spaces.group(tab) for tab in tabs):
             menu.addAction('Remove from Spaces', functools.partial(spaces.file, tabs, None))
     else:
-        title = 'Move marked tabs here' if spaces.marked else 'File current tab here'
+        title = 'Move marked tabs here' if spaces.marked else f'File current {subject} here'
         menu.addAction(title, functools.partial(spaces.file, tabs, folder))
         menu.addAction('New nested Space…', functools.partial(edit, f':space-create {folder.path}/'))
         menu.addAction('Rename…', functools.partial(edit, f':space-rename {shlex.quote(folder.path)} '))

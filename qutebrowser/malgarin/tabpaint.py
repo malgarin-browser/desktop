@@ -92,7 +92,7 @@ def _draw_icon(painter: QPainter, tab: 'browsertab.AbstractTab', rect: QRect,
 
 
 def draw_tab(painter: QPainter, widget: 'tabwidget.TabWidget', index: int, rect: QRect,
-             *, sidebar: bool, hovered: bool, target: bool) -> None:
+             *, sidebar: bool, hovered: bool, target: bool, paired: bool) -> None:
     """Render the current state of a tab without changing the native tab bar."""
     tab = cast('browsertab.AbstractTab', widget.widget(index))
     pinned = tab.data.pinned
@@ -121,6 +121,9 @@ def draw_tab(painter: QPainter, widget: 'tabwidget.TabWidget', index: int, rect:
             painter.fillRect(cell.left(), cell.top() + 7, 3, cell.height() - 14, accent)
         else:
             painter.fillRect(cell.left() + 7, cell.top(), cell.width() - 14, 3, accent)
+    if paired:
+        for offset in (8, 12):
+            painter.fillRect(cell.right() - offset, cell.top() + 4, 2, 5, accent)
 
     _draw_progress(painter, widget, index, cell, tab)
 

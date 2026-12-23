@@ -17,12 +17,13 @@ class TabStrip(QAbstractScrollArea):
 
     """Lay out pins first, but use native indices for all browser actions."""
 
-    def __init__(self, browser, parent):
+    def __init__(self, browser, parent, splits):
         super().__init__(parent)
         self._tabs = browser.widget
         self._bar = self._tabs.tab_bar()
         self.sidebar = True
-        self.spaces = Spaces(browser, self)
+        self._splits = splits
+        self.spaces = Spaces(browser, self, splits)
         self._cells: dict[int, QRect] = {}
         self._headers: dict[Space, QRect] = {}
         self._hover = self._pressed = self._target = -1
@@ -37,6 +38,7 @@ class TabStrip(QAbstractScrollArea):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.viewport().setAutoFillBackground(False)
 
+        splits.changed.connect(self.viewport().update)
         self.spaces.changed.connect(self.reflow)
         self.spaces.marks_changed.connect(self.viewport().update)
         self.spaces.audio_changed.connect(self.viewport().update)
@@ -144,7 +146,8 @@ class TabStrip(QAbstractScrollArea):
         for i, cell in self._cells.items():
             if cell.intersects(dirty):
                 rect = cell.translated(-offset)
-                tabpaint.draw_tab(painter, self._tabs, i, rect,
+                partner = self._splits.partner(self._tabs.widget(i))
+                tabpaint.draw_tab(painter, self._tabs, i, rect, paired=partner is not None,
                                   sidebar=self.sidebar, hovered=i == self._hover,
                                   target=i == self._target)
                 if self.spaces.marked and self._tabs.widget(i) in self.spaces.marked:
@@ -165,6 +168,9 @@ class TabStrip(QAbstractScrollArea):
                 return True
             if index >= 0 and config.cache['tabs.tooltips']:
                 title = html.escape(self._tabs.page_title(index))
+                partner = self._splits.partner(self._tabs.widget(index))
+                if partner is not None:
+                    title += f'<br>Split with tab {self._tabs.indexOf(partner) + 1}'
                 QToolTip.showText(event.globalPos(), f'<p>{index + 1}: {title}</p>',
                                   self.viewport(), self.tab_rect(index))
                 return True

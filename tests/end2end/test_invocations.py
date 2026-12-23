@@ -446,6 +446,37 @@ def test_malgarin_layout(short_tmpdir, run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_split(short_tmpdir, run_malgarin):
+    """Resize a pair and type into only the focused document across layout changes."""
+    home = Path(str(short_tmpdir))
+    for name in 'ABC':
+        (home / f'{name}.html').write_text(
+            f'<title>{name}</title><input style="position:fixed;inset:0;width:100%;height:100%" '
+            f'oninput="document.title = \'{name}\' + this.value">', encoding='utf-8')
+    probe = Path(__file__).resolve().parent / 'data' / 'split_probe.py'
+    report = run_malgarin('--set', 'tabs.position', 'left', '--set', 'tabs.show', 'always',
+                          '--set', 'input.insert_mode.auto_enter', 'false',
+                          (home / 'A.html').as_uri(), f':config-source "{probe}"')
+    for label in ('Split', 'Dragged', 'Back', 'Clicked', 'Top', 'Side', 'Focused', 'Filed'):
+        layout = 'Cove' if label == 'Top' else 'Sidebar'
+        assert f'{label}: {layout} True True True True True True' in report
+    assert 'Top: A B Cx' in report
+    assert 'Side: A B Cxy' in report
+    assert 'Work True True' in report
+    assert 'Archive True True' in report
+    assert 'Undo pair: True' in report
+    assert 'Survivor filed: True' in report
+    for label in ('Away', 'Separate', 'Closed active', 'Closed inactive'):
+        assert f'{label}: True True True True True' in report
+    assert 'Neighbor: True True' in report
+    assert 'Surviving input: xy' in report
+    assert 'Reloads: 0' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_spaces(short_tmpdir, run_malgarin):
     """Group copies by tab identity and undo a mixed selection across layouts."""
     page = Path(str(short_tmpdir)) / 'shared.html'
