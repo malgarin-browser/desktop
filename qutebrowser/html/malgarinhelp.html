@@ -1,0 +1,19 @@
+{% extends 'malgarin.html' %}
+{% import 'pagecontrols.html' as controls %}
+{% block content %}
+<h1>Malgarin Help</h1>
+<p>Use the keyboard to navigate, group tabs into Spaces and open pages side by side.</p>
+<div class="bar">
+  <a id="quickstart" class="button" href="qute://help/quickstart.html">Getting started</a>
+  <a href="qute://help/commands.html">Commands</a>
+  <a href="qute://help/settings.html">Settings reference</a>
+  <a href="qute://version/">Version info</a>
+</div>
+<h2>Your shortcuts</h2>
+<p>Use these keys in normal mode. Change them in <a href="qute://settings/">Settings</a> or
+   browse <a href="qute://bindings/">all modes</a>.</p>
+{{ controls.keys(actions) }}
+<h2>Commands and settings</h2>
+<p>Type <code>:help :tab-split</code> for a command or <code>:help malgarin.tab_bar</code>
+   for a setting. Both references work offline.</p>
+{% endblock %}

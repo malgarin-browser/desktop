@@ -208,6 +208,27 @@ def test_ram_handler(logger, data, expected):
     assert handler.dump_log() == '\n'.join(expected)
 
 
+def test_private_window_discards_unscoped_logs(monkeypatch, logger, capsys):
+    handler = log.RAMHandler(capacity=-1)
+    monkeypatch.setattr(log, 'ram_handler', handler)
+    monkeypatch.setattr(log, 'private_browsing_used', False)
+    logger.addHandler(handler)
+    logger.addHandler(logging.StreamHandler())
+
+    logger.debug(':open -p https://private.example/')
+    log.private_window_opened()
+    handler.change_log_capacity(10)
+    logger.info('Private title')
+
+    assert not handler._data
+    for html in (True, False):
+        text = handler.dump_log(html=html)
+        assert 'private.example' not in text
+        assert 'Private title' not in text
+        assert 'restart' in text
+    assert 'Private title' in capsys.readouterr().err
+
+
 @pytest.mark.integration
 class TestInitLog:
 

@@ -26,6 +26,7 @@ from qutebrowser.browser.webengine import (webview, webengineelem, tabhistory,
 from qutebrowser.utils import (usertypes, qtutils, log, javascript, utils,
                                resources, message, jinja, debug, version, urlutils)
 from qutebrowser.qt import sip, machinery
+from qutebrowser.malgarin import pages, tabs
 from qutebrowser.misc import objects, miscwidgets
 
 
@@ -1631,6 +1632,9 @@ class WebEngineTab(browsertab.AbstractTab):
 
     @pyqtSlot(usertypes.NavigationRequest)
     def _on_navigation_request(self, navigation):
+        if tabs.activate_saved(self, navigation):
+            navigation.accepted = False
+            return
         super()._on_navigation_request(navigation)
 
         # WORKAROUND for https://bugreports.qt.io/browse/QTBUG-103778
@@ -1653,23 +1657,20 @@ class WebEngineTab(browsertab.AbstractTab):
             navigation.accepted = False
             self.load_url(navigation.url)
 
-        # WORKAROUND for QtWebEngine >= 6.2 not allowing form requests from
-        # qute:// to outside domains.
+        # Submit Home searches via the address editor's URL builder. Chromium
+        # blocks cross-origin form submissions from local schemes.
         if (
-            qtwe_ver >= utils.VersionNumber(6, 2) and
+            navigation.is_main_frame and
             self.url() == QUrl("qute://start/") and
             navigation.navigation_type == navigation.Type.form_submitted and
-            navigation.url.matches(
-                QUrl(config.val.url.searchengines['DEFAULT']),
-                urlutils.FormatOption.REMOVE_QUERY)
+            navigation.url.matches(self.url(), urlutils.FormatOption.REMOVE_QUERY)
         ):
-            log.webview.debug(
-                "Working around qute://start loading issue for "
-                f"{navigation.url.toDisplayString()}")
+            destination = pages.search(navigation.url)
             navigation.accepted = False
             # Using QTimer.singleShot as WORKAROUND for this crashing otherwise
             # with QtWebEngine 6.10: https://bugreports.qt.io/browse/QTBUG-140543
-            QTimer.singleShot(0, functools.partial(self.load_url, navigation.url))
+            if destination is not None:
+                QTimer.singleShot(0, functools.partial(self.load_url, destination))
 
         # WORKAROUND for QtWebEngine 6.2 - 6.5 blocking back/forward navigation too
         if (

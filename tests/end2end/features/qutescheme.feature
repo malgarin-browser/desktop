@@ -6,8 +6,7 @@ Feature: Special qute:// pages
     # :help
 
     Scenario: :help without topic
-        When the documentation is up to date
-        And I run :tab-only
+        When I run :tab-only
         And I run :help
         And I wait until qute://help/index.html is loaded
         Then the following tabs should be open:
@@ -20,8 +19,7 @@ Feature: Special qute:// pages
         Then the error "Invalid help topic foo!" should be shown
 
     Scenario: :help with command
-        When the documentation is up to date
-        And I run :tab-only
+        When I run :tab-only
         And I run :help :back
         And I wait until qute://help/commands.html#back is loaded
         Then the following tabs should be open:
@@ -34,8 +32,7 @@ Feature: Special qute:// pages
         Then the error "Invalid command foo!" should be shown
 
     Scenario: :help with setting
-        When the documentation is up to date
-        And I run :tab-only
+        When I run :tab-only
         And I run :help editor.command
         And I wait until qute://help/settings.html#editor.command is loaded
         Then the following tabs should be open:
@@ -44,8 +41,7 @@ Feature: Special qute:// pages
             """
 
     Scenario: :help with -t
-        When the documentation is up to date
-        And I run :tab-only
+        When I run :tab-only
         And I run :help -t
         And I wait until qute://help/index.html is loaded
         Then the following tabs should be open:
@@ -56,19 +52,17 @@ Feature: Special qute:// pages
 
     # https://github.com/qutebrowser/qutebrowser/issues/2513
     Scenario: Opening link with qute:help
-        When the documentation is up to date
-        And I run :tab-only
+        When I run :tab-only
         And I open qute:help without waiting
-        And I wait for "Changing title for idx 0 to 'qutebrowser help'" in the log
-        And I hint with args "links normal" and follow ls
+        And I wait until qute://help/ is loaded
+        And I run :click-element id quickstart
         Then qute://help/quickstart.html should be loaded
 
     Scenario: Opening a link with qute://help
-        When the documentation is up to date
-        And I run :tab-only
+        When I run :tab-only
         And I open qute://help without waiting
         And I wait until qute://help/ is loaded
-        And I hint with args "links normal" and follow ls
+        And I run :click-element id quickstart
         Then qute://help/quickstart.html should be loaded
 
     Scenario: Opening a link with qute://help/index.html/..

@@ -1,66 +1,27 @@
-{% extends "styled.html" %}
-
+{% extends 'malgarin.html' %}
+{% import 'pagecontrols.html' as controls %}
 {% block style %}
-{{super()}}
-h1 {
-    margin-bottom: 10px;
-}
-
-.url a {
-    color: #444;
-}
-
-th {
-    text-align: left;
-}
-
-.qmarks .name {
-    padding-left: 5px;
-}
-
-.empty-msg {
-    background-color: #f8f8f8;
-    color: #444;
-    display: inline-block;
-    text-align: center;
-    width: 100%;
-}
+.row { display: block; text-decoration: none; color: var(--fg); overflow-wrap: anywhere; }
+.row:hover { color: var(--accent); border-color: var(--accent); }
+.row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.history { margin-top: 2rem; display: inline-block; }
 {% endblock %}
-
 {% block content %}
-
-<h1>Quickmarks</h1>
-
-{% if quickmarks|length %}
-<table class="qmarks">
-    <tbody>
-    {% for name, url in quickmarks %}
-    <tr>
-        <td class="name"><a href="{{url}}">{{name}}</a></td>
-        <td class="url"><a href="{{url}}">{{url}}</a></td>
-    </tr>
-    {% endfor %}
-    </tbody>
-</table>
+<h1>Library</h1>
+{% if bookmarks or quickmarks %}
+  {{ controls.filter('Find a saved page by name or address') }}
+  {% for label, group in [('Bookmarks', bookmarks), ('Quickmarks', quickmarks)] if group %}
+    <section data-group>
+      <h2 id="{{ label | lower }}">{{ label }}</h2>
+      {% for name, url, site in group %}
+        <a data-row class="row" href="{{ url }}"><span>{{ name }}</span><small>{{ url }}</small></a>
+      {% endfor %}
+    </section>
+  {% endfor %}
 {% else %}
-<span class="empty-msg">You have no quickmarks</span>
+  <h2 id="bookmarks">No saved pages yet</h2>
+  <p>Save the current page with <code>:bookmark-add</code>, or give it a short name with
+     <code>:quickmark-save</code>.</p>
 {% endif %}
-
-<h1 id="bookmarks">Bookmarks</h1>
-
-{% if bookmarks|length %}
-<table class="bmarks">
-    <tbody>
-    {% for url, title in bookmarks %}
-    <tr>
-        <td class="name"><a href="{{url}}">{{title | default(url, true)}}</a></td>
-        <td class="url"><a href="{{url}}">{{url}}</a></td>
-    </tr>
-    {% endfor %}
-    </tbody>
-</table>
-{% else %}
-<span class="empty-msg">You have no bookmarks</span>
-{% endif %}
-
+<a class="button history" href="qute://history/">Browsing history</a>
 {% endblock %}

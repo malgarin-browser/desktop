@@ -5,6 +5,7 @@
 """Tests for qutebrowser.misc.crashdialog."""
 
 import os
+import sys
 import pytest
 from qutebrowser.misc import crashdialog
 
@@ -123,3 +124,35 @@ def test_get_environment_vars(monkeypatch, env, expected):
     for k, v in env.items():
         monkeypatch.setenv(k, v)
     assert crashdialog._get_environment_vars() == expected
+
+
+@pytest.mark.usefixtures('state_config', 'config_stub')
+@pytest.mark.parametrize('kind', ['manual', 'exception', 'fatal', 'stderr'])
+def test_private_report(kind, qtbot, monkeypatch, capsys):
+    """Private session data must not reach either the body or the paste title."""
+    monkeypatch.setattr(crashdialog.log, 'private_browsing_used', True)
+    monkeypatch.setattr(crashdialog.version, '_git_str', lambda: 'abc123')
+    monkeypatch.setattr(sys, 'argv', ['malgarin', ':open -p private-argument'])
+    monkeypatch.setenv('QUTE_URL', 'private-environment')
+    pages = [['https://private-page.example/']]
+    commands = [':open private-history']
+    objects = 'private-title'
+    exc = (ValueError, ValueError('private-exception'), None)
+    if kind == 'stderr':
+        crashdialog.dump_exception_info(exc, pages, commands, objects)
+        text = capsys.readouterr().err
+    else:
+        if kind == 'manual':
+            dialog = crashdialog.ReportDialog(pages, commands, objects)
+        elif kind == 'fatal':
+            trace = VALID_CRASH_TEXT.strip().replace('_', ' ')
+            dialog = crashdialog.FatalCrashDialog(
+                False, trace.replace('testfunc', 'private-function'))
+        else:
+            dialog = crashdialog.ExceptionCrashDialog(
+                False, pages, commands, exc, objects)
+        qtbot.add_widget(dialog)
+        text = dialog._debug_log.toPlainText() + dialog._get_paste_title()
+
+    assert 'Malgarin build: abc123' in text
+    assert 'private-' not in text

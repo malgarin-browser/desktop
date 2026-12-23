@@ -1,0 +1,125 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""Malgarin's editable actions, backed by the browser's live key bindings."""
+
+import dataclasses
+
+from qutebrowser.qt.gui import QKeySequence
+
+from qutebrowser.config import config
+from qutebrowser.keyinput import keyutils
+
+
+# The settings page can move these exact commands, never arbitrary command text.
+_LABELS = {
+    'malgarin --edit': 'Edit the current address',
+    'malgarin': 'Search or enter an address',
+    'malgarin --commands': 'Find a command',
+    'malgarin --spaces': 'Switch Spaces',
+    'malgarin-tab-search': 'Search open tabs',
+    'malgarin-new-tab': 'Open a new tab',
+    'malgarin-layout': 'Switch between Sidebar and Cove',
+    'glance': 'Preview a link in Glance',
+    'cmd-set-text -s :trail': 'Search this Trail',
+    'tab-split': 'Split with the next tab',
+    'cmd-set-text -s :tab-split': 'Choose a tab to split with',
+    'split-focus': 'Focus the other split pane',
+    'split-separate': 'Separate split tabs',
+    'orbit': 'Manage profiles in Orbit',
+    'open -t qute://bookmarks/': 'Open the Library',
+    'open -t qute://history/': 'Open History',
+    'open -t qute://settings/': 'Open Settings',
+    'open -t qute://bindings/': 'Open the key guide',
+    'help -t': 'Open Help',
+}
+
+
+@dataclasses.dataclass
+class Action:
+    command: str
+    label: str
+    keys: list[str]
+
+
+def actions() -> list[Action]:
+    """List all editable actions with their current normal-mode keys."""
+    rows = {cmd: Action(cmd, label, []) for cmd, label in _LABELS.items()}
+    for key, command in config.key_instance.get_bindings_for('normal').items():
+        if command in rows:
+            rows[command].keys.append(str(key))
+    return list(rows.values())
+
+
+def _parse(text: str) -> keyutils.KeySequence:
+    if not text.strip() or not text.isprintable():
+        raise ValueError('Enter a shortcut. Use <Space> for the space bar.')
+    try:
+        key = keyutils.KeySequence.parse(text)
+        # The config stores strings, so a lossy conversion could overwrite a
+        # different binding than the one checked for conflicts.
+        if (any(info.is_modifier_key() for info in key) or
+                keyutils.KeySequence.parse(str(key)) != key):
+            raise ValueError('This shortcut cannot be used. Choose another key.')
+    except keyutils.KeyParseError as error:
+        raise ValueError('Invalid shortcut. Check the key name and modifiers.') from error
+    return key
+
+
+def _modes(command: str, source: keyutils.KeySequence | None) -> dict[
+        str, dict[keyutils.KeySequence, str]]:
+    """Resolve the current row, including a matching insert-mode shortcut."""
+    normal = config.key_instance.get_bindings_for('normal')
+    if (source is None and command in normal.values() or
+            source is not None and normal.get(source) != command):
+        raise ValueError('This shortcut has changed. Reload the page and try again.')
+    defaults = config.val.bindings.default
+    insert = config.key_instance.get_bindings_for('insert')
+    modes = {'normal': normal}
+    if source is not None:
+        if insert.get(source) == command:
+            modes['insert'] = insert
+    elif command in defaults['insert'].values() and command not in insert.values():
+        # Reassigning an unbound action should restore its usual modes.
+        modes['insert'] = insert
+    return modes
+
+
+def _check_conflicts(mode: str, bindings: dict[keyutils.KeySequence, str],
+                     source: keyutils.KeySequence | None, target: keyutils.KeySequence) -> None:
+    # An exact match fires immediately, making any longer chain unreachable.
+    for key in bindings:
+        if key == source:
+            continue
+        if (key.matches(target) != QKeySequence.SequenceMatch.NoMatch or
+                target.matches(key) != QKeySequence.SequenceMatch.NoMatch):
+            raise ValueError(f'This shortcut conflicts with {key} in {mode} mode.')
+
+
+def rebind(command: str, old: str, new: str) -> None:
+    """Move one shortcut and its insert-mode counterpart in a single config change."""
+    if command not in _LABELS:
+        raise ValueError('This action cannot be changed here.')
+    source = _parse(old) if old else None
+    target = _parse(new)
+    modes = _modes(command, source)
+    if source == target:
+        return
+    for mode, bindings in modes.items():
+        _check_conflicts(mode, bindings, source, target)
+
+    defaults = config.val.bindings.default
+    overrides = config.instance.get_obj('bindings.commands')
+    for mode in modes:
+        changes = overrides.setdefault(mode, {})
+        if source is not None:
+            if source in defaults[mode]:
+                changes[str(source)] = None
+            else:
+                del changes[str(source)]
+        if defaults[mode].get(target) == command:
+            changes.pop(str(target), None)
+        else:
+            changes[str(target)] = command
+        if not changes:
+            del overrides[mode]
+    config.instance.set_obj('bindings.commands', overrides, save_yaml=True)

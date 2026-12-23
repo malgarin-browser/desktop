@@ -288,7 +288,7 @@
 |<<logging.level.ram,logging.level.ram>>|Level for in-memory logs.
 |<<malgarin.accent,malgarin.accent>>|Accent for native browser controls, as a six-digit hex color.
 |<<malgarin.appearance,malgarin.appearance>>|Color scheme for the browser interface. This does not change website colors.
-|<<malgarin.duplicate_tabs,malgarin.duplicate_tabs>>|How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected.
+|<<malgarin.duplicate_tabs,malgarin.duplicate_tabs>>|How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected. Selecting a saved page from Home or the Library switches to its open tab.
 |<<malgarin.online_suggestions,malgarin.online_suggestions>>|Send typed searches from the Malgarin address editor to DuckDuckGo or Google for suggestions when it is the default search engine. Requests start after three characters and a short pause. Private windows, tab searches, Spaces and commands never request suggestions.
 |<<malgarin.sleep_indicator,malgarin.sleep_indicator>>|Mark sleeping tabs with a dashed ring in Sidebar and Cove.
 |<<malgarin.sleep_keep_audio,malgarin.sleep_keep_audio>>|Keep audio playing in background tabs. Calls and sharing stay protected.
@@ -568,11 +568,13 @@ Default:
 * +pass:[&lt;Return&gt;]+: +pass:[hint-follow]+
 - +pass:[insert]+:
 
+* +pass:[&lt;Ctrl-,&gt;]+: +pass:[open -t qute://settings/]+
 * +pass:[&lt;Ctrl-E&gt;]+: +pass:[edit-text]+
 * +pass:[&lt;Ctrl-K&gt;]+: +pass:[malgarin]+
 * +pass:[&lt;Ctrl-L&gt;]+: +pass:[malgarin --edit]+
 * +pass:[&lt;Ctrl-Shift-A&gt;]+: +pass:[malgarin-tab-search]+
 * +pass:[&lt;Ctrl-Shift-B&gt;]+: +pass:[malgarin-layout]+
+* +pass:[&lt;Ctrl-Shift-K&gt;]+: +pass:[open -t qute://bindings/]+
 * +pass:[&lt;Ctrl-Shift-P&gt;]+: +pass:[malgarin --commands]+
 * +pass:[&lt;Ctrl-Shift-S&gt;]+: +pass:[malgarin --spaces]+
 * +pass:[&lt;Ctrl-T&gt;]+: +pass:[malgarin-new-tab]+
@@ -584,7 +586,9 @@ Default:
 * +pass:[&#x27;]+: +pass:[mode-enter jump_mark]+
 * +pass:[+]+: +pass:[zoom-in]+
 * +pass:[,V]+: +pass:[cmd-set-text -s :tab-split]+
+* +pass:[,b]+: +pass:[open -t qute://bookmarks/]+
 * +pass:[,g]+: +pass:[glance]+
+* +pass:[,h]+: +pass:[open -t qute://history/]+
 * +pass:[,t]+: +pass:[cmd-set-text -s :trail]+
 * +pass:[,v]+: +pass:[tab-split]+
 * +pass:[,w]+: +pass:[split-focus]+
@@ -615,6 +619,7 @@ Default:
 * +pass:[&lt;Alt-8&gt;]+: +pass:[tab-focus 8]+
 * +pass:[&lt;Alt-9&gt;]+: +pass:[tab-focus -1]+
 * +pass:[&lt;Alt-m&gt;]+: +pass:[tab-mute]+
+* +pass:[&lt;Ctrl-,&gt;]+: +pass:[open -t qute://settings/]+
 * +pass:[&lt;Ctrl-A&gt;]+: +pass:[navigate increment]+
 * +pass:[&lt;Ctrl-Alt-p&gt;]+: +pass:[print]+
 * +pass:[&lt;Ctrl-B&gt;]+: +pass:[scroll-page 0 -1]+
@@ -630,6 +635,7 @@ Default:
 * +pass:[&lt;Ctrl-Return&gt;]+: +pass:[selection-follow -t]+
 * +pass:[&lt;Ctrl-Shift-A&gt;]+: +pass:[malgarin-tab-search]+
 * +pass:[&lt;Ctrl-Shift-B&gt;]+: +pass:[malgarin-layout]+
+* +pass:[&lt;Ctrl-Shift-K&gt;]+: +pass:[open -t qute://bindings/]+
 * +pass:[&lt;Ctrl-Shift-N&gt;]+: +pass:[open -p]+
 * +pass:[&lt;Ctrl-Shift-P&gt;]+: +pass:[malgarin --commands]+
 * +pass:[&lt;Ctrl-Shift-S&gt;]+: +pass:[malgarin --spaces]+
@@ -648,6 +654,7 @@ Default:
 * +pass:[&lt;Ctrl-s&gt;]+: +pass:[stop]+
 * +pass:[&lt;Escape&gt;]+: +pass:[clear-keychain ;; search ;; fullscreen --leave]+
 * +pass:[&lt;F11&gt;]+: +pass:[fullscreen]+
+* +pass:[&lt;F1&gt;]+: +pass:[help -t]+
 * +pass:[&lt;F5&gt;]+: +pass:[reload]+
 * +pass:[&lt;Return&gt;]+: +pass:[selection-follow]+
 * +pass:[&lt;back&gt;]+: +pass:[back]+
@@ -3812,7 +3819,7 @@ Default: +pass:[dark]+
 
 [[malgarin.duplicate_tabs]]
 === malgarin.duplicate_tabs
-How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected.
+How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected. Selecting a saved page from Home or the Library switches to its open tab.
 Query strings and fragments must match. Addresses with credentials, explicit copies, transfers, session restore and undo always get their own tabs. This setting has no effect with `tabs.tabs_are_windows`.
 
 Type: <<types,String>>
@@ -4799,7 +4806,7 @@ Use `about:blank` for a blank page.
 
 Type: <<types,FuzzyUrl>>
 
-Default: +pass:[https://start.duckduckgo.com/]+
+Default: +pass:[qute://start/]+
 
 [[url.incdec_segments]]
 === url.incdec_segments
@@ -4867,7 +4874,7 @@ Page(s) to open at the start.
 
 Type: <<types,List of FuzzyUrl&#44; or FuzzyUrl>>
 
-Default: +pass:[https://start.duckduckgo.com]+
+Default: +pass:[qute://start/]+
 
 [[url.yank_ignored_parameters]]
 === url.yank_ignored_parameters

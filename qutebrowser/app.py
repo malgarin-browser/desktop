@@ -321,7 +321,7 @@ def _open_special_pages(args):
         # state, condition, URL
         ('quickstart-done',
          True,
-         'https://www.qutebrowser.org/quickstart.html'),
+         'qute://help/index.html'),
 
         ('config-migration-shown',
          os.path.exists(os.path.join(standarddir.config(),

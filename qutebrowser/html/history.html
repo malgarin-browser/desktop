@@ -1,56 +1,18 @@
-{% extends "styled.html" %}
+{% extends "malgarin.html" %}
 
 {% block style %}
-{{super()}}
-body {
-    max-width: 1440px;
-}
-
-td.title {
-    word-break: break-all;
-}
-
-td.time {
-    color: #555;
-    text-align: right;
-    white-space: nowrap;
-}
-
-table {
-    margin-bottom: 30px;
-}
-
-.date {
-    color: #555;
-    font-size: 12pt;
-    padding-bottom: 15px;
-    font-weight: bold;
-    text-align: left;
-}
-
-#load {
-    color: #555;
-    font-weight: bold;
-    text-decoration: none;
-}
-
-#eof {
-    color: #aaa;
-    margin-bottom: 30px;
-    text-align: center;
-    width: 100%;
-}
-
-.session-separator {
-    color: #aaa;
-    height: 40px;
-    text-align: center;
-}
+table { width: 100%; margin: 1.5rem 0; border-collapse: collapse; }
+td { padding: .65rem 0; border-bottom: 1px solid var(--rule); }
+td.title { overflow-wrap: anywhere; }
+td.time { padding-left: 1rem; color: var(--sub); text-align: right; white-space: nowrap; }
+.hostname { display: block; font-size: .85rem; color: var(--sub); }
+.date { padding-bottom: .4rem; font-weight: 600; text-align: left; }
+#eof, .session-separator { color: var(--sub); text-align: center; }
 {% endblock %}
 {% block content %}
-<h1>Browsing history</h1>
+<div class="bar"><h1>Browsing history</h1><a href="qute://bookmarks/">Saved pages</a></div>
 <div id="hist-container"></div>
-<span id="eof" style="display: none">end</span>
+<span id="eof" style="display: none">No more visits</span>
 <a href="#" id="load" style="display: none">Show more</a>
 <script type="text/javascript" src="qute://javascript/history.js"></script>
 <script type="text/javascript">

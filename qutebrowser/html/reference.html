@@ -1,0 +1,18 @@
+{% extends 'malgarin.html' %}
+{% import 'pagecontrols.html' as controls %}
+{% block style %}
+article { padding: 1rem; border-bottom: 1px solid var(--rule); }
+article:target { background: var(--active); border-radius: .5rem; }
+h2 { margin: 0; overflow-wrap: anywhere; }
+p { white-space: pre-line; }
+{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+{{ controls.filter('Find a topic') }}
+{% for name, description in topics %}
+  <article id="{{ name }}" data-row>
+    <h2><code>{{ name }}</code></h2>
+    <p>{{ description }}</p>
+  </article>
+{% endfor %}
+{% endblock %}

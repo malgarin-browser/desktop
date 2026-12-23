@@ -1,32 +1,32 @@
-{% extends "styled.html" %}
-
-{% block style %}
-{{ super() }}
-th { text-align:left; }
-.key { width: 25%; }
-.command { width: 75% }
-{% endblock %}
-
+{% extends 'malgarin.html' %}
+{% import 'pagecontrols.html' as controls %}
 {% block content %}
-<header><h1>{{ title }}</h1></header>
-{% for mode, binding in bindings.items() %}
-<h2 id="{{ mode }}">{{ mode | capitalize }} mode</h2>
-<table>
-    <tr>
-        <th>Key</th>
-        <th>Command</th>
-    </tr>
-  {% for key,command in binding.items() %}
-    <tr>
-      <td class="key">
-        <p>{{ key }}</p>
-      </td>
-      <td class="command">
-        <p>{{ command }}</p>
-      </td>
-    </tr>
-  {% endfor %}
-</table>
+<div class="bar">
+  <h1>Keyboard shortcuts</h1>
+  <a href="qute://settings/">Edit in Settings</a>
+</div>
+{{ controls.filter('Find an action, key or command') }}
+<section data-group>
+  <h2>Malgarin</h2>
+  {{ controls.keys(actions) }}
+</section>
+<h2>All bindings by mode</h2>
+{% for mode, mapping in bindings.items() %}
+  <details id="{{ mode }}" data-group>
+    <summary>{{ mode | capitalize }} mode</summary>
+    {% for key, command in mapping.items() %}
+      <div class="row" data-row="{{ mode }}"><code>{{ command }}</code><kbd>{{ key }}</kbd></div>
+    {% endfor %}
+  </details>
 {% endfor %}
-
+{% endblock %}
+{% block script %}
+<script>
+  function revealMode() {
+    const mode = document.querySelector('details:target');
+    if (mode) mode.open = true;
+  }
+  window.addEventListener('hashchange', revealMode);
+  revealMode();
+</script>
 {% endblock %}

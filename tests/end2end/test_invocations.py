@@ -640,6 +640,33 @@ def test_malgarin_navigation(short_tmpdir, server, run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_pages(short_tmpdir, server, run_malgarin):
+    """Change a shortcut in Settings, then use it and the internal pages after restart."""
+    probe = Path(__file__).resolve().parent / 'data' / 'pages_probe.py'
+    source = f':config-source "{probe}"'
+    saved = run_malgarin('qute://settings/', source)
+    assert 'Settings: shortcut changed' in saved
+
+    secret = Path(str(short_tmpdir)) / 'private-address.html'
+    secret.write_text('<title>Hidden orchard</title>', encoding='utf-8')
+    target = f'http://localhost:{server.port}/data/title.html?regular-history-sentinel'
+    report = run_malgarin('--debug', '--set', 'malgarin.duplicate_tabs', 'allow', target, source)
+    assert f'Edit address: {target}' in report
+    assert 'Shortcut: qute://bindings/' in report
+    assert 'Shortcut: qute://help/index.html' in report
+    assert 'Reused: qute://start/' in report
+    assert 'Reused: qute://bookmarks/' in report
+    assert 'Version: Malgarin build and upstream base' in report
+    assert 'Private history: []' in report
+    assert 'Private details omitted: qute://tabs/' in report
+    assert 'Private details omitted: qute://log/' in report
+    assert 'Private details omitted: qute://version/' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_glance(short_tmpdir, run_malgarin):
     """Only keeping a preview creates a tab and a non-private research branch."""
     home = Path(str(short_tmpdir))

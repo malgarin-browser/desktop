@@ -148,6 +148,20 @@ LOGGER_NAMES = [
 ram_handler: Optional['RAMHandler'] = None
 console_handler: Optional[logging.Handler] = None
 console_filter: Optional["LogFilter"] = None
+private_browsing_used = False
+
+
+def private_window_opened() -> None:
+    """Stop retaining unscoped diagnostics until the process exits.
+
+    The command opening this window can already be in the log. Later records
+    (even after the window closes) can contain private URLs or titles too.
+    Leave console logging alone.
+    """
+    global private_browsing_used
+    private_browsing_used = True
+    if ram_handler is not None:
+        ram_handler.clear()
 
 
 def stub(suffix: str = '') -> None:
@@ -489,7 +503,16 @@ class RAMHandler(logging.Handler):
             self._data = collections.deque()
 
     def emit(self, record: logging.LogRecord) -> None:
-        self._data.append(record)
+        if not private_browsing_used:
+            self._data.append(record)
+
+    def clear(self) -> None:
+        """Discard buffered records, including any pending format arguments."""
+        self.acquire()
+        try:
+            self._data.clear()
+        finally:
+            self.release()
 
     def dump_log(self, html: bool = False, level: str = 'vdebug',
                  logfilter: LogFilter = None) -> str:
@@ -504,6 +527,9 @@ class RAMHandler(logging.Handler):
             level: The minimal loglevel to show.
             logfilter: A LogFilter instance used to filter log lines.
         """
+        if private_browsing_used:
+            return "Log unavailable until restart because a private window was opened."
+
         minlevel = LOG_LEVELS.get(level.upper(), VDEBUG_LEVEL)
 
         if logfilter is None:

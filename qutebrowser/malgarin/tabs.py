@@ -7,12 +7,27 @@ from typing import TYPE_CHECKING, cast
 from qutebrowser.qt.core import QUrl
 
 from qutebrowser.config import config
-from qutebrowser.utils import message, usertypes
+from qutebrowser.utils import message, objreg, usertypes
 
 if TYPE_CHECKING:
     from qutebrowser.browser.browsertab import AbstractTab
     from qutebrowser.mainwindow.tabbedbrowser import TabbedBrowser
     from qutebrowser.mainwindow.tabwidget import TabWidget
+
+
+def destination_allowed(url: QUrl) -> bool:
+    """Accept page addresses, never executable URLs or internal action endpoints."""
+    if not url.isValid() or url.userInfo():
+        return False
+    if url.scheme() in ('http', 'https'):
+        return bool(url.host())
+    if url.isLocalFile():
+        return not url.host() and url.path().startswith('/')
+    if url.scheme() == 'qute':
+        pages = ('start', 'history', 'bookmarks', 'library', 'settings', 'tabs',
+                 'bindings', 'version', 'gpl', 'log', 'configdiff')
+        return url.host() == 'help' or (url.host() in pages and url.path() in ('', '/'))
+    return url.scheme() == 'about' and url.path() == 'blank'
 
 
 def _address(url: QUrl) -> QUrl | None:
@@ -32,6 +47,8 @@ def _matches(tab: 'AbstractTab', address: QUrl) -> bool:
     url = tab.url()
     if url.isEmpty():  # A new page can still be waiting for its first commit.
         url = tab.url(requested=True)
+    if address.isLocalFile():
+        return url == address
     return _address(url) == address
 
 
@@ -45,6 +62,25 @@ def _find(widget: 'TabWidget', address: QUrl) -> 'AbstractTab | None':
         if tab is not current and _matches(tab, address):
             return tab
     return None
+
+
+def activate_saved(tab: 'AbstractTab', navigation: usertypes.NavigationRequest) -> bool:
+    """Follow saved links in their existing window, not a second copy of the page."""
+    if not navigation.is_main_frame or navigation.navigation_type != navigation.Type.link_clicked:
+        return False
+    source = tab.url()
+    if source.scheme() != 'qute' or source.host() not in ('start', 'bookmarks', 'library'):
+        return False
+    url = navigation.url
+    address = url if url.isLocalFile() else _address(url)
+    if address is None:
+        return False
+    browser = objreg.get('tabbed-browser', scope='window', window=tab.win_id)
+    match = _find(browser.widget, address)
+    if match is None:
+        return False
+    browser.widget.setCurrentWidget(match)
+    return True
 
 
 def maybe_reuse(browser: 'TabbedBrowser', url: QUrl, *,

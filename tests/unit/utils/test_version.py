@@ -506,7 +506,7 @@ class TestGitStrSubprocess:
             exc: The exception to raise.
         """
         m = mocker.patch('qutebrowser.utils.version.os')
-        m.path.isdir.return_value = True
+        m.path.exists.return_value = True
         mocker.patch('qutebrowser.utils.version.subprocess.run',
                      side_effect=exc)
         ret = version._git_str_subprocess(str(tmp_path))
@@ -1339,7 +1339,7 @@ class VersionParams:
 
     name: str
     gui_platform: str = 'GUI_PLATFORM'
-    git_commit: bool = True
+    git_commit: str | None = 'GIT COMMIT'
     frozen: bool = False
     qapp: bool = True
     with_webkit: bool = True
@@ -1351,7 +1351,8 @@ class VersionParams:
 
 @pytest.mark.parametrize('params', [
     VersionParams('normal'),
-    VersionParams('no-git-commit', git_commit=False),
+    VersionParams('no-git-commit', git_commit=None),
+    VersionParams('empty-packaged-commit', git_commit=''),
     VersionParams('frozen', frozen=True),
     VersionParams('no-qapp', qapp=False),
     VersionParams('no-webkit', with_webkit=False),
@@ -1370,7 +1371,7 @@ def test_version_info(params, stubs, monkeypatch, config_stub):
     patches = {
         'qutebrowser.__file__': str(import_path / '__init__.py'),
         'qutebrowser.__version__': 'VERSION',
-        '_git_str': lambda: ('GIT COMMIT' if params.git_commit else None),
+        '_git_str': lambda: params.git_commit,
         'platform.python_implementation': lambda: 'PYTHON IMPLEMENTATION',
         'platform.python_version': lambda: 'PYTHON VERSION',
         'sys.executable': 'EXECUTABLE PATH',
@@ -1415,7 +1416,7 @@ def test_version_info(params, stubs, monkeypatch, config_stub):
         raise utils.Unreachable(params.gui_platform)
 
     substitutions = {
-        'git_commit': '\nGit commit: GIT COMMIT' if params.git_commit else '',
+        'git_commit': params.git_commit or 'unversioned (revision unavailable)',
         'style': '\nStyle: STYLE' if params.qapp else '',
         'platform_plugin': (
             f'\nQt Platform: {expected_gui_platform}' if params.qapp else ''
@@ -1488,7 +1489,9 @@ def test_version_info(params, stubs, monkeypatch, config_stub):
         monkeypatch.delattr(sys, 'frozen', raising=False)
 
     template = textwrap.dedent("""
-        Malgarin (qutebrowser vVERSION){git_commit}
+        Malgarin (qutebrowser vVERSION)
+        Malgarin build: {git_commit}
+        Upstream base: qutebrowser vVERSION
         Backend: {backend}
         Qt: {qt}
 
@@ -1519,6 +1522,19 @@ def test_version_info(params, stubs, monkeypatch, config_stub):
 
     expected = template.rstrip('\n').format(**substitutions)
     assert version.version_info() == expected
+
+
+def test_private_version_info(monkeypatch):
+    monkeypatch.setattr(version.log, 'private_browsing_used', True)
+    monkeypatch.setattr(version, '_git_str', lambda: 'abc123')
+    monkeypatch.setattr(version, '_backend', lambda: 'QtWebEngine')
+    monkeypatch.setattr(sys, 'argv', ['malgarin', ':open -p private-argument'])
+    monkeypatch.setattr(version, '_webengine_extensions', lambda: ['private-popup-url'])
+
+    text = version.version_info()
+    assert 'Malgarin build: abc123' in text
+    assert f'Upstream base: qutebrowser v{qutebrowser.__version__}' in text
+    assert 'private-' not in text
 
 
 class TestOpenGLInfo:
