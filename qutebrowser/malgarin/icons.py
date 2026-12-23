@@ -12,7 +12,7 @@ from qutebrowser.utils import resources
 
 
 @functools.lru_cache(maxsize=32)
-def _icon(name: str, color: str) -> QIcon:
+def glyph(name: str, color: str) -> QIcon:
     svg = resources.read_file_binary(f'icons/malgarin/{name}.svg')
     pixmap = QPixmap()
     pixmap.loadFromData(svg.replace(b'currentColor', color.encode('ascii')))
@@ -22,7 +22,7 @@ def _icon(name: str, color: str) -> QIcon:
 def paint(label: QLabel, name: str, *, left: int = 0) -> None:
     size = min(18, label.height())
     rect = QRect(left, (label.height() - size) // 2, size, size)
-    icon = _icon(name, label.palette().windowText().color().name())
+    icon = glyph(name, label.palette().windowText().color().name())
     painter = QPainter(label)
     icon.paint(painter, rect)
 

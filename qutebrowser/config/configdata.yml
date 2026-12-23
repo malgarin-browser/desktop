@@ -2087,6 +2087,19 @@ malgarin.duplicate_tabs:
     explicit copies, transfers, session restore and undo always get their
     own tabs. This setting has no effect with `tabs.tabs_are_windows`.
 
+malgarin.tab_bar:
+  type:
+    name: String
+    valid_values:
+      - sidebar: Show pinned tiles above a vertical list of tabs.
+      - top: Show Cove, a horizontal strip with pins first.
+      - native: Use the original qutebrowser tab bar.
+  default: sidebar
+  desc: >-
+    Tab layout for this profile. Use `:malgarin-layout` to switch between
+    Sidebar and Cove. Drag within each group to reorder. Numbers refer to
+    native tab positions, even when pins are displayed together.
+
 ## messages
 
 messages.timeout:
@@ -2373,7 +2386,9 @@ tabs.mode_on_change:
 tabs.position:
   default: top
   type: Position
-  desc: Position of the tab bar.
+  desc: >-
+    Position of the native tab bar. Sidebar uses the right edge for `right`
+    and the left edge otherwise. Cove always uses the top edge.
 
 tabs.select_on_remove:
   default: 'next'
@@ -2388,7 +2403,9 @@ tabs.show:
       - always: Always show the tab bar.
       - never: Always hide the tab bar.
       - multiple: Hide the tab bar if only one tab is open.
-      - switching: Show the tab bar when switching tabs.
+      - switching: >-
+          Show briefly when switching tabs. Hover at the sidebar or top edge
+          to reveal Sidebar or Cove.
   desc: When to show the tab bar.
 
 tabs.show_switching_delay:
@@ -2483,7 +2500,7 @@ tabs.width.bar:
   renamed: tabs.width
 
 tabs.width:
-  default: 15%
+  default: 232
   type:
     name: PercOrInt
     minperc: 0
@@ -3731,6 +3748,7 @@ bindings.default:
       ":": "cmd-set-text :"
       ga: open -t
       <Ctrl-T>: malgarin-new-tab
+      <Ctrl-Shift-B>: malgarin-layout
       <Ctrl-N>: open -w
       <Ctrl-Shift-N>: open -p
       d: tab-close
@@ -3919,6 +3937,7 @@ bindings.default:
     insert:
       <Ctrl-E>: edit-text
       <Ctrl-T>: malgarin-new-tab
+      <Ctrl-Shift-B>: malgarin-layout
       <Shift-Ins>: insert-text -- {primary}
       <Escape>: mode-leave
       <Shift-Escape>: fake-key <Escape>
