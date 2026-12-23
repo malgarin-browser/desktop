@@ -4,12 +4,15 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Run Malgarin from this checkout, not a system qutebrowser install."""
+"""Run the adjacent private package, never the distribution's qutebrowser."""
 
 from pathlib import Path
 import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+root = Path(__file__).resolve().parent
+if not (root / 'qutebrowser/__init__.py').is_file() or not (root / 'qutebrowser/malgarin/__init__.py').is_file():
+    sys.exit('Malgarin installation incomplete: missing browser package.')
+sys.path.insert(0, str(root))
 import qutebrowser.qutebrowser
 
 
