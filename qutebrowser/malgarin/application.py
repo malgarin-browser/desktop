@@ -17,6 +17,7 @@ from qutebrowser.malgarin.spacecommands import SpaceCommands
 from qutebrowser.malgarin.splitcommands import SplitCommands
 from qutebrowser.malgarin.trails import TrailCommands
 from qutebrowser.malgarin.window import MalgarinWindow
+from qutebrowser.misc import objects
 from qutebrowser.utils import log, objreg, resources, usertypes
 
 if TYPE_CHECKING:
@@ -81,3 +82,6 @@ class Profile(QObject):
         objreg.register('malgarin-splits', SplitCommands(window), scope='window', window=window.win_id)
         objreg.register('malgarin-glance', Glance(window), scope='window', window=window.win_id)
         objreg.register('malgarin-trails', TrailCommands(window), scope='window', window=window.win_id)
+        if objects.backend == usertypes.Backend.QtWebEngine:
+            from qutebrowser.malgarin.sleep import Hibernation
+            Hibernation(window)

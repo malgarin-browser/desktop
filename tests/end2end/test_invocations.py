@@ -14,7 +14,9 @@ import importlib
 import re
 import json
 import platform
+import threading
 from contextlib import nullcontext as does_not_raise
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import ANY
 
@@ -313,10 +315,11 @@ def run_malgarin(short_tmpdir):
             '--set', 'url.start_pages', 'about:blank']
     args += testutils.SOFTWARE_RENDERING_ARGS
 
-    def run(*commands):
+    def run(*commands, extra_env=None):
+        child_env = env if extra_env is None else env | extra_env
         result = subprocess.run(
             [*args, *commands],
-            cwd=home, env=env, check=True, text=True, stdout=subprocess.PIPE, timeout=30)
+            cwd=home, env=child_env, check=True, text=True, stdout=subprocess.PIPE, timeout=30)
         return result.stdout.splitlines()
 
     return run
@@ -552,6 +555,65 @@ def test_malgarin_trails(run_malgarin, private):
     assert 'Selected: True' in report
     assert 'Restored: True True True' in report
     assert 'Unrelated: True True' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_sleep(run_malgarin):
+    """Only selecting a discarded page or its split should wake it."""
+    probe = Path(__file__).resolve().parent / 'data' / 'sleep_probe.py'
+    report = run_malgarin('about:blank', f':config-source "{probe}"')
+    assert 'Layouts: Discarded 0 loads' in report
+    assert 'Selection: Active 1 load, same page: True' in report
+    assert 'Focus race: Active 0 transitions' in report
+    assert 'Pinned: Active Discarded' in report
+    assert 'Split: Active Active' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_sleep_protection(run_malgarin, short_tmpdir):
+    """Exercise a live audio stream and an unfinished download without external devices."""
+    release = threading.Event()
+
+    class Transfer(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/octet-stream')
+            self.send_header('Content-Length', '131072')
+            self.end_headers()
+            self.wfile.write(bytes(65536))
+            release.wait(30)
+
+    home = Path(str(short_tmpdir))
+    sound = home / 'asound.conf'
+    sound.write_text('pcm.null { type null }\npcm.!default { type null }\n', encoding='utf-8')
+    probe = Path(__file__).resolve().parent / 'data' / 'sleep_protection_probe.py'
+    with ThreadingHTTPServer(('127.0.0.1', 0), Transfer) as server:
+        thread = threading.Thread(target=server.serve_forever, args=(0.05,))
+        thread.start()
+        try:
+            flags = ['alsa-output-device=null', 'autoplay-policy=no-user-gesture-required',
+                     'use-fake-device-for-media-stream']
+            report = run_malgarin('-s', 'qt.args', json.dumps(flags),
+                                  'about:blank', f':config-source "{probe}"', extra_env={
+                'MALGARIN_TEST_DOWNLOAD': f'http://127.0.0.1:{server.server_port}/sample.bin',
+                'ALSA_CONFIG_PATH': str(sound),
+                'PULSE_SERVER': f'unix:{home}/pulse',
+                'PIPEWIRE_REMOTE': str(home / 'pipewire'),
+            })
+        finally:
+            release.set()
+            server.shutdown()
+            thread.join()
+    assert 'Drafts: textarea and iframe preserved until cleared' in report
+    assert 'Capture: muted stream and microphone protected until stopped' in report
+    assert 'Audio: audible tab discarded only after opt-out' in report
+    assert 'Download: only source protected until cancellation' in report
 
 
 @pytest.mark.linux

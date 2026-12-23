@@ -108,7 +108,7 @@ class TabArea(QWidget):
         elif option.startswith('fonts.tabs.'):
             self._arrange()
             self._strip.reflow()
-        elif option.startswith('colors.tabs.'):
+        elif option.startswith('colors.tabs.') or option == 'malgarin.sleep_indicator':
             self._strip.viewport().update()
 
     def _icons(self):

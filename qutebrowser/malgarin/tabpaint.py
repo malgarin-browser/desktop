@@ -5,7 +5,7 @@
 from typing import TYPE_CHECKING, cast
 
 from qutebrowser.qt.core import QRect, Qt
-from qutebrowser.qt.gui import QColor, QFont, QPainter
+from qutebrowser.qt.gui import QColor, QFont, QPainter, QPen
 from qutebrowser.config import config
 from qutebrowser.malgarin import icons
 from qutebrowser.utils import usertypes
@@ -80,9 +80,22 @@ def _draw_progress(painter: QPainter, widget: 'tabwidget.TabWidget', index: int,
 
 def _draw_icon(painter: QPainter, tab: 'browsertab.AbstractTab', rect: QRect,
                title: str, color: QColor) -> None:
+    sleeping = tab.data.sleeping and config.cache['malgarin.sleep_indicator']
+    if sleeping:
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        painter.setPen(QPen(color, 1.5, Qt.PenStyle.DashLine))
+        painter.drawEllipse(rect.adjusted(-2, -2, 2, 2))
+        rect = rect.adjusted(2, 2, -2, -2)
+
+    show_icon = tab.data.should_show_icon()
+    if not show_icon and not tab.data.pinned:
+        if not sleeping:
+            rect.setWidth(0)
+        return
+
     # QTabWidget substitutes a file icon for a pin with no favicon.
     icon = tab.icon()
-    if tab.data.should_show_icon() and not icon.isNull():
+    if show_icon and not icon.isNull():
         icon.paint(painter, rect)
     elif tab.data.pinned:
         painter.setPen(color)
@@ -137,10 +150,7 @@ def draw_tab(painter: QPainter, widget: 'tabwidget.TabWidget', index: int, rect:
     elif not pinned:
         icon_rect.moveLeft(cell.left() + 9)
 
-    if pinned or tab.data.should_show_icon():
-        _draw_icon(painter, tab, icon_rect, widget.page_title(index), accent if selected else fg)
-    else:
-        icon_rect.setWidth(0)
+    _draw_icon(painter, tab, icon_rect, widget.page_title(index), accent if selected else fg)
 
     if not pinned or sidebar:
         labels = cell.adjusted(5, 0, -5 if pinned else -9, 0)

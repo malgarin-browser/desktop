@@ -93,7 +93,6 @@ class SplitController(QObject):
         self._handle = None
         self._browser.current_tab_changed.connect(self._sync)
         self._browser.cur_fullscreen_requested.connect(self._sync)
-        self._browser.new_tab.connect(self._inserted)
         self.tabs.tab_bar().tabMoved.connect(self._sync)
 
     def partner(self, tab):
@@ -141,11 +140,6 @@ class SplitController(QObject):
             self.tabs.setCurrentWidget(other)
         self._sync()
         self.changed.emit()
-
-    def _inserted(self, tab, index):
-        # tabopen explicitly shows even background pages after inserting them.
-        if self.showing is not None and tab is not self.tabs.currentWidget():
-            tab.hide()
 
     def _sync(self):
         current = self.tabs.currentWidget()
