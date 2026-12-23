@@ -1,0 +1,35 @@
+{# SPDX-License-Identifier: GPL-3.0-or-later #}
+{% macro filter(label) %}
+<input type="search" id="filter" aria-label="{{ label }}" placeholder="{{ label }}" autocomplete="off">
+<p id="no-results" role="status" hidden>No matches. Try a different search.</p>
+<script>
+  addEventListener('DOMContentLoaded', () => {
+    const entries = [...document.querySelectorAll('[data-row]')].map(row =>
+      [row, (row.textContent + ' ' + row.dataset.row).toLowerCase()]);
+    const groups = document.querySelectorAll('[data-group]');
+    const field = document.getElementById('filter');
+    field.addEventListener('input', () => {
+      const query = field.value.trim().toLowerCase();
+      let found = false;
+      for (const [row, text] of entries) {
+        row.hidden = !text.includes(query);
+        if (!row.hidden) found = true;
+      }
+      for (const group of groups) {
+        group.hidden = !group.querySelector('[data-row]:not([hidden])');
+        if (group.tagName === 'DETAILS') group.open = Boolean(query) && !group.hidden;
+      }
+      document.getElementById('no-results').hidden = found;
+    });
+  });
+</script>
+{% endmacro %}
+
+{% macro keys(actions) %}
+{% for action in actions %}
+  <div class="row" data-action="{{ action.command }}" data-row="{{ action.command }}">
+    <span>{{ action.label }}</span>
+    {% for key in action.keys %}<kbd>{{ key }}</kbd>{% else %}<small>Not assigned</small>{% endfor %}
+  </div>
+{% endfor %}
+{% endmacro %}

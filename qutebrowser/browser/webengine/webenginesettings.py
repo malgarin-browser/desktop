@@ -39,7 +39,6 @@ _global_settings = cast('WebEngineSettings', None)
 
 parsed_user_agent: Optional[websettings.UserAgent] = None
 
-_qute_scheme_handler = cast(webenginequtescheme.QuteSchemeHandler, None)
 _req_interceptor = cast('interceptor.RequestInterceptor', None)
 _download_manager = cast(webenginedownloads.DownloadManager, None)
 
@@ -403,7 +402,9 @@ def _init_profile(profile: QWebEngineProfile) -> None:
     profile.setter = ProfileSetter(profile)  # type: ignore[attr-defined]
     profile.setter.init_profile()  # type: ignore[attr-defined]
 
-    _qute_scheme_handler.install(profile)
+    # The scheme handler must outlive requests and know which profile sent them.
+    handler = webenginequtescheme.QuteSchemeHandler(parent=profile)
+    handler.install(profile)
     _req_interceptor.install(profile)
     _download_manager.install(profile)
     cookies.install_filter(profile)
@@ -644,14 +645,7 @@ def init():
     webenginequtescheme.init()
     spell.init()
 
-    # For some reason we need to keep a reference, otherwise the scheme handler
-    # won't work...
-    # https://www.riverbankcomputing.com/pipermail/pyqt/2016-September/038075.html
-    global _qute_scheme_handler
     app = QApplication.instance()
-    log.init.debug("Initializing qute://* handler...")
-    _qute_scheme_handler = webenginequtescheme.QuteSchemeHandler(parent=app)
-
     global _req_interceptor
     log.init.debug("Initializing request interceptor...")
     from qutebrowser.browser.webengine import interceptor

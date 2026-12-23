@@ -156,9 +156,12 @@ class CrashHandler(QObject):
                   shows up.
             contact: Contact information for the report.
         """
-        pages = self._recover_pages()
-        cmd_history = objreg.get('command-history')[-5:]
-        all_objects = debug.get_all_objects()
+        if log.private_browsing_used:
+            pages, cmd_history, all_objects = [], [], ""
+        else:
+            pages = self._recover_pages()
+            cmd_history = objreg.get('command-history')[-5:]
+            all_objects = debug.get_all_objects()
 
         self._crash_dialog = crashdialog.ReportDialog(pages, cmd_history,
                                                       all_objects)
@@ -200,6 +203,10 @@ class CrashHandler(QObject):
         except Exception as e:
             log.destroy.exception("Error while recovering pages: {}".format(e))
             pages = []
+
+        if log.private_browsing_used:
+            # Regular pages are still needed for local crash recovery.
+            return ExceptionInfo(pages, [], "")
 
         try:
             cmd_history = objreg.get('command-history')[-5:]

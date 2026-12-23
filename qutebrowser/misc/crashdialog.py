@@ -76,6 +76,12 @@ def _get_environment_vars():
     return '\n'.join(sorted(info))
 
 
+def _private_report():
+    """Only include build metadata, never exception text or process state."""
+    return ("Diagnostics omitted because a private window was opened.\n\n"
+            + version.build_info())
+
+
 class _CrashDialog(QDialog):
 
     """Dialog which gets shown after there was a crash.
@@ -248,6 +254,9 @@ class _CrashDialog(QDialog):
     def _set_crash_info(self):
         """Set/update the crash info."""
         self._crash_info = []
+        if log.private_browsing_used:
+            self._debug_log.setPlainText(_private_report())
+            return
         self._gather_crash_info()
         chunks = []
         for (header, body) in self._crash_info:
@@ -267,6 +276,9 @@ class _CrashDialog(QDialog):
 
     def _get_paste_title(self):
         """Get a title for the paste."""
+        if log.private_browsing_used:
+            # Exception messages and fault descriptions can contain URLs.
+            return f"qute {qutebrowser.__version__} report"
         desc = self._get_paste_title_desc()
         title = "qute {} {}".format(qutebrowser.__version__,
                                     self._get_error_type())
@@ -288,6 +300,9 @@ class _CrashDialog(QDialog):
         If info/contact are given as arguments, they override the values
         entered in the dialog.
         """
+        if log.private_browsing_used and self._crash_info:
+            # This non-modal report may predate the first private window.
+            self._set_crash_info()
         lines = []
         lines.append("========== Report ==========")
         lines.append(info or self._info.toPlainText())
@@ -409,9 +424,10 @@ class ExceptionCrashDialog(_CrashDialog):
         self._chk_restore.setChecked(True)
         self._vbox.addWidget(self._chk_restore)
         self._chk_log = QCheckBox("Include a debug log in the report")
+        self._chk_log.setEnabled(not log.private_browsing_used)
         self._chk_log.setChecked(True)
         try:
-            if config.val.content.private_browsing:
+            if log.private_browsing_used or config.val.content.private_browsing:
                 self._chk_log.setChecked(False)
         except Exception:
             log.misc.exception("Error while checking private browsing mode")
@@ -505,9 +521,10 @@ class FatalCrashDialog(_CrashDialog):
         super()._init_checkboxes()
         self._chk_history = QCheckBox("Include a history of the last "
                                       "accessed pages in the report.")
+        self._chk_history.setEnabled(not log.private_browsing_used)
         self._chk_history.setChecked(True)
         try:
-            if config.val.content.private_browsing:
+            if log.private_browsing_used or config.val.content.private_browsing:
                 self._chk_history.setChecked(False)
         except Exception:
             log.misc.exception("Error while checking private browsing mode")
@@ -634,6 +651,9 @@ def dump_exception_info(exc, pages, cmdhist, qobjects):
     print(file=sys.stderr)
     print("\n\n===== Handling exception with --no-err-windows... =====\n\n",
           file=sys.stderr)
+    if log.private_browsing_used:
+        print(_private_report(), file=sys.stderr)
+        return
     print("\n---- Exceptions ----", file=sys.stderr)
     print(''.join(traceback.format_exception(*exc)), file=sys.stderr)
     print("\n---- Version info ----", file=sys.stderr)

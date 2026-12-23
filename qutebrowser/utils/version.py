@@ -220,7 +220,8 @@ def _git_str_subprocess(gitpath: str) -> Optional[str]:
     Return:
         The ID/timestamp on success, None on failure.
     """
-    if not os.path.isdir(os.path.join(gitpath, ".git")):
+    # In a linked worktree .git is a file rather than a directory.
+    if not os.path.exists(os.path.join(gitpath, ".git")):
         return None
     try:
         # https://stackoverflow.com/questions/21017300/21017394#21017394
@@ -978,15 +979,22 @@ def _config_py_loaded() -> str:
         return "no config.py was loaded"
 
 
+def build_info() -> str:
+    """Identify this build even when only packaged revision metadata exists."""
+    upstream = f"qutebrowser v{qutebrowser.__version__}"
+    revision = (_git_str() or "").strip() or "unversioned (revision unavailable)"
+    return (f"{qutebrowser.DISPLAY_NAME} ({upstream})\n"
+            f"{qutebrowser.DISPLAY_NAME} build: {revision}\n"
+            f"Upstream base: {upstream}")
+
+
 def version_info() -> str:
     """Return a string with various version information."""
-    lines = [f"{qutebrowser.DISPLAY_NAME} (qutebrowser v{qutebrowser.__version__})"]
-    gitver = _git_str()
-    if gitver is not None:
-        lines.append("Git commit: {}".format(gitver))
-
+    lines = [build_info()]
     lines.append('Backend: {}'.format(_backend()))
     lines.append('Qt: {}'.format(earlyinit.qt_version()))
+    if log.private_browsing_used:
+        return '\n'.join(lines)
 
     lines += [
         '',

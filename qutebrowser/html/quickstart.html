@@ -1,0 +1,19 @@
+{% extends 'malgarin.html' %}
+{% import 'pagecontrols.html' as controls %}
+{% block content %}
+<h1>Getting started</h1>
+<p>In normal mode, keys control the browser. Click a text field to type on a page.
+   Press Escape to return to navigation.</p>
+<h2>Open a page</h2>
+<p>Enter a search or a URL in the address editor. Select an open tab in the results to
+   return to it without opening a copy.</p>
+{{ controls.keys(actions | selectattr('command', 'in', ['malgarin', 'malgarin --edit', 'malgarin-new-tab'])) }}
+<h2>Organize tabs</h2>
+<p>Type <code>:space-create Research</code> to start a Space. Use the Space picker to
+   switch groups. To compare pages side by side, choose a second tab to split with.</p>
+{{ controls.keys(actions | selectattr('command', 'in', ['malgarin --spaces', 'cmd-set-text -s :tab-split', 'split-focus'])) }}
+<h2>Save a page</h2>
+<p>Type <code>:bookmark-add</code> and press Enter. Find your saved pages in the
+   <a href="qute://bookmarks/">Library</a>. Selecting a bookmark switches to its open tab in this window.</p>
+<a href="qute://help/index.html">All help topics</a>
+{% endblock %}

@@ -76,6 +76,8 @@ class Profile(QObject):
 
     @pyqtSlot(mainwindow.MainWindow)
     def _on_new_window(self, window: mainwindow.MainWindow) -> None:
+        if window.is_private:
+            log.private_window_opened()
         controller = MalgarinWindow(window, self)
         objreg.register('malgarin-window', controller, scope='window', window=window.win_id)
         objreg.register('malgarin-spaces', SpaceCommands(window), scope='window', window=window.win_id)

@@ -2086,6 +2086,7 @@ malgarin.duplicate_tabs:
   desc: >-
     How to open an HTTP or HTTPS address already open in this window.
     Background requests leave the current tab selected.
+    Selecting a saved page from Home or the Library switches to its open tab.
 
     Query strings and fragments must match. Addresses with credentials,
     explicit copies, transfers, session restore and undo always get their
@@ -2679,7 +2680,7 @@ url.auto_search:
 
 url.default_page:
   type: FuzzyUrl
-  default: https://start.duckduckgo.com/
+  default: qute://start/
   desc: >-
     Page to open with :malgarin-new-tab or when :open -t/-b/-w is used without a URL.
 
@@ -2738,7 +2739,7 @@ url.start_pages:
   type:
     name: ListOrValue
     valtype: FuzzyUrl
-  default: ["https://start.duckduckgo.com"]
+  default: ["qute://start/"]
   desc: Page(s) to open at the start.
 
 url.yank_ignored_parameters:
@@ -3810,6 +3811,11 @@ bindings.default:
       <Ctrl-Shift-P>: malgarin --commands
       <Ctrl-T>: malgarin-new-tab
       <Ctrl-Shift-B>: malgarin-layout
+      <Ctrl-,>: open -t qute://settings/
+      <Ctrl-Shift-K>: open -t qute://bindings/
+      <F1>: help -t
+      ",b": open -t qute://bookmarks/
+      ",h": open -t qute://history/
       ",g": glance
       ",t": cmd-set-text -s :trail
       ",v": tab-split
@@ -4009,6 +4015,8 @@ bindings.default:
       <Ctrl-Shift-P>: malgarin --commands
       <Ctrl-T>: malgarin-new-tab
       <Ctrl-Shift-B>: malgarin-layout
+      <Ctrl-,>: open -t qute://settings/
+      <Ctrl-Shift-K>: open -t qute://bindings/
       <Shift-Ins>: insert-text -- {primary}
       <Escape>: mode-leave
       <Shift-Escape>: fake-key <Escape>

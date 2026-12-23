@@ -286,6 +286,7 @@ Feature: quickmarks and bookmarks
         Then the page should contain the plaintext "Test title"
 
     Scenario: Following a bookmark
+        Given I have a fresh instance
         When I open data/numbers/1.txt in a new tab
         And I run :bookmark-add
         And I open qute://bookmarks
@@ -293,6 +294,7 @@ Feature: quickmarks and bookmarks
         Then data/numbers/1.txt should be loaded
 
     Scenario: Following a bookmark and going back/forward
+        Given I have a fresh instance
         When I open data/numbers/1.txt in a new tab
         And I run :bookmark-add
         And I open qute://bookmarks

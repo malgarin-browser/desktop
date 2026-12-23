@@ -26,6 +26,7 @@ from qutebrowser.qt.core import QUrlQuery, QUrl
 import qutebrowser
 from qutebrowser.browser import pdfjs, downloads, history
 from qutebrowser.config import config, configdata, configexc
+from qutebrowser.malgarin import pages, shortcuts
 from qutebrowser.utils import (version, utils, jinja, log, message, docutils,
                                resources, objreg, standarddir)
 from qutebrowser.misc import guiprocess, quitter
@@ -106,11 +107,12 @@ class add_handler:  # noqa: N801,N806 pylint: disable=invalid-name
         return self._function(url)
 
 
-def data_for_url(url: QUrl) -> tuple[str, bytes]:
+def data_for_url(url: QUrl, *, private: bool = False) -> tuple[str, bytes]:
     """Get the data to show for the given URL.
 
     Args:
         url: The QUrl to show.
+        private: Whether the requesting profile is off the record.
 
     Return:
         A (mimetype, data) tuple.
@@ -149,7 +151,14 @@ def data_for_url(url: QUrl) -> tuple[str, bytes]:
             url.toDisplayString()))
 
     try:
-        mimetype, data = handler(url)
+        # Never consult shared history or process diagnostics on behalf of an
+        # off-the-record profile, even for direct requests to the data feed.
+        if private and host in ('history', 'log', 'tabs', 'process', 'pyeval'):
+            if host == 'history' and path == '/data':
+                return 'text/html', b'[]'
+            mimetype, data = 'text/html', pages.private_notice(host)
+        else:
+            mimetype, data = handler(url)
     except OSError as e:
         raise SchemeOSError(e)
 
@@ -162,19 +171,11 @@ def data_for_url(url: QUrl) -> tuple[str, bytes]:
     return mimetype, data
 
 
+@add_handler('library')
 @add_handler('bookmarks')
 def qute_bookmarks(_url: QUrl) -> _HandlerRet:
     """Handler for qute://bookmarks. Display all quickmarks / bookmarks."""
-    bookmarks = sorted(objreg.get('bookmark-manager').marks.items(),
-                       key=lambda x: x[1])  # Sort by title
-    quickmarks = sorted(objreg.get('quickmark-manager').marks.items(),
-                        key=lambda x: x[0])  # Sort by name
-
-    src = jinja.render('bookmarks.html',
-                       title='Bookmarks',
-                       bookmarks=bookmarks,
-                       quickmarks=quickmarks)
-    return 'text/html', src
+    return 'text/html', pages.library()
 
 
 @add_handler('tabs')
@@ -182,7 +183,7 @@ def qute_tabs(_url: QUrl) -> _HandlerRet:
     """Handler for qute://tabs. Display information about all open tabs."""
     tabs: dict[str, list[tuple[str, str]]] = collections.defaultdict(list)
     for win_id, window in objreg.window_registry.items():
-        if sip.isdeleted(window):
+        if sip.isdeleted(window) or window.is_private:
             continue
         tabbed_browser = objreg.get('tabbed-browser',
                                     scope='window',
@@ -242,9 +243,8 @@ def qute_history(url: QUrl) -> _HandlerRet:
 
         return 'text/html', json.dumps(history_data(start_time, offset))
     else:
-        return 'text/html', jinja.render(
-            'history.html',
-            title='History',
+        return 'text/html', pages.render(
+            'history.html', 'History', 'Library',
             gap_interval=config.val.history_gap_interval
         )
 
@@ -295,7 +295,7 @@ def qute_process(url: QUrl) -> _HandlerRet:
 @add_handler('verizon')
 def qute_version(_url: QUrl) -> _HandlerRet:
     """Handler for qute://version."""
-    src = jinja.render('version.html', title='Version info',
+    src = pages.render('version.html', 'Version info', 'About',
                        version=version.version_info(),
                        copyright=qutebrowser.__copyright__)
     return 'text/html', src
@@ -361,11 +361,9 @@ def _asciidoc_fallback_path(html_path: str) -> Optional[str]:
 @add_handler('help')
 def qute_help(url: QUrl) -> _HandlerRet:
     """Handler for qute://help."""
-    urlpath = url.path()
-    if not urlpath or urlpath == '/':
-        urlpath = 'index.html'
-    else:
-        urlpath = urlpath.lstrip('/')
+    urlpath = url.path().lstrip('/')
+    if urlpath in ('', 'index.html'):
+        return 'text/html', pages.help_page()
     if not docutils.docs_up_to_date(urlpath):
         message.error("Your documentation is outdated! Please re-run "
                       "scripts/asciidoc2html.py.")
@@ -382,6 +380,8 @@ def qute_help(url: QUrl) -> _HandlerRet:
     try:
         data = resources.read_file(path)
     except OSError:
+        if urlpath in ('quickstart.html', 'commands.html', 'settings.html'):
+            return 'text/html', pages.reference(urlpath)
         asciidoc = _asciidoc_fallback_path(path)
 
         if asciidoc is None:
@@ -411,6 +411,16 @@ def qute_help(url: QUrl) -> _HandlerRet:
 def _qute_settings_set(url: QUrl) -> _HandlerRet:
     """Handler for qute://settings/set."""
     query = QUrlQuery(url)
+    if query.queryItemValue('action') == 'shortcut':
+        decoded = QUrl.ComponentFormattingOption.FullyDecoded
+        try:
+            shortcuts.rebind(query.queryItemValue('command', decoded),
+                             query.queryItemValue('old', decoded),
+                             query.queryItemValue('new', decoded))
+        except (ValueError, configexc.Error) as e:
+            return 'text/html', 'error: ' + str(e)
+        return 'text/html', b'ok'
+
     option = query.queryItemValue('option', QUrl.ComponentFormattingOption.FullyDecoded)
     value = query.queryItemValue('value', QUrl.ComponentFormattingOption.FullyDecoded)
 
@@ -446,13 +456,12 @@ def qute_settings(url: QUrl) -> _HandlerRet:
     # Requests to qute://settings/set should only be allowed from
     # qute://settings. As an additional security precaution, we generate a CSRF
     # token to use here.
-    csrf_token = secrets.token_urlsafe()
+    if csrf_token is None:
+        csrf_token = secrets.token_urlsafe()
 
-    src = jinja.render('settings.html', title='settings',
-                       configdata=configdata,
-                       confget=config.instance.get_str,
-                       csrf_token=csrf_token)
-    return 'text/html', src
+    return 'text/html', pages.render(
+        'settings.html', 'Settings', 'Settings', actions=shortcuts.actions(),
+        configdata=configdata, confget=config.instance.get_str, csrf_token=csrf_token)
 
 
 @add_handler('bindings')
@@ -468,9 +477,9 @@ def qute_bindings(_url: QUrl) -> _HandlerRet:
     for mode in modes:
         bindings[mode] = config.key_instance.get_bindings_for(mode)
 
-    src = jinja.render('bindings.html', title='Bindings',
-                       bindings=bindings)
-    return 'text/html', src
+    return 'text/html', pages.render(
+        'bindings.html', 'Keyboard shortcuts', 'Shortcuts',
+        bindings=bindings, actions=shortcuts.actions())
 
 
 @add_handler('back')
@@ -594,14 +603,4 @@ def qute_resource(url: QUrl) -> _HandlerRet:
 @add_handler('start')
 def qute_start(_url: QUrl) -> _HandlerRet:
     """Handler for qute://start."""
-    bookmarks = sorted(objreg.get('bookmark-manager').marks.items(),
-                       key=lambda x: x[1])  # Sort by title
-    quickmarks = sorted(objreg.get('quickmark-manager').marks.items(),
-                        key=lambda x: x[0])  # Sort by name
-    searchurl = config.val.url.searchengines['DEFAULT']
-    page = jinja.render('startpage.html',
-                        title='Welcome to qutebrowser',
-                        bookmarks=bookmarks,
-                        search_url=searchurl,
-                        quickmarks=quickmarks)
-    return 'text/html', page
+    return 'text/html', pages.home()

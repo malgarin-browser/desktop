@@ -102,3 +102,15 @@ def test_reload_config_displays_errors(signal_handler, read_config_mock, mocker)
     message_mock.assert_called_once_with(
         "Errors occurred while reading config.py:\n  no config.py: asdf"
     )
+
+
+def test_private_session_keeps_only_recovery_pages(monkeypatch, mocker, qapp):
+    handler = crashsignal.CrashHandler(app=qapp, quitter=None, args=None)
+    regular_pages = [['https://regular.example/']]
+    mocker.patch.object(handler, '_recover_pages', return_value=regular_pages)
+    mocker.patch.object(crashsignal.objreg, 'get', return_value=[':open private-url'])
+    mocker.patch.object(crashsignal.debug, 'get_all_objects', return_value='private-title')
+    monkeypatch.setattr(crashsignal.log, 'private_browsing_used', True)
+
+    info = handler._get_exception_info()
+    assert info == crashsignal.ExceptionInfo(regular_pages, [], '')

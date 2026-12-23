@@ -1,0 +1,10 @@
+{% extends 'malgarin.html' %}
+{% block content %}
+<h1>{{ title }}</h1>
+{% if history %}
+  <p>Private visits aren’t saved. Open a regular window to see browsing history.</p>
+  <a href="qute://bookmarks/">View saved bookmarks</a>
+{% else %}
+  <p>Open a regular window to view this page.</p>
+{% endif %}
+{% endblock %}

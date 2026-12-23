@@ -24,6 +24,7 @@ class QuteSchemeHandler(QWebEngineUrlSchemeHandler):
         if QWebEngineUrlScheme is not None:
             assert QWebEngineUrlScheme.schemeByName(_QUTE) is not None
 
+        self._private = profile.isOffTheRecord()
         profile.installUrlSchemeHandler(_QUTE, self)
 
     def _check_initiator(self, job):
@@ -81,7 +82,7 @@ class QuteSchemeHandler(QWebEngineUrlSchemeHandler):
 
         log.network.debug("Got request for {}".format(url.toDisplayString()))
         try:
-            mimetype, data = qutescheme.data_for_url(url)
+            mimetype, data = qutescheme.data_for_url(url, private=self._private)
         except qutescheme.Error as e:
             errors = {
                 qutescheme.NotFoundError:

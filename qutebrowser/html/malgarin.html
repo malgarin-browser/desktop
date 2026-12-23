@@ -1,0 +1,85 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>{{ title }}</title>
+  <style>
+    :root {
+      --bg: {{ colors.odd.bg.name() }};
+      --fg: {{ colors.selected.odd.fg.name() }};
+      --sub: {{ colors.odd.fg.name() }};
+      --active: {{ colors.selected.odd.bg.name() }};
+      --accent: {{ colors.indicator.stop.name() }};
+      --error: {{ colors.indicator.error.name() }};
+      --rule: {{ colors.odd.fg.name() }}42;
+      --field: {{ colors.odd.fg.name() }}0c;
+      color-scheme: {{ 'light' if colors.odd.bg.lightness() > 127 else 'dark' }};
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: auto; max-width: 66rem; padding: 0 clamp(20px, 5vw, 56px) 4rem;
+      display: flex; flex-direction: column; background: var(--bg); color: var(--fg);
+      font: 1rem/1.5 'Adwaita Sans', 'Noto Sans', sans-serif;
+    }
+    main { width: 100%; max-width: 50rem; margin: clamp(2rem, 6vh, 5rem) auto 0; }
+    nav, .bar, .brand, .row { display: flex; align-items: center; gap: 1rem; }
+    nav { order: -1; flex-wrap: wrap; padding: 1.125rem 0; border-bottom: 1px solid var(--rule); }
+    .brand { margin-right: auto; gap: .55rem; font-size: 1.08rem; font-weight: 650; }
+    .bar { flex-wrap: wrap; justify-content: space-between; }
+    nav .bar { gap: clamp(.7rem, 2vw, 1.55rem); }
+    nav a { font-size: .93rem; font-weight: 500; color: var(--sub); text-decoration: none; }
+    nav a[aria-current], nav a:hover { color: var(--accent); }
+    a { color: var(--accent); text-underline-offset: .22em; text-decoration-color: var(--rule); }
+    a:hover { text-decoration-color: currentColor; }
+    .row { min-height: 3.35rem; padding: .7rem 0; border-bottom: 1px solid var(--rule); }
+    .row > :first-child { min-width: 0; margin-right: auto; overflow-wrap: anywhere; }
+    h1, h2, h3 { line-height: 1.2; font-weight: 620; }
+    h1 { margin: 0; font-size: clamp(1.9rem, 4vw, 2.4rem); letter-spacing: -.035em; }
+    h2 { margin: 2.2rem 0 .7rem; font-size: 1.25rem; letter-spacing: -.015em; }
+    h3 { font-size: 1.05rem; }
+    p { max-width: 68ch; margin: .65rem 0 1rem; }
+    p, .muted, small { color: var(--sub); }
+    small { display: block; font-size: .875rem; }
+    code, kbd, pre { font: .9em/1.55 'Adwaita Mono', 'DejaVu Sans Mono', monospace; }
+    code, pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+    kbd { padding: .15rem .45rem; border: 1px solid var(--rule); border-radius: 5px;
+          background: var(--field); white-space: nowrap; }
+    input, select, button, .button {
+      font: inherit; font-size: .94rem; padding: .5rem .8rem; min-width: 0;
+      border-radius: .55rem; border: 1px solid var(--rule); color: var(--fg); background: var(--field);
+    }
+    input::placeholder { color: var(--sub); }
+    input[type=search] { width: 100%; margin: 1.5rem 0 .35rem; padding: .78rem 1rem; font-size: 1rem; }
+    select, button, .button, summary { cursor: pointer; }
+    option { background: var(--bg); color: var(--fg); }
+    summary { padding: .85rem 0; color: var(--accent); font-weight: 550; }
+    button, .button { color: var(--accent); text-decoration: none; font-weight: 550; }
+    button:hover, .button:hover { background: var(--active); border-color: var(--accent); }
+    :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    :target { scroll-margin-top: 2rem; }
+    @media (max-width: 600px) {
+      .row { flex-wrap: wrap; gap: .5rem; }
+      nav .bar { width: 100%; justify-content: start; }
+      nav a { font-size: .88rem; }
+    }
+    {% block style %}{% endblock %}
+  </style>
+</head>
+<body>
+  <main>{% block content %}{% endblock %}</main>
+  <nav aria-label="Malgarin">
+    <div class="brand"><img src="{{ resource_url('icons/malgarin.png') }}" width="30" height="30" alt="">Malgarin</div>
+    <div class="bar">
+      {% for label, path in [('Home', 'start/'), ('Library', 'bookmarks/'), ('Settings', 'settings/'),
+                             ('Shortcuts', 'bindings/'), ('Help', 'help/index.html'), ('About', 'version/')] %}
+        <a href="qute://{{ path }}" {% if section == label %}aria-current="page"{% endif %}>{{ label }}</a>
+      {% endfor %}
+    </div>
+  </nav>
+  {% block script %}{% endblock %}
+</body>
+</html>

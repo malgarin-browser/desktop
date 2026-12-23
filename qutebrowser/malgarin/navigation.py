@@ -10,6 +10,7 @@ from qutebrowser.completion.completer import CompletionInfo
 from qutebrowser.completion.models import util
 from qutebrowser.config import config
 from qutebrowser.keyinput import modeman
+from qutebrowser.malgarin import tabs
 from qutebrowser.malgarin.navigationview import NavigationView, Result
 from qutebrowser.malgarin.spaces import Spaces
 from qutebrowser.malgarin.suggestions import Suggestions
@@ -33,21 +34,6 @@ def _address(tab):
     if url.isEmpty():
         url = tab.url(requested=True)
     return url.toDisplayString(QUrl.UrlFormattingOption.RemoveUserInfo)
-
-
-def _destination_allowed(url):
-    if url.userInfo():
-        return False
-    if url.scheme() in ('http', 'https'):
-        return bool(url.host())
-    if url.isLocalFile():
-        return not url.host() and url.path().startswith('/')
-    if url.scheme() == 'qute':
-        # Internal action endpoints such as settings writes aren't browser pages.
-        pages = ('start', 'history', 'bookmarks', 'settings', 'tabs', 'bindings',
-                 'version', 'gpl', 'log', 'configdiff')
-        return url.host() == 'help' or (url.host() in pages and url.path() in ('', '/'))
-    return url.scheme() == 'about' and url.path() == 'blank'
 
 
 def _commands(host, tab):
@@ -253,7 +239,7 @@ class Navigation(NavigationView):
         except urlutils.InvalidUrlError as exc:
             message.error(str(exc))
             return
-        if not _destination_allowed(url):
+        if not tabs.destination_allowed(url):
             message.error('Enter a web address without credentials, a local file or a browser page.')
             return
         if new_tab or self._opens_tab():

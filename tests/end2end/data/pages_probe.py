@@ -1,0 +1,161 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""Exercise the Settings form and the pages served to two WebEngine profiles."""
+
+import json
+from pathlib import Path
+from time import monotonic
+
+from qutebrowser.qt.core import Qt, QTimer, QUrl
+from qutebrowser.qt.test import QSignalSpy, QTest
+from qutebrowser.qt.webenginewidgets import QWebEngineView
+from qutebrowser.qt.widgets import QLineEdit
+
+import qutebrowser
+from qutebrowser.commands.runners import CommandRunner
+from qutebrowser.config import config
+from qutebrowser.keyinput.keyutils import KeySequence
+from qutebrowser.mainwindow.mainwindow import MainWindow
+from qutebrowser.misc import objects, quitter
+from qutebrowser.utils import objreg, usertypes
+
+
+host, = objreg.window_registry.values()
+browser = host.tabbed_browser
+tabs = browser.widget
+run = CommandRunner(host.win_id).run
+editor = '''document.querySelector('[data-action="malgarin --edit"]')'''
+shortcut = '<Ctrl-Shift-Y>'
+
+
+def until(done, message):
+    deadline = monotonic() + 5
+    while not done():
+        if monotonic() >= deadline:
+            raise RuntimeError(message)
+        QTest.qWait(10)
+
+
+def js(tab, code):
+    result = []
+    tab.run_js_async(code, result.append, world=usertypes.JsWorld.main)
+    until(lambda: result, f'JavaScript timed out on {tab.url().toString()}')
+    return result[0]
+
+
+def open_tab(window, url):
+    tab = window.tabbed_browser.tabopen(QUrl(url), background=False)
+    finished = QSignalSpy(tab.load_finished)
+    if not finished.wait(5000) or not finished[0][0]:
+        raise RuntimeError(f'Could not load {url}')
+    assert tab.url() == QUrl(url), tab.url()
+    return tab
+
+
+def change_shortcut(tab):
+    key = KeySequence.parse(shortcut)
+    assert config.key_instance.get_command(key, 'normal') is None
+    refreshed = QSignalSpy(tab.load_finished)
+    js(tab, f'''
+        const form = {editor};
+        form.querySelector('input[name="key"]').value = '{shortcut}';
+        form.querySelector('button[type="submit"]').click();
+    ''')
+    # A save completes with a new document rendered from the canonical key map.
+    # Do not tear WebEngine down with the XHR and reload still in flight.
+    until(lambda: refreshed, 'Settings did not finish saving')
+    assert refreshed[0][0]
+    assert js(tab, editor + '.elements.key.defaultValue') == str(key)
+    assert config.key_instance.get_command(key, 'normal') == 'malgarin --edit'
+    print('Settings: shortcut changed')
+
+
+def check_shortcut(target):
+    modifiers = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+    QTest.keyClick(host.windowHandle(), Qt.Key.Key_Y, modifiers)
+    objects.qapp.processEvents()
+    field = objects.qapp.focusWidget()
+    assert isinstance(field, QLineEdit) and field.objectName() == 'navigation-input'
+    assert field.selectedText() == target.url().toString()
+    print('Edit address:', field.selectedText())
+    QTest.keyClick(host.windowHandle(), Qt.Key.Key_Escape)
+    objects.qapp.processEvents()
+    assert target.isAncestorOf(objects.qapp.focusWidget())
+
+    for url in ('qute://bindings/', 'qute://help/index.html'):
+        text = js(open_tab(host, url), editor + '.textContent')
+        assert 'ctrl+shift+y' in text.lower().replace('-', '+'), (url, text)
+        print('Shortcut:', url)
+
+
+def check_bookmark(target):
+    tabs.setCurrentWidget(target)
+    run('bookmark-add')
+    for url in ('qute://start/', 'qute://bookmarks/'):
+        page = open_tab(host, url)
+        created = QSignalSpy(browser.new_tab)
+        reloads = QSignalSpy(target.load_started)
+        href = target.url().toString()
+        js(page, f'''document.querySelector('a[href="{href}"]').click()''')
+        until(lambda: tabs.currentWidget() is target, f'{url} did not select the saved tab')
+        assert not created and not reloads and page.url() == QUrl(url)
+        print('Reused:', url)
+
+
+def history_data(window):
+    tab = open_tab(window, 'qute://history/data')
+    return json.loads(js(tab, 'document.body.textContent'))
+
+
+def check_privacy(target):
+    assert any(entry['url'] == target.url().toString() for entry in history_data(host))
+    run('message-info regular-diagnostic-entry')
+    regular_log = open_tab(host, 'qute://log/')
+    assert 'regular-diagnostic-entry' in js(regular_log, 'document.body.innerText')
+    private = MainWindow(private=True)
+    private.show()
+    secret = open_tab(private, (Path.home() / 'private-address.html').as_uri())
+    assert secret.findChild(QWebEngineView).page().profile().isOffTheRecord()
+    assert secret.title() == 'Hidden orchard'
+    history = open_tab(private, 'qute://history/')
+    entries = history_data(private)
+    assert entries == [], entries
+    assert 'regular-history-sentinel' not in js(history, 'document.documentElement.outerHTML')
+    print('Private history:', entries)
+
+    objects.qapp.setActiveWindow(host)
+    run('message-info ' + secret.title())
+    for url, marker in (('qute://tabs/', 'regular-history-sentinel'),
+                        ('qute://log/', 'Log unavailable until restart'),
+                        ('qute://version/', 'Upstream base: qutebrowser')):
+        html = js(open_tab(host, url), 'document.documentElement.outerHTML')
+        assert marker in html, url
+        assert secret.url().fileName() not in html and secret.title() not in html, url
+        print('Private details omitted:', url)
+
+
+def exercise():
+    objects.qapp.setActiveWindow(host)
+    first = tabs.currentWidget()
+    if first.url() == QUrl('qute://settings/'):
+        change_shortcut(first)
+    else:
+        check_shortcut(first)
+        check_bookmark(first)
+        version = js(open_tab(host, 'qute://version/'), 'document.body.innerText')
+        assert 'Malgarin build:' in version, version
+        assert f'Upstream base: qutebrowser v{qutebrowser.__version__}' in version, version
+        print('Version: Malgarin build and upstream base')
+        check_privacy(first)
+    quitter.quit_()
+
+
+def loaded(ok):
+    browser.cur_load_finished.disconnect(loaded)
+    if not ok:
+        quitter.instance.shutdown(status=1)
+        return
+    QTimer.singleShot(0, exercise)
+
+
+browser.cur_load_finished.connect(loaded)
