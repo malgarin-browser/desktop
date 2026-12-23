@@ -116,6 +116,7 @@ class TabData:
                          Only used for QtWebKit.
         pinned: Flag to pin the tab.
         is_preview: This view has not yet joined the browser's tab stack.
+        sleeping: WebEngine has discarded the background page.
         fullscreen: Whether the tab has a video shown fullscreen currently.
         netrc_used: Whether netrc authentication was performed.
         input_mode: current input mode for the tab.
@@ -129,6 +130,7 @@ class TabData:
     override_target: Optional[usertypes.ClickTarget] = None
     pinned: bool = False
     is_preview: bool = False
+    sleeping: bool = False
     fullscreen: bool = False
     netrc_used: bool = False
     input_mode: usertypes.KeyMode = usertypes.KeyMode.normal

@@ -168,6 +168,8 @@ class TabStrip(QAbstractScrollArea):
                 return True
             if index >= 0 and config.cache['tabs.tooltips']:
                 title = html.escape(self._tabs.page_title(index))
+                if self._tabs.widget(index).data.sleeping:
+                    title += '<br>Sleeping — select to restore'
                 partner = self._splits.partner(self._tabs.widget(index))
                 if partner is not None:
                     title += f'<br>Split with tab {self._tabs.indexOf(partner) + 1}'

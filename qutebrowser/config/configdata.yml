@@ -2087,6 +2087,49 @@ malgarin.duplicate_tabs:
     explicit copies, transfers, session restore and undo always get their
     own tabs. This setting has no effect with `tabs.tabs_are_windows`.
 
+malgarin.sleep_indicator:
+  type: Bool
+  default: true
+  desc: Mark sleeping tabs with a dashed ring in Sidebar and Cove.
+
+malgarin.sleep_keep_audio:
+  type: Bool
+  default: true
+  desc: Keep audio playing in background tabs. Calls and sharing stay protected.
+
+malgarin.sleep_keep_pinned:
+  type: Bool
+  default: false
+  desc: Exclude pinned tabs, including tabs in Spaces, from automatic sleep.
+
+malgarin.sleep_minutes:
+  type:
+    name: Int
+    minval: 1
+    maxval: 1440
+  default: 30
+  desc: Minutes a tab must spend in the background before it can sleep.
+
+malgarin.sleep_sites:
+  type:
+    name: List
+    valtype: UrlPattern
+    none_ok: true
+  default: []
+  desc: >-
+    URL patterns to keep awake. Use `*.example.org` for a domain and its subdomains.
+
+malgarin.sleep_tabs:
+  type: Bool
+  default: true
+  desc: >-
+    Free memory by putting idle background tabs to sleep after
+    `malgarin.sleep_minutes`. Select a sleeping tab to reload its page.
+
+    Visible split panes, pages with unsaved forms, active calls and downloads
+    stay awake. Use `malgarin.sleep_sites` for sites with custom editors or
+    other in-memory state that cannot be detected automatically.
+
 malgarin.tab_bar:
   type:
     name: String

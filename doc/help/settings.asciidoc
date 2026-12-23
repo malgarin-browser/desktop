@@ -289,6 +289,12 @@
 |<<malgarin.accent,malgarin.accent>>|Accent for native browser controls, as a six-digit hex color.
 |<<malgarin.appearance,malgarin.appearance>>|Color scheme for the browser interface. This does not change website colors.
 |<<malgarin.duplicate_tabs,malgarin.duplicate_tabs>>|How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected.
+|<<malgarin.sleep_indicator,malgarin.sleep_indicator>>|Mark sleeping tabs with a dashed ring in Sidebar and Cove.
+|<<malgarin.sleep_keep_audio,malgarin.sleep_keep_audio>>|Keep audio playing in background tabs. Calls and sharing stay protected.
+|<<malgarin.sleep_keep_pinned,malgarin.sleep_keep_pinned>>|Exclude pinned tabs, including tabs in Spaces, from automatic sleep.
+|<<malgarin.sleep_minutes,malgarin.sleep_minutes>>|Minutes a tab must spend in the background before it can sleep.
+|<<malgarin.sleep_sites,malgarin.sleep_sites>>|URL patterns to keep awake. Use `*.example.org` for a domain and its subdomains.
+|<<malgarin.sleep_tabs,malgarin.sleep_tabs>>|Free memory by putting idle background tabs to sleep after `malgarin.sleep_minutes`. Select a sleeping tab to reload its page.
 |<<malgarin.tab_bar,malgarin.tab_bar>>|Tab layout for this profile. Use `:malgarin-layout` to switch between Sidebar and Cove. Drag within each group to reorder. Numbers refer to native tab positions, even when pins are displayed together.
 |<<messages.timeout,messages.timeout>>|Duration (in milliseconds) to show messages in the statusbar for.
 |<<new_instance_open_target,new_instance_open_target>>|How to open links in an existing instance if a new one is launched.
@@ -3807,6 +3813,55 @@ Valid values:
  * +ask+: Ask whether to reuse the tab. No opens a copy; Escape cancels.
 
 Default: +pass:[allow]+
+
+[[malgarin.sleep_indicator]]
+=== malgarin.sleep_indicator
+Mark sleeping tabs with a dashed ring in Sidebar and Cove.
+
+Type: <<types,Bool>>
+
+Default: +pass:[true]+
+
+[[malgarin.sleep_keep_audio]]
+=== malgarin.sleep_keep_audio
+Keep audio playing in background tabs. Calls and sharing stay protected.
+
+Type: <<types,Bool>>
+
+Default: +pass:[true]+
+
+[[malgarin.sleep_keep_pinned]]
+=== malgarin.sleep_keep_pinned
+Exclude pinned tabs, including tabs in Spaces, from automatic sleep.
+
+Type: <<types,Bool>>
+
+Default: +pass:[false]+
+
+[[malgarin.sleep_minutes]]
+=== malgarin.sleep_minutes
+Minutes a tab must spend in the background before it can sleep.
+
+Type: <<types,Int>>
+
+Default: +pass:[30]+
+
+[[malgarin.sleep_sites]]
+=== malgarin.sleep_sites
+URL patterns to keep awake. Use `*.example.org` for a domain and its subdomains.
+
+Type: <<types,List of UrlPattern>>
+
+Default: empty
+
+[[malgarin.sleep_tabs]]
+=== malgarin.sleep_tabs
+Free memory by putting idle background tabs to sleep after `malgarin.sleep_minutes`. Select a sleeping tab to reload its page.
+Visible split panes, pages with unsaved forms, active calls and downloads stay awake. Use `malgarin.sleep_sites` for sites with custom editors or other in-memory state that cannot be detected automatically.
+
+Type: <<types,Bool>>
+
+Default: +pass:[true]+
 
 [[malgarin.tab_bar]]
 === malgarin.tab_bar

@@ -737,7 +737,10 @@ class TabbedBrowser(QWidget):
             if prev_focus is not None:
                 prev_focus.setFocus()
 
-        tab.show()
+        # Showing a background page marks it visible to Chromium, even behind
+        # the selected tab. Let the native stack show it when it is selected.
+        if self.widget.currentWidget() is tab:
+            tab.show()
         self.new_tab.emit(tab, idx)
         return tab
 
