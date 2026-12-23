@@ -12,6 +12,7 @@ from qutebrowser.config import websettings, config
 from qutebrowser.browser import shared
 from qutebrowser.utils import debug, log, qtutils
 from qutebrowser.extensions import interceptors
+from qutebrowser.malgarin import veto
 from qutebrowser.misc import objects
 
 
@@ -120,8 +121,9 @@ class RequestInterceptor(QWebEngineUrlRequestInterceptor):
             if qt_value is not None:
                 self._resource_types[qt_value] = qb_value
 
-    def install(self, profile):
-        """Install the interceptor on the given QWebEngineProfile."""
+    def install(self, profile, lists):
+        """Bind request state to this profile, including its private lifetime."""
+        self._protection = veto.Protection(profile, lists)
         profile.setUrlRequestInterceptor(self)
 
     def interceptRequest(self, info):
@@ -136,7 +138,7 @@ class RequestInterceptor(QWebEngineUrlRequestInterceptor):
         Args:
             info: QWebEngineUrlRequestInfo &info
         """
-        if 'log-requests' in objects.debug_flags:
+        if 'log-requests' in objects.debug_flags and not self._protection.private:
             resource_type_str = debug.qenum_key(QWebEngineUrlRequestInfo,
                                                 info.resourceType())
             navigation_type_str = debug.qenum_key(QWebEngineUrlRequestInfo,
@@ -185,6 +187,8 @@ class RequestInterceptor(QWebEngineUrlRequestInterceptor):
             webengine_info=info)
 
         interceptors.run(request)
+        if not request.is_blocked:
+            self._protection.filter_request(request)
         if request.is_blocked:
             info.block(True)
 

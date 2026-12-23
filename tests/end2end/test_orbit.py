@@ -168,6 +168,58 @@ def test_clear_site_data(profiles, origin):
         assert '/set/home' in home()['page']
 
 
+def test_veto(profiles):
+    """A broken second download must not replace Work's installed lists or affect Home."""
+    downloads = []
+    scripts = []
+
+    class Page(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == '/list':
+                downloads.append(self.path)
+                mime = 'text/plain'
+                body = (b'[Adblock Plus]\n/malgarin-sponsor.js$script\n##.sponsor\n'
+                        if len(downloads) == 1 else b'<html>List temporarily unavailable</html>')
+            elif self.path.startswith('/malgarin-sponsor.js?'):
+                scripts.append(self.path.partition('?')[2])
+                mime, body = 'application/javascript', b'window.sponsorRan = true;'
+            else:
+                mime = 'text/html'
+                body = (f'<!doctype html><p class="sponsor">Sponsor</p>'
+                        f'<script src="{origin}/malgarin-sponsor.js?{self.path[1:]}"></script>').encode()
+            self.send_response(200)
+            self.send_header('Content-Type', mime)
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(body)
+
+    def run(profile, phase):
+        args = [LAUNCHER, '--no-err-windows', '--backend', 'webengine', '--qt-wrapper', 'PyQt6',
+                '--profile', profile, *testutils.SOFTWARE_RENDERING_ARGS,
+                '--set', 'url.start_pages', 'about:blank', '--set', 'malgarin.duplicate_tabs', 'allow',
+                'about:blank', f':config-source "{PROBE.with_name("veto_probe.py")}"']
+        result = subprocess.run(args, check=True, text=True, stdout=subprocess.PIPE, timeout=30,
+                                env=os.environ | {'VETO_PHASE': phase, 'VETO_ORIGIN': origin})
+        assert f'Veto: {phase}' in result.stdout.splitlines()
+
+    with ThreadingHTTPServer(('127.0.0.1', 0), Page) as server:
+        origin = f'http://127.0.0.1:{server.server_port}'
+        manifest = Path(profiles.basedir('work')) / 'config/veto-sources.txt'
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        manifest.write_text(f'local {origin}/list\n', encoding='utf-8')
+        thread = threading.Thread(target=server.serve_forever, args=(0.01,))
+        thread.start()
+        try:
+            run('work', 'install')
+            run('home', 'other')
+            run('work', 'restart')
+        finally:
+            server.shutdown()
+            thread.join()
+    assert downloads == ['/list', '/list']
+    assert scripts == ['paused', 'private-paused', 'other']
+
+
 @pytest.mark.parametrize('args', [
     ['--profile', 'unknown'], ['--profile', ''], ['--untrusted-args', '--profile'],
     ['--profile', 'work', '--basedir', '.'], ['--profile', 'work', '--temp-basedir'],

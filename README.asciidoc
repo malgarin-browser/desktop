@@ -84,7 +84,7 @@ Requirements
 
 The following software and libraries are required to run qutebrowser:
 
-* https://www.python.org/[Python] 3.9 or newer
+* https://www.python.org/[Python] 3.10 or newer
 * https://www.qt.io/[Qt], either 6.2.0 or newer, or 5.15.0 or newer, with the following modules:
   - QtCore / qtbase
   - QtQuick (part of qtbase or qtdeclarative in some distributions)
@@ -104,6 +104,8 @@ websites and using it for transmission of sensitive data._
   (Qt 6) or 5.15.0 or newer (Qt 5)
 * https://palletsprojects.com/p/jinja/[jinja2]
 * https://github.com/yaml/pyyaml[PyYAML]
+* https://github.com/malgarin-browser/veto[Veto] (pinned in `requirements.txt`);
+  install your distribution's `libpsl` for first- and third-party filters.
 
 On macOS, the following libraries are also required:
 

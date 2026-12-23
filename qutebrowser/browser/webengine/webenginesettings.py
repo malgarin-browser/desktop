@@ -12,7 +12,7 @@ Module attributes:
 import os
 import operator
 import pathlib
-from typing import cast, Any, Optional, Union, TYPE_CHECKING
+from typing import cast, Any, Optional, Union
 
 from qutebrowser.qt import machinery
 from qutebrowser.qt.gui import QFont
@@ -25,11 +25,10 @@ from qutebrowser.browser.webengine import (spell, webenginequtescheme, cookies,
 from qutebrowser.config import config, websettings
 from qutebrowser.config.websettings import AttributeInfo as Attr
 from qutebrowser.malgarin import permissions
+from qutebrowser.malgarin.veto.lists import RuleLists
 from qutebrowser.misc import objects, pakjoy
 from qutebrowser.utils import (standarddir, qtutils, message, log,
                                urlmatch, usertypes, objreg, version, utils)
-if TYPE_CHECKING:
-    from qutebrowser.browser.webengine import interceptor
 
 # The default QWebEngineProfile
 default_profile = cast(QWebEngineProfile, None)
@@ -40,7 +39,7 @@ _global_settings = cast('WebEngineSettings', None)
 
 parsed_user_agent: Optional[websettings.UserAgent] = None
 
-_req_interceptor = cast('interceptor.RequestInterceptor', None)
+_veto_lists = cast(RuleLists, None)
 _download_manager = cast(webenginedownloads.DownloadManager, None)
 
 
@@ -416,7 +415,8 @@ def _init_profile(profile: QWebEngineProfile) -> None:
     # The scheme handler must outlive requests and know which profile sent them.
     handler = webenginequtescheme.QuteSchemeHandler(parent=profile)
     handler.install(profile)
-    _req_interceptor.install(profile)
+    from qutebrowser.browser.webengine import interceptor
+    interceptor.RequestInterceptor(parent=profile).install(profile, _veto_lists)
     _download_manager.install(profile)
 
     if notification.bridge is not None:
@@ -648,10 +648,8 @@ def init():
     spell.init()
 
     app = QApplication.instance()
-    global _req_interceptor
-    log.init.debug("Initializing request interceptor...")
-    from qutebrowser.browser.webengine import interceptor
-    _req_interceptor = interceptor.RequestInterceptor(parent=app)
+    global _veto_lists
+    _veto_lists = RuleLists(app)
 
     global _download_manager
     log.init.debug("Initializing QtWebEngine downloads...")

@@ -13,6 +13,14 @@
 <p>Use these keys in normal mode. Change them in <a href="qute://settings/">Settings</a> or
    browse <a href="qute://bindings/">all modes</a>.</p>
 {{ controls.keys(actions) }}
+<h2>Veto</h2>
+<p>In <a href="qute://settings/">Settings</a> under Protection, update the lists, then
+   select Veto as your blocker. The shield pauses one host for this session. Reload
+   the page to apply the change. Private windows keep separate pauses and no counts.</p>
+<p>In this profile’s config directory, put local rules in <code>veto.txt</code> and
+   subscriptions in <code>veto-sources.txt</code>, one <code>name URL</code> per line.
+   Use <code>:veto-update</code> to apply both, <code>:veto-status</code> to check the
+   result or <code>:veto-rollback</code> to restore the previous lists.</p>
 <h2>Privacy and downloads</h2>
 <p>Open <a href="qute://settings/">Settings</a> to forget a site permission or clear
    cookies, cache or browsing history. Private permissions expire when you close

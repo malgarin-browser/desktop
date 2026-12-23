@@ -26,12 +26,13 @@ jobs:
           cache: pip
           cache-dependency-path: |
             requirements.txt
+            misc/requirements/veto.txt
             misc/requirements/requirements-pyqt-6.txt
             misc/requirements/requirements-tests.txt
       - name: Install Qt and test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends dbus-daemon libegl1 libxkbcommon-x11-0 libxcb-cursor0
+          sudo apt-get install -y --no-install-recommends dbus-daemon libegl1 libxkbcommon-x11-0 libxcb-cursor0 libpsl5t64
           python -m pip install -r requirements.txt -r misc/requirements/requirements-pyqt-6.txt -r misc/requirements/requirements-tests.txt
       - name: Check startup, session restore, windows, tabs, theme and Orbit routing
         env:
@@ -60,6 +61,7 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_window_lifecycle
           tests/end2end/test_invocations.py::test_malgarin_theme
           tests/end2end/test_orbit.py
+          tests/unit/test_veto_download.py
           tests/unit/test_malgarin_suggestions.py
           tests/unit/test_malgarin_shortcuts.py
           tests/unit/test_malgarin_permissions.py

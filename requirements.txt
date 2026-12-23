@@ -10,3 +10,4 @@ PyYAML==6.0.3
 # Unpinned due to recompile_requirements.py limitations
 pyobjc-core ; sys_platform=="darwin"
 pyobjc-framework-Cocoa ; sys_platform=="darwin"
+-r misc/requirements/veto.txt
