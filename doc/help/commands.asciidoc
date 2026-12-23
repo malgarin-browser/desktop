@@ -99,6 +99,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<nop,nop>>|Do nothing.
 |<<open,open>>|Open a URL in the current/[count]th tab.
 |<<orbit,orbit>>|Choose a profile in Orbit or activate one by shortcut.
+|<<orbit-import,orbit-import>>|Review a workspace import into the current named Orbit profile.
 |<<orbit-open,orbit-open>>|Open the current web page in another profile without closing this tab.
 |<<print,print>>|Print the current/[count]th tab.
 |<<process,process>>|Manage processes spawned by qutebrowser.
@@ -1115,6 +1116,18 @@ Choose a profile in Orbit or activate one by shortcut.
 
 ==== positional arguments
 * +'shortcut'+: Profile to open, e.g. `main`. Omit to manage profiles.
+
+[[orbit-import]]
+=== orbit-import
+Syntax: +:orbit-import ['directory']+
+
+Review a workspace import into the current named Orbit profile.
+
+Open or create a profile with `:orbit` first. Nothing is read until you select Import. Existing settings, bookmarks, keys and saved sessions take priority. Use `:session-load` to open a saved workspace.
+
+==== positional arguments
+* +'directory'+: Old profile folder containing `config/` and `data/`. Omit for qutebrowser's standard Linux folders.
+
 
 [[orbit-open]]
 === orbit-open

@@ -117,6 +117,22 @@ class MalgarinWindow(QObject):
             raise cmdutils.CommandError(str(error)) from error
 
     @cmdutils.register(instance='malgarin-window', scope='window')
+    def orbit_import(self, directory: str = '') -> None:
+        """Review a workspace import into the current named Orbit profile.
+
+        Open or create a profile with `:orbit` first. Nothing is read until you
+        select Import. Existing settings, bookmarks, keys and saved sessions
+        take priority. Use `:session-load` to open a saved workspace.
+
+        Args:
+            directory: Old profile folder containing `config/` and `data/`.
+                Omit for qutebrowser's standard Linux folders.
+        """
+        from qutebrowser.malgarin.orbit.ui.page import Orbit
+        self.orbit()
+        self._window.findChild(Orbit).import_workspace(directory)
+
+    @cmdutils.register(instance='malgarin-window', scope='window')
     @cmdutils.argument('shortcut', completion=launcher.other_profiles)
     def orbit_open(self, shortcut: str) -> None:
         """Open the current web page in another profile without closing this tab.

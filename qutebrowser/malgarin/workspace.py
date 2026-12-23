@@ -60,8 +60,12 @@ def save(window, tabs, record):
         for pair in spaces.splits.pairs():
             pairs.append({'left': positions[pair.left], 'right': positions[pair.right],
                           'active': positions[pair.active], 'ratio': pair.ratio})
+    _store_layout(record, list(groups.values()), pairs, sleeping)
+
+
+def _store_layout(record, groups, pairs, sleeping):
     if groups or pairs or sleeping:
-        record[_KEY] = {'version': _VERSION, 'spaces': list(groups.values()),
+        record[_KEY] = {'version': _VERSION, 'spaces': groups,
                         'splits': pairs, 'sleeping': sleeping}
 
 
@@ -109,17 +113,35 @@ def _pairs(records, tabs, legacy):
         yield Pair(tabs[a], tabs[b], tabs[active], ratio)
 
 
-def restore(window, record, tabs):
-    """Resolve every index against the original allocation order, even after pins move."""
+def _layout(record, tabs):
     legacy = _KEY not in record
     data = record['tabs'][0].get(_KEY) if legacy and tabs else record.get(_KEY)
     if not isinstance(data, dict):
-        return set()
+        return None, None, ()
     if not legacy and (type(data.get('version')) is not int or data['version'] != _VERSION):
-        return set()
-    spaces = window.findChild(Spaces)
-    if isinstance(data.get('spaces'), list):
-        spaces.restore(_groups(data['spaces'], tabs))
-    if isinstance(data.get('splits'), list):
-        spaces.splits.restore(_pairs(data['splits'], tabs, legacy))
-    return {tabs[i] for i in _indices(data.get('sleeping'), len(tabs))}
+        return None, None, ()
+    groups = _groups(data['spaces'], tabs) if isinstance(data.get('spaces'), list) else None
+    pairs = _pairs(data['splits'], tabs, legacy) if isinstance(data.get('splits'), list) else None
+    return groups, pairs, _indices(data.get('sleeping'), len(tabs))
+
+
+def copy_layout(source, target):
+    """Import only recognized layout data, using indices in place of live tabs."""
+    groups, pairs, sleeping = _layout(source, range(len(target['tabs'])))
+    spaces = [{'path': path, 'collapsed': folded, 'tabs': list(members)}
+              for path, folded, members in groups or ()]
+    splits = [{'left': pair.left, 'right': pair.right, 'active': pair.active, 'ratio': pair.ratio}
+              for pair in pairs or ()]
+    _store_layout(target, spaces, splits, list(sleeping))
+
+
+def restore(window, record, tabs):
+    """Resolve every index against the original allocation order, even after pins move."""
+    groups, pairs, sleeping = _layout(record, tabs)
+    if groups is not None or pairs is not None:
+        spaces = window.findChild(Spaces)
+        if groups is not None:
+            spaces.restore(groups)
+        if pairs is not None:
+            spaces.splits.restore(pairs)
+    return {tabs[i] for i in sleeping}

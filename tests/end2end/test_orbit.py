@@ -220,6 +220,66 @@ def test_veto(profiles):
     assert scripts == ['paused', 'private-paused', 'other']
 
 
+def test_workspace_import(profiles, tmp_path):
+    """Import into Work only. Reopen and retry without trusting the old config.py."""
+    root = tmp_path / 'old profile'
+    config = root / 'config'
+    data = root / 'data'
+    (config / 'bookmarks').mkdir(parents=True)
+    (data / 'sessions').mkdir(parents=True)
+    (config / 'config.py').write_text(
+        'from pathlib import Path\nPath(__file__).with_name("executed").touch()\n', encoding='utf-8')
+    (config / 'bookmarks/urls').write_text('https://example.org/doc Project notes\n', encoding='utf-8')
+    (config / 'quickmarks').write_text('docs https://example.org/doc\n', encoding='utf-8')
+    (config / 'autoconfig.yml').write_text(
+        'config_version: 2\nsettings:\n  zoom.default:\n    global: 125%\n', encoding='utf-8')
+    keys = {'normal': {'<Ctrl+Alt+y>': ['malgarin-layout', '']}}
+    values = {'malgarin.tab_bar': 'top', 'malgarin.sleep_minutes': '60', 'malgarin.shortcuts': json.dumps(keys)}
+    (data / 'malgarin-settings.json').write_text(json.dumps({'version': 1, 'values': values}), encoding='utf-8')
+    (data / 'malgarin-theme').write_text('light\n', encoding='utf-8')
+    tabs = []
+    for title in ['Project', 'Notes']:
+        page = tmp_path / (title + '.html')
+        page.write_text(f'<title>{title}</title>', encoding='utf-8')
+        tabs.append({'history': [{'url': page.as_uri(), 'title': title, 'active': True}]})
+    tabs[0]['malgarin-workspace'] = {
+        'spaces': [{'name': 'Work', 'tabs': [0]}, {'path': ['Work', 'Notes'], 'tabs': [1]}],
+        'splits': [[0, 1, 1, 400]],
+    }
+    tabs[1]['active'] = True
+    (data / 'sessions/research.yml').write_text(json.dumps({'windows': [{'tabs': tabs}]}), encoding='utf-8')
+    (data / 'sessions/broken.yml').write_text('windows: [{tabs: [{history: []}]}]', encoding='utf-8')
+
+    def snapshot():
+        return {p: (p.stat().st_mtime_ns, p.read_bytes() if p.is_file() else None)
+                for p in root.rglob('*')}
+
+    before = snapshot()
+    dest = Path(profiles.basedir('work'))
+    session = dest / 'data/sessions/research.yml'
+    probe = PROBE.with_name('import_probe.py')
+    for phase in ['skip', 'copy', 'retry']:
+        args = [LAUNCHER, '--no-err-windows', '--profile', 'work', '--backend', 'webengine',
+                '--qt-wrapper', 'PyQt6', *testutils.SOFTWARE_RENDERING_ARGS,
+                '--set', 'url.start_pages', 'about:blank', 'about:blank', f':config-source "{probe}"']
+        env = os.environ | {'IMPORT_ROOT': str(root), 'IMPORT_PHASE': phase}
+        result = subprocess.run(args, check=True, text=True, stdout=subprocess.PIPE, timeout=25, env=env)
+        assert f'Import: {phase}' in result.stdout.splitlines()
+        assert snapshot() == before
+        assert not (dest / 'config/config.py').exists()
+        assert not (dest / 'data/sessions/broken.yml').exists()
+        if phase == 'skip':
+            assert not session.exists()
+        else:
+            assert (dest / 'config/bookmarks/urls').read_text(encoding='utf-8').splitlines() == [
+                'https://example.org/doc Project notes']
+            if phase == 'copy':
+                saved = session.stat().st_mtime_ns
+            else:
+                assert session.stat().st_mtime_ns == saved
+    assert not (Path(profiles.basedir('home')) / 'data/sessions/research.yml').exists()
+
+
 @pytest.mark.parametrize('args', [
     ['--profile', 'unknown'], ['--profile', ''], ['--untrusted-args', '--profile'],
     ['--profile', 'work', '--basedir', '.'], ['--profile', 'work', '--temp-basedir'],

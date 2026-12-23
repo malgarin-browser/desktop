@@ -3,7 +3,9 @@
 """Malgarin's editable actions, backed by the browser's live key bindings."""
 
 import dataclasses
+from collections.abc import Collection
 
+from qutebrowser.qt.core import Qt
 from qutebrowser.qt.gui import QKeySequence
 
 from qutebrowser.config import config
@@ -84,7 +86,7 @@ def _modes(command: str, source: keyutils.KeySequence | None) -> dict[
     return modes
 
 
-def _check_conflicts(mode: str, bindings: dict[keyutils.KeySequence, str],
+def _check_conflicts(mode: str, bindings: Collection[keyutils.KeySequence],
                      source: keyutils.KeySequence | None, target: keyutils.KeySequence) -> None:
     # An exact match fires immediately, making any longer chain unreachable.
     for key in bindings:
@@ -93,6 +95,22 @@ def _check_conflicts(mode: str, bindings: dict[keyutils.KeySequence, str],
         if (key.matches(target) != QKeySequence.SequenceMatch.NoMatch or
                 target.matches(key) != QKeySequence.SequenceMatch.NoMatch):
             raise ValueError(f'This shortcut conflicts with {key} in {mode} mode.')
+
+
+def additional_key(mode: str, text: str, command: str,
+                   occupied: Collection[keyutils.KeySequence]) -> keyutils.KeySequence:
+    """Validate an imported shortcut without replacing any existing binding."""
+    if command not in _LABELS and command not in {'tab-next', 'tab-prev', 'zoom-in', 'zoom-out'}:
+        raise ValueError('Unsupported shortcut action.')
+    target = _parse(text)
+    if mode == 'insert':
+        # Don't let imported bindings intercept text typed into a page.
+        mod = Qt.KeyboardModifier
+        if len(target) != 1 or not target[0].modifiers & (
+                mod.ControlModifier | mod.AltModifier | mod.MetaModifier):
+            raise ValueError('Expected a modified key in insert mode.')
+    _check_conflicts(mode, occupied, None, target)
+    return target
 
 
 def rebind(command: str, old: str, new: str) -> None:
