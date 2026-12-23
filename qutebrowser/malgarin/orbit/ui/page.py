@@ -15,6 +15,7 @@ from qutebrowser.malgarin.orbit.ui.artwork import Artwork, TEXT, font
 from qutebrowser.malgarin.orbit.ui.confirmation import Confirmation
 from qutebrowser.malgarin.orbit.ui.controls import STYLE, button, text_label
 from qutebrowser.malgarin.orbit.ui.editor import Editor
+from qutebrowser.malgarin.orbit.ui.importview import ImportView
 from qutebrowser.malgarin.orbit.ui.picker import Picker
 from qutebrowser.misc import objects
 from qutebrowser.utils.usertypes import KeyMode
@@ -46,11 +47,14 @@ class Orbit(QWidget):
         self.setObjectName('orbit')
         self.setAccessibleName('Orbit profiles')
         self.setAccessibleDescription('Left and right to select, Enter to open, N to create, '
-                                      'E to edit, D to set default, Delete to remove, Escape to go back.')
+                                      'I to import, E to edit, D to set default, Delete to remove, Escape to go back.')
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.setStyleSheet(STYLE)
         self.new = button(self, 'new', 'New profile', self.create, glyph='plus', tip='New profile (N)')
+        self.import_button = button(self, 'import', 'Import', lambda: self.import_workspace(),
+                                    tip='Import into the current profile (I)')
+        self.import_button.setVisible(self._can_import())
         self.close_button = button(self, 'back', '', self.back, glyph='x', tip='Back (Esc)')
         self.notice = text_label(self, '', 15)
         self.notice.setObjectName('orbit-notice')
@@ -61,6 +65,7 @@ class Orbit(QWidget):
         self.picker = Picker(self)
         self.editor: Optional[Editor] = None
         self.confirmation: Optional[Confirmation] = None
+        self.import_view: Optional[ImportView] = None
         self.body: QWidget = self.picker
         self._select()
         self.setGeometry(window.rect())
@@ -94,6 +99,7 @@ class Orbit(QWidget):
         self.body.hide()
         self.body = body
         self.new.setVisible(body is self.picker)
+        self.import_button.setVisible(body is self.picker and self._can_import())
         self._layout()
         body.show()
         self.update()
@@ -109,6 +115,7 @@ class Orbit(QWidget):
         self.snapshot = snapshot
         self._select(preferred)
         if self.body is self.picker:
+            self.import_button.setVisible(self._can_import())
             self.notice.hide()
             self.setFocus(Qt.FocusReason.OtherFocusReason)
         else:
@@ -122,9 +129,9 @@ class Orbit(QWidget):
                 if snapshot != self.snapshot:
                     self._refresh(snapshot, self.picker.selected.shortcut)
             except (OSError, ValueError) as error:
-                self._error(str(error))
+                self.show_error(str(error))
 
-    def _error(self, text: str) -> None:
+    def show_error(self, text: str) -> None:
         self.notice.setText(text)
         self.notice.show()
 
@@ -134,6 +141,18 @@ class Orbit(QWidget):
         else:
             self._view(self.picker, self)
             self._reload()
+
+    def _can_import(self) -> bool:
+        return not self.host.is_private and self.current is not None and bool(self.current.directory)
+
+    def import_workspace(self, directory: str = '') -> None:
+        if not self._can_import():
+            self.show_error('To import, open a named Orbit profile in a regular window.')
+            return
+        if self.import_view is None:
+            self.import_view = ImportView(self)
+        self.import_view.begin(directory)
+        self._view(self.import_view, self.import_view.directory)
 
     def _edit(self, profile: Optional[Profile]) -> None:
         if self.editor is None:
@@ -158,7 +177,7 @@ class Orbit(QWidget):
                 planet=editor.planet, make_default=editor.default.isEnabled() and editor.default.isChecked())
             self._refresh(snapshot, shortcut)
         except (OSError, ValueError) as error:
-            self._error(str(error))
+            self.show_error(str(error))
             return
         if editor.previous is None:
             self.launch()
@@ -169,7 +188,7 @@ class Orbit(QWidget):
             try:
                 self._refresh(self.registry.set_default(profile), profile.shortcut)
             except (OSError, ValueError) as error:
-                self._error(str(error))
+                self.show_error(str(error))
 
     def removable(self, profile: Profile) -> bool:
         return profile != self.current and profile.shortcut not in ('main', self.snapshot.default)
@@ -177,7 +196,7 @@ class Orbit(QWidget):
     def confirm(self) -> None:
         profile = self.picker.selected
         if not self.removable(profile):
-            self._error('Main, the current profile and the default profile cannot be removed.')
+            self.show_error('Main, the current profile and the default profile cannot be removed.')
             return
         if self.confirmation is None:
             self.confirmation = Confirmation(self)
@@ -191,13 +210,13 @@ class Orbit(QWidget):
         try:
             self._refresh(self.registry.remove(self.picker.selected))
         except (OSError, ValueError) as error:
-            self._error(str(error))
+            self.show_error(str(error))
 
     def launch(self) -> None:
         try:
             self._launch(self.picker.selected)
         except (OSError, ValueError) as error:
-            self._error(str(error))
+            self.show_error(str(error))
         else:
             self.dismiss()
 
@@ -209,6 +228,7 @@ class Orbit(QWidget):
         y = (top - bh) // 2
         self.close_button.setGeometry(w - edge - bh, y, bh, bh)
         self.new.setGeometry(w - edge - bh - 161, y, 150, bh)
+        self.import_button.setGeometry(w - edge - bh - 268, y, 96, bh)
         footer = max(40, min(150, round(h * .15)))
         self.body.setGeometry(0, top, w, max(1, h - top - footer))
         notice_width = min(w - 20, 580)
@@ -225,7 +245,7 @@ class Orbit(QWidget):
         y = self.close_button.geometry().center().y()
         x = self.width() - self.close_button.geometry().right()
         painter.drawPixmap(QRect(x, y - 17, 35, 35), self.art.logo)
-        if self.width() >= 390:
+        if self.width() >= (540 if self.import_button.isVisible() else 390):
             painter.setPen(QColor(TEXT))
             painter.setFont(font(24, 600))
             align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
@@ -258,7 +278,10 @@ class Orbit(QWidget):
             # up to the newly visible picker after saving an edit.
             if not event.isAutoRepeat():
                 if isinstance(target, QLineEdit):
-                    self.save()
+                    if self.body is self.import_view and self.import_view is not None:
+                        self.import_view.start()
+                    else:
+                        self.save()
                 else:
                     target.click()
             return True
@@ -268,7 +291,8 @@ class Orbit(QWidget):
             self.picker.step(-1 if key == _KEY.Key_Left else 1)
             self.setFocus()
             return True
-        action = {_KEY.Key_N: self.create, _KEY.Key_E: self.edit, _KEY.Key_D: self.set_default,
+        action = {_KEY.Key_N: self.create, _KEY.Key_I: self.import_workspace,
+                  _KEY.Key_E: self.edit, _KEY.Key_D: self.set_default,
                   _KEY.Key_Delete: self.confirm, _KEY.Key_Return: self.launch, _KEY.Key_Enter: self.launch}.get(key)
         if not action:
             return False

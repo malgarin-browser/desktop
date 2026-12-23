@@ -13,6 +13,14 @@
 <p>Use these keys in normal mode. Change them in <a href="qute://settings/">Settings</a> or
    browse <a href="qute://bindings/">all modes</a>.</p>
 {{ controls.keys(actions) }}
+<h2>Import a workspace</h2>
+<p>Use <code>:orbit</code> to create a separate profile. Start clean, or run
+   <code>:orbit-import</code> there to copy supported preferences, shortcuts,
+   bookmarks, quickmarks and named sessions. The old <code>config.py</code> never
+   runs. Existing items win on repeat imports.</p>
+<p>Leave the source blank for qutebrowser’s Linux folders, or choose the old
+   profile containing <code>config/</code> and <code>data/</code>. Reopen a saved
+   workspace with <code>:session-load</code>.</p>
 <h2>Veto</h2>
 <p>In <a href="qute://settings/">Settings</a> under Protection, update the lists, then
    select Veto as your blocker. The shield pauses one host for this session. Reload
