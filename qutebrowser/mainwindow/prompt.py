@@ -114,15 +114,11 @@ class PromptQueue(QObject):
                 self.ask_question(question, blocking=False)
 
     def shutdown(self):
-        """Cancel all blocking questions.
-
-        Quits and removes all running event loops.
-        """
+        """Quit all blocking prompts and let their event loops unwind."""
         log.prompt.debug(f"Shutting down with loops {self._loops}")
         self._shutting_down = True
         for loop in self._loops:
             loop.quit()
-            loop.deleteLater()
 
     @pyqtSlot(usertypes.Question, bool)
     def ask_question(self, question, blocking):
@@ -169,13 +165,16 @@ class PromptQueue(QObject):
 
         if blocking:
             loop = qtutils.EventLoop()
-            self._loops.append(loop)
-            loop.destroyed.connect(lambda: self._loops.remove(loop))
             question.completed.connect(loop.quit)
-            question.completed.connect(loop.deleteLater)
             log.prompt.debug("Starting loop.exec() for {}".format(question))
             flags = QEventLoop.ProcessEventsFlag.ExcludeSocketNotifiers
-            loop.exec(flags)
+            # Qt can process deferred deletes before exec() returns. Keep each
+            # loop alive until it unwinds, even on cancellation or shutdown.
+            self._loops.append(loop)
+            try:
+                loop.exec(flags)
+            finally:
+                self._loops.pop()
             log.prompt.debug("Ending loop.exec() for {}".format(question))
 
             log.prompt.debug("Restoring old question {}".format(old_question))

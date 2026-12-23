@@ -21,6 +21,7 @@ from qutebrowser.qt.core import pyqtSignal, pyqtSlot, QTimer, QUrl, QPoint
 from qutebrowser.config import config
 from qutebrowser.keyinput import modeman
 from qutebrowser.mainwindow import tabwidget, mainwindow
+from qutebrowser.malgarin import tabs
 from qutebrowser.browser import signalfilter, browsertab, history
 from qutebrowser.utils import (log, usertypes, utils, qtutils,
                                urlutils, message, jinja, version)
@@ -232,6 +233,8 @@ class TabbedBrowser(QWidget):
         # This init is never used, it is immediately thrown away in the next
         # line.
         self.undo_stack: UndoStackType = collections.deque()
+        self._replacement_tab_id: Optional[int] = None
+        self._skip_undo_on_shutdown: Optional[browsertab.AbstractTab] = None
         self._update_stack_size()
         self._filter = signalfilter.SignalFilter(win_id, self)
         self._now_focused = None
@@ -425,7 +428,8 @@ class TabbedBrowser(QWidget):
         # Removing first causes [2..-1] to be recomputed
         # Removing the last causes nothing to be recomputed
         for idx, tab in enumerate(reversed(self.widgets())):
-            self._remove_tab(tab, new_undo=idx == 0)
+            self._remove_tab(tab, new_undo=idx == 0,
+                             add_undo=tab is not self._skip_undo_on_shutdown)
         self.shutting_down.emit()
 
     def tab_close_prompt_if_pinned(
@@ -462,19 +466,30 @@ class TabbedBrowser(QWidget):
 
         if last_close == 'ignore' and count == 1:
             return
+        if count == 1 and last_close == 'close':
+            # MainWindow.closeEvent can veto the close. Leave the live page
+            # intact until it calls shutdown(), including during a transfer.
+            self._tab_index(tab)
+            if not add_undo:
+                self._skip_undo_on_shutdown = tab
+            try:
+                self.close_window.emit()
+            finally:
+                self._skip_undo_on_shutdown = None
+            return
 
         self._remove_tab(tab, add_undo=add_undo, new_undo=new_undo)
 
         if count == 1:  # We just closed the last tab above.
-            if last_close == 'close':
-                self.close_window.emit()
-            elif last_close == 'blank':
+            if last_close == 'blank':
                 self.load_url(QUrl('about:blank'), newtab=True)
             elif last_close == 'startpage':
                 for url in config.val.url.start_pages:
                     self.load_url(url, newtab=True)
             elif last_close == 'default-page':
                 self.load_url(config.val.url.default_page, newtab=True)
+            if self.widget.count() == 1:
+                self._replacement_tab_id = self._current_tab().tab_id
 
     def _remove_tab(self, tab, *, add_undo=True, new_undo=True, crashed=False):
         """Remove a tab from the tab list and delete it properly.
@@ -539,7 +554,9 @@ class TabbedBrowser(QWidget):
         if only_one_tab_open and last_close_replaces:
             tab = self._tab_by_idx(0)
             assert tab is not None
-            no_history = len(tab.history) == 1
+            # An unrelated tab (even a pin) may have the default page's URL.
+            unused = (tab.tab_id == self._replacement_tab_id and
+                      not tab.data.pinned and len(tab.history) == 1)
             urls = {
                 'blank': QUrl('about:blank'),
                 'startpage': config.val.url.start_pages[0],
@@ -549,7 +566,7 @@ class TabbedBrowser(QWidget):
             last_close_urlstr = urls[last_close].toString().rstrip('/')
             first_tab_urlstr = first_tab_url.toString().rstrip('/')
             last_close_url_used = first_tab_urlstr == last_close_urlstr
-            use_current_tab = no_history and last_close_url_used
+            use_current_tab = unused and last_close_url_used
 
         entries = self.undo_stack[-depth]
         del self.undo_stack[-depth]
@@ -558,6 +575,7 @@ class TabbedBrowser(QWidget):
             if use_current_tab:
                 newtab = self._tab_by_idx(0)
                 assert newtab is not None
+                self._replacement_tab_id = None
                 use_current_tab = False
             else:
                 newtab = self.tabopen(background=False, idx=entry.index)
@@ -608,7 +626,8 @@ class TabbedBrowser(QWidget):
             background: bool = None,
             related: bool = True,
             idx: int = None,
-    ) -> browsertab.AbstractTab:
+            *, force_new: bool = False,
+    ) -> Optional[browsertab.AbstractTab]:
         """Open a new tab with a given URL.
 
         Inner logic for open-tab and open-tab-bg.
@@ -626,12 +645,19 @@ class TabbedBrowser(QWidget):
                          - Explicitly opened tabs are at the very right
                            (related=False)
             idx: The index where the new tab should be opened.
+            force_new: Allocate a distinct tab for explicit copies and transfers.
 
         Return:
-            The opened WebView instance.
+            The opened or reused tab, or None if the request was cancelled.
         """
+        if background is None:
+            background = config.val.tabs.background
         if url is not None:
             qtutils.ensure_valid(url)
+            if not force_new:
+                handled, match = tabs.maybe_reuse(self, url, background=background)
+                if handled:
+                    return match
         log.webview.debug("Creating new tab with URL {}, background {}, "
                           "related {}, idx {}".format(
                               url, background, related, idx))
@@ -652,13 +678,11 @@ class TabbedBrowser(QWidget):
 
         if idx is None:
             idx = self._get_new_tab_idx(related)
-        self.widget.insertTab(idx, tab, "")
+        idx = self.widget.insertTab(idx, tab, "")
 
         if url is not None:
             tab.load_url(url)
 
-        if background is None:
-            background = config.val.tabs.background
         if background:
             # Make sure the background tab has the correct initial size.
             # With a foreground tab, it's going to be resized correctly by the

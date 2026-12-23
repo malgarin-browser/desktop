@@ -2071,6 +2071,22 @@ malgarin.appearance:
   desc: >-
     Color scheme for the browser interface. This does not change website colors.
 
+malgarin.duplicate_tabs:
+  type:
+    name: String
+    valid_values:
+      - allow: Always open a new tab.
+      - switch: Reuse the matching tab without reloading it.
+      - ask: Ask whether to reuse the tab. No opens a copy; Escape cancels.
+  default: allow
+  desc: >-
+    How to open an HTTP or HTTPS address already open in this window.
+    Background requests leave the current tab selected.
+
+    Query strings and fragments must match. Addresses with credentials,
+    explicit copies, transfers, session restore and undo always get their
+    own tabs. This setting has no effect with `tabs.tabs_are_windows`.
+
 ## messages
 
 messages.timeout:
