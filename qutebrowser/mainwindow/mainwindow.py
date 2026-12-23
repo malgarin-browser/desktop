@@ -222,6 +222,7 @@ class MainWindow(QWidget):
         # - browsertab -> hints -> webelem -> mainwindow -> bar -> browsertab
         from qutebrowser.mainwindow import tabbedbrowser
         from qutebrowser.mainwindow.statusbar import bar
+        from qutebrowser.malgarin.tabarea import TabArea
 
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         if config.val.window.transparent:
@@ -262,6 +263,7 @@ class MainWindow(QWidget):
                                     private=self.is_private,
                                     parent=self)
 
+        self._tab_area = TabArea(self.tabbed_browser, self)
         self._add_widgets()
         self._downloadview.show()
 
@@ -444,10 +446,10 @@ class MainWindow(QWidget):
 
     def _add_widgets(self):
         """Add or re-add all widgets to the VBox."""
-        self._vbox.removeWidget(self.tabbed_browser.widget)
+        self._vbox.removeWidget(self._tab_area)
         self._vbox.removeWidget(self._downloadview)
         self._vbox.removeWidget(self.status)
-        widgets: list[QWidget] = [self.tabbed_browser.widget]
+        widgets: list[QWidget] = [self._tab_area]
 
         downloads_position = config.val.downloads.position
         if downloads_position == 'top':
@@ -532,6 +534,7 @@ class MainWindow(QWidget):
         # commands
         mode_manager.keystring_updated.connect(
             self.status.keystring.on_keystring_updated)
+        self._tab_area.command.connect(self._commandrunner.run_safely)
         self.status.cmd.got_cmd[str].connect(self._commandrunner.run_safely)
         self.status.cmd.got_cmd[str, int].connect(self._commandrunner.run_safely)
         self.status.cmd.returnPressed.connect(self.tabbed_browser.on_cmd_return_pressed)

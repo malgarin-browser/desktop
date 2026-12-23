@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from qutebrowser.qt.core import QObject
 
 from qutebrowser.api import cmdutils
+from qutebrowser.config import config
 from qutebrowser.keyinput import modeman
 from qutebrowser.malgarin.orbit import launcher
 from qutebrowser.utils.usertypes import KeyMode
@@ -26,6 +27,20 @@ class MalgarinWindow(QObject):
         self._window = window
         self._tabs = window.tabbed_browser
         self._modes = modeman.instance(window.win_id)
+
+    @cmdutils.register(instance='malgarin-window', scope='window',
+                       modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
+    def malgarin_layout(self, position: str = '') -> None:
+        """Switch between Sidebar and Cove without reloading pages.
+
+        Args:
+            position: `sidebar` or `top`. Omit to toggle the layout.
+        """
+        if not position:
+            position = 'top' if self.profile.settings.malgarin.tab_bar == 'sidebar' else 'sidebar'
+        if position not in ('sidebar', 'top'):
+            raise cmdutils.CommandError('Choose sidebar or top.')
+        config.instance.set_obj('malgarin.tab_bar', position, save_yaml=True)
 
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])

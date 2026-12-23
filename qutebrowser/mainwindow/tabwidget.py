@@ -35,6 +35,8 @@ class TabWidget(QTabWidget):
 
     tab_index_changed = pyqtSignal(int, int)
     new_tab_requested = pyqtSignal('QUrl', bool, bool)
+    tab_removed = pyqtSignal()
+    tab_updated = pyqtSignal(int)
 
     # Strings for controlling the mute/audible text
     MUTE_STRING = '[M] '
@@ -96,6 +98,7 @@ class TabWidget(QTabWidget):
         bar = self.tab_bar()
         bar.set_tab_data(idx, 'indicator-color', color)
         bar.update(bar.tabRect(idx))
+        self.tab_updated.emit(idx)
 
     def tab_indicator_color(self, idx):
         """Get the tab indicator color for the given index."""
@@ -161,6 +164,7 @@ class TabWidget(QTabWidget):
         # a size recalculation which is slow.
         if bar.tabText(idx) != title:
             bar.setTabText(idx, title)
+        self.tab_updated.emit(idx)
 
     def get_tab_fields(self, idx):
         """Get the tab field data."""
@@ -253,6 +257,7 @@ class TabWidget(QTabWidget):
         """Update titles when a tab was removed."""
         super().tabRemoved(idx)
         self.update_tab_titles()
+        self.tab_removed.emit()
 
     def addTab(self, page, icon_or_text, text_or_empty=None):
         """Override addTab to use our own text setting logic.
@@ -358,6 +363,7 @@ class TabWidget(QTabWidget):
             assert style is not None
             icon = style.standardIcon(QStyle.StandardPixmap.SP_FileIcon)
         super().setTabIcon(idx, icon)
+        self.tab_updated.emit(idx)
 
 
 class TabBar(QTabBar):
@@ -398,6 +404,7 @@ class TabBar(QTabBar):
         self.setStyle(self._our_style)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.vertical = False
+        self.presented_elsewhere = False
         self._auto_hide_timer = usertypes.Timer()
         self._auto_hide_timer.setSingleShot(True)
         self._auto_hide_timer.timeout.connect(self.maybe_hide)
@@ -468,7 +475,7 @@ class TabBar(QTabBar):
     def on_current_changed(self):
         """Show tab bar when current tab got changed."""
         self.maybe_hide()  # for fullscreen tabs
-        if config.val.tabs.show == 'switching':
+        if not self.presented_elsewhere and config.val.tabs.show == 'switching':
             self.show()
             self._auto_hide_timer.start()
 
@@ -477,7 +484,7 @@ class TabBar(QTabBar):
         """Hide the tab bar if needed."""
         show = config.val.tabs.show
         tab = self._current_tab()
-        if (show in ['never', 'switching'] or
+        if (self.presented_elsewhere or show in ['never', 'switching'] or
                 (show == 'multiple' and self.count() == 1) or
                 (tab and tab.data.fullscreen)):
             self.hide()
@@ -545,25 +552,29 @@ class TabBar(QTabBar):
 
         Also keep track of if we are currently in a drag."""
         self.drag_in_progress = True
+        if not self.handle_close_click(e, self.tabAt(e.pos())):
+            super().mousePressEvent(e)
+
+    def handle_close_click(self, e, idx):
+        """Use the same close policy for native and grouped hit targets."""
         button = config.val.tabs.close_mouse_button
         if (e.button() == Qt.MouseButton.RightButton and button == 'right' or
                 e.button() == Qt.MouseButton.MiddleButton and button == 'middle'):
             e.accept()
-            idx = self.tabAt(e.pos())
             if idx == -1:
                 action = config.val.tabs.close_mouse_button_on_bar
                 if action == 'ignore':
-                    return
+                    return True
                 elif action == 'new-tab':
                     self.new_tab_requested.emit()
-                    return
+                    return True
                 elif action == 'close-current':
                     idx = self.currentIndex()
                 elif action == 'close-last':
                     idx = self.count() - 1
             self.tabCloseRequested.emit(idx)
-            return
-        super().mousePressEvent(e)
+            return True
+        return False
 
     def minimumTabSizeHint(self, index: int, ellipsis: bool = True) -> QSize:
         """Set the minimum tab size to indicator/icon/... text.

@@ -85,6 +85,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<jump-mark,jump-mark>>|Jump to the mark named by `key`.
 |<<macro-record,macro-record>>|Start or stop recording a macro.
 |<<macro-run,macro-run>>|Run a recorded macro.
+|<<malgarin-layout,malgarin-layout>>|Switch between Sidebar and Cove without reloading pages.
 |<<malgarin-new-tab,malgarin-new-tab>>|Open the configured new tab page in the foreground.
 |<<message-error,message-error>>|Show an error message in the statusbar.
 |<<message-info,message-info>>|Show an info message in the statusbar.
@@ -895,6 +896,15 @@ Run a recorded macro.
 
 ==== count
 How many times to run the macro.
+
+[[malgarin-layout]]
+=== malgarin-layout
+Syntax: +:malgarin-layout ['position']+
+
+Switch between Sidebar and Cove without reloading pages.
+
+==== positional arguments
+* +'position'+: `sidebar` or `top`. Omit to toggle the layout.
 
 [[malgarin-new-tab]]
 === malgarin-new-tab

@@ -411,6 +411,38 @@ def test_malgarin_theme(short_tmpdir, run_malgarin):
 
 
 @pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_layout(short_tmpdir, run_malgarin):
+    """Reorder interleaved tabs and switch layouts without replacing live pages."""
+    home = Path(str(short_tmpdir))
+    for name in 'ABCD':
+        (home / f'{name}.html').write_text(f'<p>{name}</p>', encoding='utf-8')
+    probe = Path(__file__).resolve().parent / 'data' / 'layout_probe.py'
+    report = run_malgarin('--set', 'tabs.position', 'left', '--set', 'tabs.show', 'always',
+                          (home / 'A.html').as_uri(), f':config-source "{probe}"')
+    assert not any(line.startswith('Offscreen:') for line in report)
+    assert 'Interleaved: True BD/AC' in report
+    assert 'Grid: True' in report
+    assert 'Drag B-D: DB/AC' in report
+    assert 'Drag A-C: DB/CA' in report
+    assert 'Drag C-D: DB/CA' in report
+    assert 'Cross-group unchanged: True' in report
+    assert 'Click D: True' in report
+    assert 'Click A: True' in report
+    assert 'Marker: unsaved' in report
+    assert 'normal: 1 top True DB/CA' in report
+    assert 'Row: True' in report
+    assert 'insert: 1 sidebar True DB/CA' in report
+    for side in ('left', 'right', 'top'):
+        assert f'Edge {side}: True True True False' in report
+    assert 'Surviving DOM: unsaved' in report
+    assert 'Same pages: True' in report
+    assert 'Reloads: 0' in report
+
+
+@pytest.mark.linux
 @pytest.mark.qtwebkit_skip
 def test_temp_profile_cleanup(request, short_tmpdir, quteproc_new):
     """A late WebEngine cache flush must not recreate the temporary profile."""

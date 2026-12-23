@@ -289,6 +289,7 @@
 |<<malgarin.accent,malgarin.accent>>|Accent for native browser controls, as a six-digit hex color.
 |<<malgarin.appearance,malgarin.appearance>>|Color scheme for the browser interface. This does not change website colors.
 |<<malgarin.duplicate_tabs,malgarin.duplicate_tabs>>|How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected.
+|<<malgarin.tab_bar,malgarin.tab_bar>>|Tab layout for this profile. Use `:malgarin-layout` to switch between Sidebar and Cove. Drag within each group to reorder. Numbers refer to native tab positions, even when pins are displayed together.
 |<<messages.timeout,messages.timeout>>|Duration (in milliseconds) to show messages in the statusbar for.
 |<<new_instance_open_target,new_instance_open_target>>|How to open links in an existing instance if a new one is launched.
 |<<new_instance_open_target_window,new_instance_open_target_window>>|Which window to choose when opening links as new tabs.
@@ -341,7 +342,7 @@
 |<<tabs.padding,tabs.padding>>|Padding (in pixels) around text for tabs.
 |<<tabs.pinned.frozen,tabs.pinned.frozen>>|Force pinned tabs to stay at fixed URL.
 |<<tabs.pinned.shrink,tabs.pinned.shrink>>|Shrink pinned tabs down to their contents.
-|<<tabs.position,tabs.position>>|Position of the tab bar.
+|<<tabs.position,tabs.position>>|Position of the native tab bar. Sidebar uses the right edge for `right` and the left edge otherwise. Cove always uses the top edge.
 |<<tabs.select_on_remove,tabs.select_on_remove>>|Which tab to select when the focused tab is removed.
 |<<tabs.show,tabs.show>>|When to show the tab bar.
 |<<tabs.show_switching_delay,tabs.show_switching_delay>>|Duration (in milliseconds) to show the tab bar before hiding it when tabs.show is set to 'switching'.
@@ -561,6 +562,7 @@ Default:
 - +pass:[insert]+:
 
 * +pass:[&lt;Ctrl-E&gt;]+: +pass:[edit-text]+
+* +pass:[&lt;Ctrl-Shift-B&gt;]+: +pass:[malgarin-layout]+
 * +pass:[&lt;Ctrl-T&gt;]+: +pass:[malgarin-new-tab]+
 * +pass:[&lt;Escape&gt;]+: +pass:[mode-leave]+
 * +pass:[&lt;Shift-Escape&gt;]+: +pass:[fake-key &lt;Escape&gt;]+
@@ -607,6 +609,7 @@ Default:
 * +pass:[&lt;Ctrl-PgUp&gt;]+: +pass:[tab-prev]+
 * +pass:[&lt;Ctrl-Q&gt;]+: +pass:[quit]+
 * +pass:[&lt;Ctrl-Return&gt;]+: +pass:[selection-follow -t]+
+* +pass:[&lt;Ctrl-Shift-B&gt;]+: +pass:[malgarin-layout]+
 * +pass:[&lt;Ctrl-Shift-N&gt;]+: +pass:[open -p]+
 * +pass:[&lt;Ctrl-Shift-T&gt;]+: +pass:[undo]+
 * +pass:[&lt;Ctrl-Shift-Tab&gt;]+: +pass:[nop]+
@@ -3800,6 +3803,20 @@ Valid values:
 
 Default: +pass:[allow]+
 
+[[malgarin.tab_bar]]
+=== malgarin.tab_bar
+Tab layout for this profile. Use `:malgarin-layout` to switch between Sidebar and Cove. Drag within each group to reorder. Numbers refer to native tab positions, even when pins are displayed together.
+
+Type: <<types,String>>
+
+Valid values:
+
+ * +sidebar+: Show pinned tiles above a vertical list of tabs.
+ * +top+: Show Cove, a horizontal strip with pins first.
+ * +native+: Use the original qutebrowser tab bar.
+
+Default: +pass:[sidebar]+
+
 [[messages.timeout]]
 === messages.timeout
 Duration (in milliseconds) to show messages in the statusbar for.
@@ -4526,7 +4543,7 @@ Default: +pass:[true]+
 
 [[tabs.position]]
 === tabs.position
-Position of the tab bar.
+Position of the native tab bar. Sidebar uses the right edge for `right` and the left edge otherwise. Cove always uses the top edge.
 
 Type: <<types,Position>>
 
@@ -4564,7 +4581,7 @@ Valid values:
  * +always+: Always show the tab bar.
  * +never+: Always hide the tab bar.
  * +multiple+: Hide the tab bar if only one tab is open.
- * +switching+: Show the tab bar when switching tabs.
+ * +switching+: Show briefly when switching tabs. Hover at the sidebar or top edge to reveal Sidebar or Cove.
 
 Default: +pass:[always]+
 
@@ -4671,7 +4688,7 @@ Width (in pixels or as percentage of the window) of the tab bar if it's vertical
 
 Type: <<types,PercOrInt>>
 
-Default: +pass:[15%]+
+Default: +pass:[232]+
 
 [[tabs.wrap]]
 === tabs.wrap
