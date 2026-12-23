@@ -2,7 +2,7 @@
 
 """Exercise duplicate decisions and undo with two live histories for one URL."""
 
-from qutebrowser.qt.core import QTimer, Qt, QUrl
+from qutebrowser.qt.core import QCoreApplication, QEvent, QTimer, Qt, QUrl
 from qutebrowser.qt.test import QTest
 
 from qutebrowser.commands.runners import CommandRunner
@@ -30,8 +30,12 @@ def after_load(callback):
 
 
 def answer(key):
-    # Both close and duplicate confirmation use a nested Qt event loop.
-    QTimer.singleShot(0, lambda: QTest.keyClick(window.windowHandle(), key))
+    def respond():
+        QTest.keyClick(window.windowHandle(), key)
+        # Exercise cleanup before the blocking prompt returns to its caller.
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    QTimer.singleShot(0, respond)
 
 
 def start():
