@@ -74,6 +74,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<fake-key,fake-key>>|Send a fake keypress or key string to the website or qutebrowser.
 |<<forward,forward>>|Go forward in the history of the current tab.
 |<<fullscreen,fullscreen>>|Toggle fullscreen mode.
+|<<glance,glance>>|Preview a link without opening a tab.
 |<<greasemonkey-reload,greasemonkey-reload>>|Re-read Greasemonkey scripts from disk.
 |<<help,help>>|Show help about a command or setting.
 |<<hint,hint>>|Start hinting.
@@ -153,6 +154,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<tab-select,tab-select>>|Select tab by index or url/title best match.
 |<<tab-split,tab-split>>|Show another open tab to the right of the current tab.
 |<<tab-take,tab-take>>|Take a tab from another window.
+|<<trail,trail>>|Select an open trail page or reopen a previous step in a new tab.
 |<<unbind,unbind>>|Unbind a keychain.
 |<<undo,undo>>|Re-open the last closed tab(s) or window.
 |<<version,version>>|Show version information.
@@ -700,6 +702,23 @@ Toggle fullscreen mode.
 * +*-e*+, +*--enter*+: Activate fullscreen and do not toggle if it is already active.
 
 
+[[glance]]
+=== glance
+Syntax: +:glance ['url']+
+
+Preview a link without opening a tab.
+
+Press Escape to dismiss, Ctrl+Enter to keep the page or Alt+Enter to split it beside the source. A kept page inherits the source's pin and Space.
+
+==== positional arguments
+* +'url'+: HTTP(S) address, or a local file from a local page. Omit to choose a link with hints.
+
+
+==== note
+* This command does not split arguments after the last argument and handles quotes literally.
+* With this command, +;;+ is interpreted literally instead of splitting off a second command.
+* This command does not replace variables like +\{url\}+.
+
 [[greasemonkey-reload]]
 === greasemonkey-reload
 Syntax: +:greasemonkey-reload [*--force*] [*--quiet*]+
@@ -761,6 +780,7 @@ Start hinting.
  - `tab-bg`: Open the link in a new background tab.
  - `window`: Open the link in a new window.
  - `hover` : Hover over the link.
+ - `glance`: Preview the link without opening a tab.
  - `right-click`: Right-click the element.
  - `yank`: Yank the link to the clipboard.
  - `yank-primary`: Yank the link to the primary selection.
@@ -805,7 +825,7 @@ Start hinting.
 
 * +*-r*+, +*--rapid*+: Whether to do rapid hinting. With rapid hinting, the hint mode isn't left after a hint is followed, so you can easily
  open multiple links. Note this won't work with targets
- `tab-fg`, `fill`, `delete` and `right-click`.
+ `tab-fg`, `fill`, `delete`, `glance` and `right-click`.
 
 * +*-f*+, +*--first*+: Click the first hinted element without prompting.
 
@@ -1756,6 +1776,20 @@ Take a tab from another window.
 
 ==== note
 * This command does not split arguments after the last argument and handles quotes literally.
+
+[[trail]]
+=== trail
+Syntax: +:trail ['query']+
+
+Select an open trail page or reopen a previous step in a new tab.
+
+==== positional arguments
+* +'query'+: Search the current trail by title or URL. Omit to show the picker.
+
+==== note
+* This command does not split arguments after the last argument and handles quotes literally.
+* With this command, +;;+ is interpreted literally instead of splitting off a second command.
+* This command does not replace variables like +\{url\}+.
 
 [[unbind]]
 === unbind

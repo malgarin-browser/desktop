@@ -41,10 +41,10 @@ class WebEngineView(QWebEngineView):
 
     """Custom QWebEngineView subclass with qutebrowser-specific features."""
 
-    def __init__(self, *, tabdata, win_id, private, parent=None):
+    def __init__(self, *, tab, private, parent=None):
         super().__init__(parent)
-        self._win_id = win_id
-        self._tabdata = tabdata
+        self._tab = tab
+        self._win_id = tab.win_id
 
         style = self.style()
         assert style is not None
@@ -94,6 +94,8 @@ class WebEngineView(QWebEngineView):
         Return:
             The new QWebEngineView object.
         """
+        if self._tab.data.is_preview:
+            return None  # Includes target=_blank, modified clicks and JS popups.
         debug_type = debug.qenum_key(QWebEnginePage, wintype)
         background = config.val.tabs.background
 
@@ -123,7 +125,7 @@ class WebEngineView(QWebEngineView):
         else:
             raise ValueError("Invalid wintype {}".format(debug_type))
 
-        tab = shared.get_tab(self._win_id, target)
+        tab = shared.get_tab(self._win_id, target, opener=self._tab)
         return tab._widget  # pylint: disable=protected-access
 
     def contextMenuEvent(self, ev):
@@ -131,6 +133,13 @@ class WebEngineView(QWebEngineView):
         if config.val.input.mouse.rocker_gestures:
             ev.ignore()
             return
+        if self._tab.data.is_preview:
+            ev.accept()
+            return
+        if machinery.IS_QT6:
+            from qutebrowser.malgarin import glance
+            if glance.link_menu(self, self._tab, ev):
+                return
         super().contextMenuEvent(ev)
 
     def page(self) -> "WebEnginePage":

@@ -115,6 +115,7 @@ class TabData:
         override_target: Override for open_target for fake clicks (like hints).
                          Only used for QtWebKit.
         pinned: Flag to pin the tab.
+        is_preview: This view has not yet joined the browser's tab stack.
         fullscreen: Whether the tab has a video shown fullscreen currently.
         netrc_used: Whether netrc authentication was performed.
         input_mode: current input mode for the tab.
@@ -127,6 +128,7 @@ class TabData:
     open_target: usertypes.ClickTarget = usertypes.ClickTarget.normal
     override_target: Optional[usertypes.ClickTarget] = None
     pinned: bool = False
+    is_preview: bool = False
     fullscreen: bool = False
     netrc_used: bool = False
     input_mode: usertypes.KeyMode = usertypes.KeyMode.normal
@@ -1184,7 +1186,7 @@ class AbstractTab(QWidget):
             # https://github.com/qutebrowser/qutebrowser/issues/3498
             return
 
-        if sessions.session_manager is not None:
+        if not self.data.is_preview and sessions.session_manager is not None:
             sessions.session_manager.save_autosave()
 
         self.load_finished.emit(ok)

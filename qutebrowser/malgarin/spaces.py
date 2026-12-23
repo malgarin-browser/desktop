@@ -204,6 +204,11 @@ class Spaces(QObject):
             self.marked.clear()
             self.marks_changed.emit()
 
+    def inherit(self, source, tab):
+        """Keep a preview with its pin without replacing the user's move undo."""
+        if source.data.pinned:
+            self._apply({tab: (True, self.group(source))})
+
     def file(self, tabs, destination: Optional[Space]):
         # Native order, not click order, determines placement even across groups.
         before = {tab: (tab.data.pinned, self.group(tab)) for tab in self._with_partners(tabs)

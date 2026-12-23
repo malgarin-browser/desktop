@@ -197,6 +197,8 @@ class TabbedBrowser(QWidget):
     close_window = pyqtSignal()
     resized = pyqtSignal('QRect')
     current_tab_changed = pyqtSignal(browsertab.AbstractTab)
+    # Emitted on admission to this window, before insertTab and new loads.
+    tab_created = pyqtSignal(browsertab.AbstractTab, object)  # tab, opener or None
     new_tab = pyqtSignal(browsertab.AbstractTab, int)
     shutting_down = pyqtSignal()
 
@@ -624,9 +626,10 @@ class TabbedBrowser(QWidget):
     def tabopen(
             self, url: QUrl = None,
             background: bool = None,
-            related: bool = True,
+            related: bool = None,
             idx: int = None,
             *, force_new: bool = False,
+            opener: Optional[browsertab.AbstractTab] = None,
     ) -> Optional[browsertab.AbstractTab]:
         """Open a new tab with a given URL.
 
@@ -646,6 +649,7 @@ class TabbedBrowser(QWidget):
                            (related=False)
             idx: The index where the new tab should be opened.
             force_new: Allocate a distinct tab for explicit copies and transfers.
+            opener: Actual source of a link, independent of tab placement.
 
         Return:
             The opened or reused tab, or None if the request was cancelled.
@@ -674,13 +678,42 @@ class TabbedBrowser(QWidget):
         tab = browsertab.create(win_id=self._win_id,
                                 private=self.is_private,
                                 parent=self.widget)
-        self._connect_tab_signals(tab)
-
+        if opener is None and related:
+            opener = self.widget.currentWidget()
         if idx is None:
-            idx = self._get_new_tab_idx(related)
-        idx = self.widget.insertTab(idx, tab, "")
+            # Implicit placement is related, but startup and restored pages
+            # have no actual opener.
+            idx = self._get_new_tab_idx(related is not False)
+        return self._insert_tab(tab, idx, background, opener, url, prev_focus)
 
-        if url is not None:
+    def adopt_tab(self, tab, source, *, background):
+        """Publish a live preview next to its source without replaying its URL."""
+        assert tab.data.is_preview and tab.win_id == self._win_id
+        assert tab.is_private == self.is_private
+        idx = self.widget.indexOf(source) + 1
+        self._insert_tab(tab, idx, background, source, None, None)
+        if not self.is_private and tab.load_status() in (
+                usertypes.LoadStatus.success, usertypes.LoadStatus.success_https,
+                usertypes.LoadStatus.warn):
+            # Already finished while detached. In-flight loads will report
+            # through the newly connected history slot themselves.
+            tab._on_history_trigger()  # pylint: disable=protected-access
+
+    def _insert_tab(self, tab, idx, background, opener, url, prev_focus):
+        adopted = tab.data.is_preview
+        tab.data.is_preview = False
+        self._connect_tab_signals(tab)
+        self.tab_created.emit(tab, opener)
+        title = (tab.title() or tab.url().toDisplayString()) if adopted else ''
+        idx = self.widget.insertTab(idx, tab, title)
+
+        if adopted:
+            self.widget.update_tab_favicon(tab)
+            if tab.load_status() == usertypes.LoadStatus.error:
+                self._on_load_finished(tab, False)
+            else:
+                self._on_load_progress(tab, tab.progress())
+        elif url is not None:
             tab.load_url(url)
 
         if background:

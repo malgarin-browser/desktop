@@ -50,6 +50,7 @@ class Target(enum.Enum):
     run = enum.auto()
     fill = enum.auto()
     hover = enum.auto()
+    glance = enum.auto()
     download = enum.auto()
     userscript = enum.auto()
     spawn = enum.auto()
@@ -262,6 +263,11 @@ class HintActions:
             urlstr)
         message.info(msg, replace='rapid-hints' if context.rapid else None)
 
+    def glance(self, url: QUrl, context: HintContext) -> None:
+        """Hand off the resolved link without interpreting it as a command."""
+        preview = objreg.get('malgarin-glance', scope='window', window=self._win_id)
+        preview.open_link(context.tab, url)
+
     def run_cmd(self, url: QUrl, context: HintContext) -> None:
         """Run the command based on a hint URL."""
         urlstr = url.toString(urlutils.FormatOption.ENCODED)
@@ -381,6 +387,7 @@ class HintManager(QObject):
         Target.run: "Run a command on a hint",
         Target.fill: "Set hint in commandline",
         Target.hover: "Hover over a hint",
+        Target.glance: "Preview link in Glance",
         Target.right_click: "Right-click hint",
         Target.download: "Download hint",
         Target.userscript: "Call userscript via hint",
@@ -673,7 +680,7 @@ class HintManager(QObject):
             rapid: Whether to do rapid hinting. With rapid hinting, the hint
                    mode isn't left after a hint is followed, so you can easily
                    open multiple links. Note this won't work with targets
-                   `tab-fg`, `fill`, `delete` and `right-click`.
+                   `tab-fg`, `fill`, `delete`, `glance` and `right-click`.
             add_history: Whether to add the spawned or yanked link to the
                          browsing history.
             first: Click the first hinted element without prompting.
@@ -697,6 +704,7 @@ class HintManager(QObject):
                 - `tab-bg`: Open the link in a new background tab.
                 - `window`: Open the link in a new window.
                 - `hover` : Hover over the link.
+                - `glance`: Preview the link without opening a tab.
                 - `right-click`: Right-click the element.
                 - `yank`: Yank the link to the clipboard.
                 - `yank-primary`: Yank the link to the primary selection.
@@ -744,6 +752,7 @@ class HintManager(QObject):
         no_rapid_targets = [
             Target.tab_fg,  # opens new tab
             Target.fill,  # exits hint mode
+            Target.glance,  # hands keyboard focus to the preview
             Target.right_click,  # opens multiple context menus
             Target.delete,  # deleting elements shifts them
         ]
@@ -950,6 +959,7 @@ class HintManager(QObject):
         # Handlers which take a QUrl
         url_handlers = {
             Target.yank: self._actions.yank,
+            Target.glance: self._actions.glance,
             Target.yank_primary: self._actions.yank,
             Target.run: self._actions.run_cmd,
             Target.fill: self._actions.preset_cmd_text,
@@ -971,7 +981,7 @@ class HintManager(QObject):
                 return
             handler = functools.partial(url_handlers[self._context.target],
                                         url, self._context)
-            if self._context.add_history:
+            if self._context.add_history and self._context.target != Target.glance:
                 history.web_history.add_url(url, "")
         else:
             raise ValueError("No suitable handler found!")

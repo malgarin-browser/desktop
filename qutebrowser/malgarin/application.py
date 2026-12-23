@@ -11,9 +11,11 @@ import qutebrowser
 from qutebrowser.config import config
 from qutebrowser.mainwindow import mainwindow
 from qutebrowser.malgarin import palette
+from qutebrowser.malgarin.glance import Glance
 from qutebrowser.malgarin.orbit.registry import Registry
 from qutebrowser.malgarin.spacecommands import SpaceCommands
 from qutebrowser.malgarin.splitcommands import SplitCommands
+from qutebrowser.malgarin.trails import TrailCommands
 from qutebrowser.malgarin.window import MalgarinWindow
 from qutebrowser.utils import log, objreg, resources, usertypes
 
@@ -77,3 +79,5 @@ class Profile(QObject):
         objreg.register('malgarin-window', controller, scope='window', window=window.win_id)
         objreg.register('malgarin-spaces', SpaceCommands(window), scope='window', window=window.win_id)
         objreg.register('malgarin-splits', SplitCommands(window), scope='window', window=window.win_id)
+        objreg.register('malgarin-glance', Glance(window), scope='window', window=window.win_id)
+        objreg.register('malgarin-trails', TrailCommands(window), scope='window', window=window.win_id)

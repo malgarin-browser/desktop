@@ -362,12 +362,13 @@ def feature_permission(url, option, msg, yes_action, no_action, abort_on,
         )
 
 
-def get_tab(win_id, target):
+def get_tab(win_id, target, *, opener=None):
     """Get a tab widget for the given usertypes.ClickTarget.
 
     Args:
         win_id: The window ID to open new tabs in
         target: A usertypes.ClickTarget
+        opener: The page requesting a new tab, possibly in the background.
     """
     tabbed_browser = objreg.get('tabbed-browser', scope='window', window=win_id)
     if target == usertypes.ClickTarget.window:
@@ -379,6 +380,7 @@ def get_tab(win_id, target):
         return tabbed_browser.tabopen(
             url=None,
             background=target == usertypes.ClickTarget.tab_bg,
+            opener=opener,
         )
 
     raise ValueError(f"Invalid ClickTarget {target}")

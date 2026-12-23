@@ -272,7 +272,7 @@ class TabEventFilter(QObject):
             True if the event should be filtered, False otherwise.
         """
         evtype = event.type()
-        if evtype not in self._handlers:
+        if evtype not in self._handlers or self._tab.data.is_preview:
             return False
         if obj is not self._tab.private_api.event_target():
             log.mouse.debug("Ignoring {} to {}".format(
