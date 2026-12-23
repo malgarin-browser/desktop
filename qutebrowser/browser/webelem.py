@@ -391,7 +391,7 @@ class AbstractWebElement(collections.abc.MutableMapping):  # type: ignore[type-a
         if click_target in [usertypes.ClickTarget.tab,
                             usertypes.ClickTarget.tab_bg]:
             background = click_target == usertypes.ClickTarget.tab_bg
-            tabbed_browser.tabopen(url, background=background)
+            tabbed_browser.tabopen(url, background=background, opener=self._tab)
         elif click_target == usertypes.ClickTarget.window:
             from qutebrowser.mainwindow import mainwindow
             window = mainwindow.MainWindow(private=tabbed_browser.is_private)

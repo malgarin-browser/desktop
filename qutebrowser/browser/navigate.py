@@ -209,7 +209,7 @@ def prevnext(*, browsertab, win_id, baseurl, prev=False,
             tabbed_browser.tabopen(url, background=False)
             new_window.show()
         elif tab:
-            cur_tabbed_browser.tabopen(url, background=background)
+            cur_tabbed_browser.tabopen(url, background=background, opener=browsertab)
         else:
             browsertab.load_url(url)
 

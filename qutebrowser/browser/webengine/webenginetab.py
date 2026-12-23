@@ -1292,8 +1292,7 @@ class WebEngineTab(browsertab.AbstractTab):
                          mode_manager=mode_manager,
                          private=private,
                          parent=parent)
-        widget = webview.WebEngineView(tabdata=self.data, win_id=win_id,
-                                       private=private)
+        widget = webview.WebEngineView(tab=self, private=private)
         self.history = WebEngineHistory(tab=self)
         self.scroller = WebEngineScroller(tab=self, parent=self)
         self.caret = WebEngineCaret(mode_manager=mode_manager,
