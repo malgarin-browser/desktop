@@ -10,14 +10,14 @@ from qutebrowser.qt.gui import QIcon, QPixmap
 import qutebrowser
 from qutebrowser.config import config
 from qutebrowser.mainwindow import mainwindow
-from qutebrowser.malgarin import palette
+from qutebrowser.malgarin import palette, workspace
 from qutebrowser.malgarin.glance import Glance
 from qutebrowser.malgarin.orbit.registry import Registry
 from qutebrowser.malgarin.spacecommands import SpaceCommands
 from qutebrowser.malgarin.splitcommands import SplitCommands
 from qutebrowser.malgarin.trails import TrailCommands
 from qutebrowser.malgarin.window import MalgarinWindow
-from qutebrowser.misc import objects
+from qutebrowser.misc import objects, sessions
 from qutebrowser.utils import log, objreg, resources, usertypes
 
 if TYPE_CHECKING:
@@ -82,6 +82,7 @@ class Profile(QObject):
         objreg.register('malgarin-splits', SplitCommands(window), scope='window', window=window.win_id)
         objreg.register('malgarin-glance', Glance(window), scope='window', window=window.win_id)
         objreg.register('malgarin-trails', TrailCommands(window), scope='window', window=window.win_id)
+        workspace.watch(window, sessions.session_manager)
         if objects.backend == usertypes.Backend.QtWebEngine:
             from qutebrowser.malgarin.sleep import Hibernation
             Hibernation(window)

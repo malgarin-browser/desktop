@@ -169,15 +169,15 @@ def init(*, args: argparse.Namespace) -> None:
 
 def _process_args(args):
     """Open startpage etc. and process commandline args."""
-    if not args.override_restore:
+    private = args.target == 'private-window'
+    private_start = private or config.val.content.private_browsing
+    if not args.override_restore and (not private_start or args.session is not None):
         sessions.load_default(args.session)
 
     new_window = None
     if not sessions.session_manager.did_load:
         log.init.debug("Initializing main window...")
-        private = args.target == 'private-window'
-        if (config.val.content.private_browsing or
-                private) and qtutils.is_single_process():
+        if private_start and qtutils.is_single_process():
             err = Exception("Private windows are unavailable with "
                             "the single-process process model.")
             error.handle_fatal_exc(err, 'Cannot start in private mode',
@@ -333,7 +333,7 @@ def _open_special_pages(args):
          'qute://warning/webkit'),
 
         ('session-warning-shown',
-         True,
+         machinery.IS_QT5 and objects.backend == usertypes.Backend.QtWebEngine,
          'qute://warning/sessions'),
 
         ('qt5-warning-shown',

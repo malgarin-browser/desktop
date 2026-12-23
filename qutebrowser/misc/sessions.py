@@ -22,8 +22,9 @@ from qutebrowser.api import cmdutils
 from qutebrowser.config import config, configfiles
 from qutebrowser.completion.models import miscmodels
 from qutebrowser.mainwindow import mainwindow
-from qutebrowser.qt import sip
-from qutebrowser.misc import objects, throttle
+from qutebrowser.malgarin import workspace
+from qutebrowser.qt import machinery, sip
+from qutebrowser.misc import objects
 
 
 _JsonType = MutableMapping[str, Any]
@@ -50,7 +51,7 @@ def init(parent=None):
 
     # WORKAROUND for https://github.com/qutebrowser/qutebrowser/issues/5359
     backup_path = base_path / 'before-qt-515'
-    do_backup = objects.backend == usertypes.Backend.QtWebEngine
+    do_backup = machinery.IS_QT5 and objects.backend == usertypes.Backend.QtWebEngine
 
     if base_path.exists() and not backup_path.exists() and do_backup:
         backup_path.mkdir()
@@ -67,6 +68,10 @@ def shutdown(session: Optional[ArgType], last_window: bool) -> None:
     """Handle a shutdown by saving sessions and removing the autosave file."""
     if session_manager is None:
         return  # type: ignore[unreachable]
+    session_manager.stop_autosave()
+    if not session_manager.has_regular_window(last_window):
+        # A private-only process never owned either of the regular session files.
+        return
 
     try:
         if session is not None:
@@ -140,8 +145,14 @@ class SessionManager(QObject):
         self._base_path = base_path
         self._last_window_session = None
         self.did_load = False
-        # throttle autosaves to one minute apart
-        self.save_autosave = throttle.Throttle(self._save_autosave, 60 * 1000)
+        self._restoring = False
+        self._stopped = False
+        # Leading-edge writes can snapshot a half-attached split or undo. Queue
+        # one trailing write; repeated changes during a drag cannot starve it.
+        self._autosave = QTimer(self)
+        self._autosave.setSingleShot(True)
+        self._autosave.setInterval(750)
+        self._autosave.timeout.connect(self._save_autosave)
 
     def _get_session_path(self, name, check_exists=False):
         """Get the session path based on a session name or absolute path.
@@ -235,9 +246,13 @@ class SessionManager(QObject):
         if active:
             data['active'] = True
 
+        if tab.data.pending_session is not None:
+            data['history'] = tab.data.pending_session.history(tab.data.pinned, with_history)
+            return data
+
         history = tab.history if with_history else [tab.history.current_item()]
 
-        for idx, item in enumerate(history):
+        for idx, item in enumerate(history, start=0 if with_history else tab.history.current_idx()):
             qtutils.ensure_valid(item)
             item_data = self._save_tab_item(tab, idx, item)
 
@@ -285,10 +300,12 @@ class SessionManager(QObject):
             win_data['tabs'] = []
             if tabbed_browser.is_private:
                 win_data['private'] = True
-            for i, tab in enumerate(tabbed_browser.widgets()):
+            tabs = tabbed_browser.widgets()
+            for i, tab in enumerate(tabs):
                 active = i == tabbed_browser.widget.currentIndex()
                 win_data['tabs'].append(self._save_tab(tab, active,
                                                        with_history=with_history))
+            workspace.save(main_window, tabs, win_data)
             data['windows'].append(win_data)
         return data
 
@@ -338,6 +355,8 @@ class SessionManager(QObject):
             data = self._save_all(only_window=only_window,
                                   with_private=with_private,
                                   with_history=with_history)
+        if name == '_autosave' and not data['windows']:
+            return None
         log.sessions.vdebug(  # type: ignore[attr-defined]
             "Saving data: {}".format(data))
         try:
@@ -350,17 +369,43 @@ class SessionManager(QObject):
             configfiles.state['general']['session'] = name
         return name
 
+    def has_regular_window(self, last_window=False):
+        if last_window:
+            return bool(self._last_window_session and self._last_window_session['windows'])
+        return any(not window.is_private for window in objreg.window_registry.values())
+
+    def save_autosave(self):
+        if not self._stopped and not self._autosave.isActive():
+            self._autosave.start()
+
+    def stop_autosave(self):
+        self._stopped = True
+        self._autosave.stop()
+
     def _save_autosave(self):
         """Save the autosave session."""
+        if self._restoring:
+            self.save_autosave()
+            return False
         try:
-            self.save('_autosave')
+            return self.save('_autosave') is not None
         except SessionError as e:
             log.sessions.error("Failed to save autosave session: {}".format(e))
+            return False
+
+    def checkpoint(self):
+        """Before the crash dialog closes windows, flush the latest regular workspace."""
+        if self._stopped or not self.has_regular_window():
+            return False
+        self.stop_autosave()
+        if self._restoring:
+            return self.exists('_autosave')
+        return self._save_autosave() or self.exists('_autosave')
 
     def delete_autosave(self):
         """Delete the autosave session."""
         # cancel any in-flight saves
-        self.save_autosave.cancel()
+        self._autosave.stop()
         try:
             self.delete('_autosave')
         except SessionNotFoundError:
@@ -372,7 +417,30 @@ class SessionManager(QObject):
 
     def save_last_window_session(self):
         """Temporarily save the session for the last closed window."""
-        self._last_window_session = self._save_all()
+        data = self._save_all()
+        if data['windows'] or self._last_window_session is None:
+            self._last_window_session = data
+
+    def restore_tab(self, tab, record, *, defer=False):
+        """Don't navigate a sleeping page, even briefly, during window assembly."""
+        if record['history'] and machinery.IS_QT6 and objects.backend == usertypes.Backend.QtWebEngine:
+            saved = workspace.PendingSession(record)
+            tab.data.pending_session = saved
+            if saved.current.get('pinned') and not tab.data.pinned:
+                tab.set_pinned(True)
+            if defer:
+                tab.data.sleeping = True
+                tab.title_changed.emit(saved.title)
+                return
+        self._load_tab(tab, record)
+
+    def wake(self, tab):
+        # Clear before loading: the navigation itself can send visibility signals.
+        tab.data.sleeping = False
+        try:
+            self._load_tab(tab, tab.data.pending_session.record)
+        except SessionError as e:
+            message.error(f"Failed to restore tab: {e}")
 
     def _load_tab(self, new_tab, data):  # noqa: C901
         """Load yaml data into a newly opened tab."""
@@ -409,10 +477,10 @@ class SessionManager(QObject):
                 pos = histentry['scroll-pos']
                 user_data['scroll-pos'] = QPoint(pos['x'], pos['y'])
 
-            if 'pinned' in histentry:
+            if 'pinned' in histentry and new_tab.data.pending_session is None:
                 new_tab.data.pinned = histentry['pinned']
 
-            if (config.val.session.lazy_restore and
+            if (config.val.session.lazy_restore and new_tab.data.pending_session is None and
                     histentry.get('active', False) and
                     not histentry['url'].startswith('qute://back')):
                 # remove "active" mark and insert back page marked as active
@@ -462,16 +530,20 @@ class SessionManager(QObject):
                                        private=win.get('private', None))
         tabbed_browser = objreg.get('tabbed-browser', scope='window',
                                     window=window.win_id)
-        tab_to_focus = None
-        for i, tab in enumerate(win['tabs']):
-            new_tab = tabbed_browser.tabopen(background=False)
-            self._load_tab(new_tab, tab)
-            if tab.get('active', False):
-                tab_to_focus = i
-            if new_tab.data.pinned:
-                new_tab.set_pinned(True)
-        if tab_to_focus is not None:
-            tabbed_browser.widget.setCurrentIndex(tab_to_focus)
+        # The session index, not the current tab bar position or URL, is the
+        # foreign key. Pins and native placement can move a widget during replay.
+        tabs = [tabbed_browser.tabopen(background=True, idx=i, in_window=True)
+                for i in range(len(win['tabs']))]
+        if tabs:
+            active = next((i for i, record in enumerate(win['tabs']) if record.get('active')), 0)
+            tabbed_browser.widget.setCurrentWidget(tabs[active])
+        sleeping = workspace.restore(window, win, tabs)
+        for tab, record in zip(tabs, win['tabs']):
+            # Both members of a visible split have been shown by the controller.
+            defer = tab.isHidden() and (tab in sleeping or config.val.session.lazy_restore)
+            self.restore_tab(tab, record, defer=defer)
+            if tab.data.pinned and tab.data.pending_session is None:
+                tab.set_pinned(True)
 
         window.show()
         if win.get('active', False):
@@ -500,8 +572,12 @@ class SessionManager(QObject):
                 raise SessionError("Can't load a session with private windows "
                                    "in single process mode.")
 
-        for win in data['windows']:
-            self._load_window(win)
+        self._restoring = True
+        try:
+            for win in data['windows']:
+                self._load_window(win)
+        finally:
+            self._restoring = False
 
         if data['windows']:
             self.did_load = True

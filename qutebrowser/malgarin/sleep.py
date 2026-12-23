@@ -11,6 +11,7 @@ from qutebrowser.qt.webenginewidgets import QWebEngineView
 
 from qutebrowser.config import config
 from qutebrowser.malgarin.splits import SplitController
+from qutebrowser.misc import sessions
 from qutebrowser.utils import objreg, usertypes
 
 
@@ -137,6 +138,8 @@ class IdleTimer(QTimer):
     def _visibility(self, visible):
         if visible:
             self.cancel()
+            if self._tab.data.sleeping and self._tab.data.pending_session is not None:
+                sessions.session_manager.wake(self._tab)
         elif not self.isActive():
             self.arm()
 
@@ -155,6 +158,8 @@ class IdleTimer(QTimer):
         index = tabs.indexOf(self._tab)
         if index >= 0:
             tabs.tab_updated.emit(index)
+        if not self._tab.is_private:
+            sessions.session_manager.save_autosave()
 
     def cancel(self):
         self.stop()

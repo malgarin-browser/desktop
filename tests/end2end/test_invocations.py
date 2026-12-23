@@ -21,6 +21,7 @@ from pathlib import Path
 from unittest.mock import ANY
 
 import pytest
+import yaml
 from qutebrowser.qt.core import QProcess, QPoint
 
 from helpers import testutils
@@ -362,6 +363,114 @@ def test_malgarin_startup_restore(short_tmpdir, run_malgarin):
         assert f'Package: {root / "qutebrowser"}' in report
         assert f'URL: {page.as_uri()}' in report
         assert f'Page: {stage}' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_workspace_recovery(short_tmpdir, run_malgarin):
+    """Recover an actual crash autosave without touching the sleeping document."""
+    probe = Path(__file__).resolve().parent / 'data' / 'workspace_probe.py'
+    folder = Path(str(short_tmpdir)) / 'profile' / 'data' / 'sessions'
+    re_saved = folder / 'again.yml'
+    requests = []
+
+    class Page(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append((self.path, re_saved.exists()))
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html')
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(f'<title>{self.path[1:]}</title>'.encode())
+
+    with ThreadingHTTPServer(('127.0.0.1', 0), Page) as server:
+        thread = threading.Thread(target=server.serve_forever, args=(0.05,))
+        thread.start()
+        try:
+            base = f'http://127.0.0.1:{server.server_port}'
+            command = f':config-source "{probe}"'
+            report = run_malgarin(f'{base}/first', command, extra_env={
+                'MALGARIN_STAGE': 'save', 'MALGARIN_BASE': base})
+            assert 'Workspace saved: 5 tabs, sleeping first, right focused' in report
+            assert ('/sleep', False) in requests
+            requests.clear()
+            report = run_malgarin(command, extra_env={
+                'MALGARIN_STAGE': 'restore', 'MALGARIN_BASE': base})
+        finally:
+            server.shutdown()
+            thread.join()
+    assert 'Workspace restored: right focused, 0.64 split in both layouts' in report
+    assert 'Undo and back: Parent/One /first, Two /second' in report
+    assert 'Sleeper: 0 loads through re-save, 1 on selection' in report
+    assert [saved for path, saved in requests if path == '/sleep'] == [True]
+    window, = yaml.safe_load(re_saved.read_bytes())['windows']
+    index, = window['malgarin-workspace']['sleeping']
+    assert window['tabs'][index]['history'][-1]['url'] == f'{base}/sleep'
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_legacy_workspace(short_tmpdir, run_malgarin):
+    """Migrate the original first-tab format, even with a different placement policy."""
+    home = Path(str(short_tmpdir))
+    probe = Path(__file__).resolve().parent / 'data' / 'session_probe.py'
+    folder = home / 'profile' / 'data' / 'sessions'
+    folder.mkdir(parents=True)
+
+    def entry(name, active=True):
+        path = home / f'{name}.html'
+        path.write_text(f'<title>{name.title()}</title>', encoding='utf-8')
+        return {'title': name.title(), 'url': path.as_uri(), 'active': active, 'pinned': True}
+
+    layout = {
+        'spaces': [{'name': 'Projects', 'tabs': [0, -1, 12]},
+                   {'path': ['Projects', 'Reading'], 'tabs': [1, 2], 'collapsed': True}],
+        'splits': [[0, 99, 1, 500], [0, 1, 1, 370, 'independent'], [1, 2, 0, 500]],
+    }
+    tabs = [{'history': [entry('first')], 'malgarin-workspace': layout},
+            {'history': [entry('second')], 'active': True},
+            {'history': [entry('first', False), entry('current'), entry('second', False)]}]
+    data = {'windows': [{'geometry': b'', 'tabs': tabs}]}
+    (folder / 'legacy.yml').write_text(yaml.safe_dump(data), encoding='utf-8')
+    report = run_malgarin('--restore', 'legacy', '-s', 'session.lazy_restore', 'true',
+                          '-s', 'tabs.tabs_are_windows', 'true', f':config-source "{probe}"')
+    assert 'Legacy: two visible panes, lazy close/undo and forward navigation' in report
+    migrated, = yaml.safe_load((folder / 'migrated.yml').read_bytes())['windows']
+    assert migrated['malgarin-workspace']['version'] == 1
+    assert not any('malgarin-workspace' in tab for tab in migrated['tabs'])
+    current, = yaml.safe_load((folder / 'current.yml').read_bytes())['windows']
+    selected, = [tab for tab in current['tabs'] if tab.get('active')]
+    item, = selected['history']
+    assert item['active'] and item['url'] == (home / 'current.html').as_uri()
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+@pytest.mark.parametrize('args', [('--target', 'private-window'), ('-s', 'content.private_browsing', 'true')])
+def test_malgarin_private_recovery(short_tmpdir, run_malgarin, args):
+    """A private-only launch cannot consume the session or erase the crash checkpoint."""
+    home = Path(str(short_tmpdir))
+    folder = home / 'profile' / 'data' / 'sessions'
+    folder.mkdir(parents=True)
+    prior = {'windows': [{'geometry': b'', 'tabs': [{'active': True, 'history': [
+        {'url': 'about:blank', 'title': 'Regular page', 'active': True}]}]}]}
+    original = yaml.safe_dump(prior).encode()
+    for name in ('_autosave.yml', 'default.yml'):
+        (folder / name).write_bytes(original)
+    page = home / 'not-for-session.html'
+    page.write_text('<title>Private document</title>', encoding='utf-8')
+    probe = Path(__file__).resolve().parent / 'data' / 'session_probe.py'
+    report = run_malgarin(*args, '-s', 'auto_save.session', 'true', page.as_uri(),
+                          f':config-source "{probe}"')
+    assert 'Private: only the requested page, no recovery URLs' in report
+    assert {file.name: file.read_bytes() for file in folder.glob('*.yml')} == {
+        '_autosave.yml': original, 'default.yml': original}
 
 
 @pytest.mark.linux

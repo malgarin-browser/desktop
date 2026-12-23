@@ -120,18 +120,37 @@ class Spaces(QObject):
         return parts
 
     def find(self, path: str, *, create=False) -> Space:
+        return self._find(self._parts(path), create=create)
+
+    def _find(self, parts, *, create):
         parent = None
         siblings = self._roots
-        for part in self._parts(path):
+        for part in parts:
             node = next((item for item in siblings if item.label == part), None)
             if node is None:
                 if not create:
-                    raise cmdutils.CommandError(f'No Space named {path}. Use :space-create first.')
+                    raise cmdutils.CommandError(f'No Space named {"/".join(parts)}. Use :space-create first.')
                 node = Space(part, parent)
                 siblings.append(node)
             parent, siblings = node, node.children
         assert parent is not None
         return parent
+
+    def restore(self, groups):
+        """Replay the tree as a single edit without replacing the user's move undo."""
+        changes = {}
+        for path, folded, members in groups:
+            space = self._find(path, create=True)
+            space.folded = folded
+            for tab in members:
+                changes.setdefault(tab, (True, space))
+        self._apply(changes)
+
+    def reopen(self, tab, space):
+        # Use identity so a rename follows the original group, while a deleted
+        # group is not resurrected or confused with a new one of the same name.
+        if space in self.walk():
+            self._apply({tab: (True, space)})
 
     def create(self, path):
         self.find(path, create=True)

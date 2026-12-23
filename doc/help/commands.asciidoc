@@ -108,7 +108,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<quit,quit>>|Quit qutebrowser.
 |<<reload,reload>>|Reload the current/[count]th tab.
 |<<report,report>>|Report a bug in qutebrowser.
-|<<restart,restart>>|Restart qutebrowser while keeping existing tabs open.
+|<<restart,restart>>|Restart the browser, restoring regular windows but not private ones.
 |<<save,save>>|Save configs and state.
 |<<screenshot,screenshot>>|Take a screenshot of the currently shown part of the page.
 |<<scroll,scroll>>|Scroll the current tab in the given direction.
@@ -1223,7 +1223,7 @@ Report a bug in qutebrowser.
 
 [[restart]]
 === restart
-Restart qutebrowser while keeping existing tabs open.
+Restart the browser, restoring regular windows but not private ones.
 
 [[save]]
 === save

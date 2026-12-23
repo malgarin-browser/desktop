@@ -25,7 +25,7 @@ from qutebrowser.qt.widgets import QApplication
 
 from qutebrowser.api import cmdutils
 from qutebrowser.config import configfiles, configexc
-from qutebrowser.misc import earlyinit, crashdialog, ipc, objects
+from qutebrowser.misc import earlyinit, crashdialog, ipc, objects, sessions
 from qutebrowser.utils import usertypes, standarddir, log, objreg, debug, utils, message
 from qutebrowser.qt import sip
 if TYPE_CHECKING:
@@ -120,6 +120,8 @@ class CrashHandler(QObject):
             win_pages = []
             tabbed_browser = objreg.get('tabbed-browser', scope='window',
                                         window=win_id)
+            if tabbed_browser.is_private:
+                continue
             for tab in tabbed_browser.widgets():
                 try:
                     urlstr = tab.url().toString(
@@ -260,6 +262,13 @@ class CrashHandler(QObject):
             return
 
         self._quitter.quit_status['crash'] = False
+        manager = sessions.session_manager
+        try:
+            checkpoint = manager is not None and manager.checkpoint()
+        except (KeyError, RuntimeError):
+            # A tab or its registry entry can already be gone during teardown.
+            log.destroy.exception("Failed to checkpoint the workspace")
+            checkpoint = False
         info = self._get_exception_info()
 
         if ipc.server is not None:
@@ -286,7 +295,12 @@ class CrashHandler(QObject):
                 info.objects)
             ret = self._crash_dialog.exec()
             if ret == crashdialog.Result.restore:
-                self._quitter.restart(info.pages)
+                if checkpoint:
+                    # Passing session= would re-save the now closed windows.
+                    self._quitter.restart(override_args={'session': '_autosave',
+                                                         'override_restore': False})
+                else:
+                    self._quitter.restart(info.pages)
 
         # We might risk a segfault here, but that's better than continuing to
         # run in some undefined state, so we only do the most needed shutdown
