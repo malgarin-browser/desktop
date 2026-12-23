@@ -46,7 +46,8 @@ def _site(respond, *, tls=False):
     with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server:
         if tls:
             certs = Path(__file__).parents[1] / 'end2end' / 'data' / 'ssl'
-            context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+            context.minimum_version = ssl.TLSVersion.TLSv1_2
             context.load_cert_chain(certs / 'cert.pem', certs / 'key.pem')
             server.socket = context.wrap_socket(server.socket, server_side=True)
         thread = Thread(target=server.serve_forever, args=(0.01,))
