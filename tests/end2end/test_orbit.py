@@ -1,0 +1,150 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""Exercise Orbit through the checkout launcher and real WebEngine processes."""
+
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import select
+import subprocess
+import sys
+import threading
+
+import pytest
+
+from helpers import testutils
+from qutebrowser.malgarin.orbit.registry import Registry
+
+
+pytestmark = [pytest.mark.linux, pytest.mark.not_frozen, pytest.mark.qt6_only, pytest.mark.qtwebkit_skip]
+LAUNCHER = Path(__file__).resolve().parents[2] / 'malgarin'
+PROBE = Path(__file__).with_name('data') / 'orbit_probe.py'
+
+
+@pytest.fixture
+def origin():
+    """One origin for both profiles; echo cookies actually received by the server."""
+    class Page(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/plain')
+            if self.path == '/set/home':
+                self.send_header('Set-Cookie', 'orbit=home; Path=/')
+            elif self.path == '/set/work':
+                self.send_header('Set-Cookie', 'orbit=work; Path=/')
+            self.end_headers()
+            cookie = self.headers.get('Cookie', '-')
+            self.wfile.write(f'{self.path} {cookie}'.encode('ascii'))
+
+    with ThreadingHTTPServer(('127.0.0.1', 0), Page) as server:
+        thread = threading.Thread(target=server.serve_forever)
+        thread.start()
+        try:
+            yield f'http://127.0.0.1:{server.server_port}'
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+@pytest.fixture
+def profiles(monkeypatch, tmp_path, short_tmpdir):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('XDG_RUNTIME_DIR', str(short_tmpdir))
+    for name in ['DATA', 'CACHE', 'CONFIG', 'STATE']:
+        monkeypatch.setenv(f'XDG_{name}_HOME', str(tmp_path / name.lower()))
+    monkeypatch.setenv('PATH', f'{Path(sys.executable).parent}{os.pathsep}{os.environ["PATH"]}')
+    monkeypatch.setenv('QT_QPA_PLATFORM', 'offscreen')
+    registry = Registry()
+    for name in ['home', 'work']:
+        registry.save(None, name=name.title(), shortcut=name, planet='mars', make_default=name == 'home')
+    return registry
+
+
+def send(*args):
+    subprocess.run([LAUNCHER, '--no-err-windows', *args], check=True, timeout=10)
+
+
+@contextmanager
+def running(name, origin):
+    args = [LAUNCHER, '--no-err-windows', '--backend', 'webengine', '--qt-wrapper', 'PyQt6',
+            '--profile', name, *testutils.SOFTWARE_RENDERING_ARGS,
+            '--set', 'new_instance_open_target_window', 'last-opened',
+            '--set', 'url.start_pages', 'about:blank', f'{origin}/set/{name}',
+            f':bookmark-add {origin}/{name} {name}', f':config-source "{PROBE}"']
+    with subprocess.Popen(args, stdout=subprocess.PIPE, bufsize=0) as proc:
+        def read_page():
+            while select.select([proc.stdout], [], [], 15)[0]:
+                line = proc.stdout.readline().decode('utf-8')
+                assert line, f'{name} exited before reporting a navigation'
+                if line.startswith('Orbit: '):
+                    return json.loads(line.removeprefix('Orbit: '))
+            pytest.fail(f'No navigation in {name}')
+
+        try:
+            first = read_page()
+            assert first['page'] == f'/set/{name} -'
+            assert first['marks'] == {f'{origin}/{name}': name}
+            yield read_page
+            send('--profile', name, ':quit')
+            assert proc.wait(timeout=10) == 0
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+
+
+def test_routing(profiles, origin):
+    with running('home', origin) as home, running('work', origin) as work:
+        send('--profile', 'work', '--target', 'private-window', 'about:blank')
+        assert work()['private']
+        send('--profile', 'work')
+        send('--profile', 'work', '--untrusted-args', f'{origin}/inbox?a=1&b=2')
+        assert work() == {'window': 0, 'private': False, 'windows': 2, 'tabs': 2,
+                          'page': '/inbox?a=1&b=2 orbit=work', 'marks': {f'{origin}/work': 'work'}}
+
+        # Desktop URL handling follows the default, not the last profile launched.
+        send('--untrusted-args', f'{origin}/news')
+        assert home() == {'window': 0, 'private': False, 'windows': 1, 'tabs': 2,
+                          'page': '/news orbit=home', 'marks': {f'{origin}/home': 'home'}}
+        send('--profile', 'work', ':orbit-open home')
+        assert home()['page'] == '/inbox?a=1&b=2 orbit=home'
+
+        # Only a private window remains. Activation must create a regular one.
+        send('--profile', 'work', ':close')
+        send(':orbit work')
+        reopened = work()
+        assert not reopened['private']
+        assert reopened['windows'] == 2
+        assert reopened['window'] != 0
+        assert reopened['tabs'] == 1
+
+    for name in ['home', 'work']:
+        basedir = Path(profiles.basedir(name))
+        assert (basedir / 'config/bookmarks/urls').read_text(encoding='utf-8').splitlines() == [
+            f'{origin}/{name} {name}']
+
+
+@pytest.mark.parametrize('args', [
+    ['--profile', 'unknown'], ['--profile', ''], ['--untrusted-args', '--profile'],
+    ['--profile', 'work', '--basedir', '.'], ['--profile', 'work', '--temp-basedir'],
+    ['--profile', 'work', '--config-py', 'external.py'],
+])
+def test_invalid_profile(profiles, args):
+    result = subprocess.run([LAUNCHER, '--version', *args], capture_output=True, timeout=10)
+    assert result.returncode != 0
+    assert b'error:' in result.stderr or b'aborting' in result.stderr
+
+
+def test_remove_from_picker(profiles):
+    base = Path(profiles.basedir('work'))
+    bookmarks = base / 'config/bookmarks/urls'
+    bookmarks.parent.mkdir(parents=True)
+    bookmarks.write_text('https://example.org/ Saved\n', encoding='utf-8')
+    probe = PROBE.with_name('orbit_picker_probe.py')
+    send(*testutils.SOFTWARE_RENDERING_ARGS, 'about:blank', ':orbit', f':config-source "{probe}"')
+    snapshot = profiles.load()
+    assert [p.shortcut for p in snapshot.profiles] == ['main', 'home']
+    assert snapshot.default == 'home'
+    assert bookmarks.read_text(encoding='utf-8') == 'https://example.org/ Saved\n'

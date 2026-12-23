@@ -49,6 +49,9 @@ def get_argparser():
                                      description=qutebrowser.__description__)
     parser.add_argument('-B', '--basedir', help="Base directory for all "
                         "storage.")
+    parser.add_argument('--profile', metavar='SHORTCUT',
+                        help="Open an Orbit profile instead of the default. "
+                             "Use :orbit to create or manage profiles.")
     parser.add_argument('-C', '--config-py', help="Path to config.py.",
                         metavar='CONFIG')
     parser.add_argument('-V', '--version', help="Show version and quit.",
@@ -225,8 +228,21 @@ def main():
     parser = get_argparser()
     argv = sys.argv[1:]
     args = parser.parse_args(argv)
+    if args.profile is not None and (
+            args.basedir is not None or args.temp_basedir or args.temp_basedir_restarted
+            or args.config_py is not None or args.json_args is not None):
+        parser.error('--profile cannot be combined with directory, config or restart overrides')
     if args.json_args is not None:
         args = _unpack_json_args(args)
+    elif (args.basedir is None and not args.temp_basedir and not args.temp_basedir_restarted
+          and args.config_py is None and (args.profile is not None or not args.version)):
+        # Resolve before standarddir, config, WebEngine or IPC touch any profile.
+        # A restart already carries the original absolute basedir in --json-args.
+        from qutebrowser.malgarin.orbit import launcher
+        try:
+            launcher.select_profile(args)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
     earlyinit.early_init(args)
     # We do this imports late as earlyinit needs to be run first (because of
     # version checking and other early initialization)

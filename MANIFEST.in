@@ -5,6 +5,7 @@ graft tests
 graft qutebrowser/html
 graft qutebrowser/3rdparty
 graft qutebrowser/icons
+graft qutebrowser/malgarin/orbit/assets
 graft doc/img
 graft misc/apparmor
 graft misc/userscripts
