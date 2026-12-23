@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""Keyboard actions on the same Spaces and selection as the tab strip."""
+
+import re
+
+from qutebrowser.qt.core import QObject
+
+from qutebrowser.api import cmdutils
+from qutebrowser.malgarin.spaces import Spaces
+from qutebrowser.utils import message, objreg
+
+
+def _complete(*, info):
+    from qutebrowser.completion.models import completionmodel, listcategory
+
+    commands = objreg.get('malgarin-spaces', scope='window', window=info.win_id)
+    spaces = commands.spaces
+    model = completionmodel.CompletionModel(column_widths=(80, 20, 0))
+    rows = ((node.path, str(spaces.summary(node).count)) for node in spaces.walk())
+    model.add_category(listcategory.ListCategory('Spaces', rows, sort=False))
+    return model
+
+
+def _indices(text: str, count: int):
+    for part in text.split(','):
+        match = re.fullmatch(r'([0-9]+)(?:\s*-\s*([0-9]+))?', part.strip())
+        if not match:
+            raise cmdutils.CommandError('Use native tab numbers or ranges, e.g. :space-mark 1-3,5.')
+        try:
+            first, last = int(match[1]), int(match[2] or match[1])
+        except ValueError:
+            raise cmdutils.CommandError('Tab number too large.') from None
+        if not 1 <= first <= last <= count:
+            raise cmdutils.CommandError(f'Choose ascending tab numbers between 1 and {count}.')
+        yield from range(first - 1, last)
+
+
+class SpaceCommands(QObject):
+
+    """Resolve all paths and tab numbers within the invoking window."""
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.spaces = window.findChild(Spaces)
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0,
+                       no_cmd_split=True, no_replace_variables=True)
+    def space_create(self, path: str):
+        """Create a Space and any missing parents in this window.
+
+        Args:
+            path: A name or slash-separated path, e.g. `Work/Research`.
+        """
+        self.spaces.create(path)
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0,
+                       no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('path', completion=_complete)
+    def space_add(self, path: str):
+        """Pin the current tab and file it in a Space without renumbering tabs.
+
+        Args:
+            path: An existing Space path.
+        """
+        self.spaces.file((self.spaces.tabs.currentWidget(),), self.spaces.find(path))
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window')
+    def space_remove(self):
+        """Remove the current tab from its Space, keeping it pinned."""
+        self.spaces.file((self.spaces.tabs.currentWidget(),), None)
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window',
+                       no_cmd_split=True, no_replace_variables=True)
+    def space_rename(self, path: str, name: str):
+        """Rename a Space in place, including the path of each child.
+
+        Args:
+            path: Existing path. Quote paths and names containing spaces.
+            name: New name without a slash.
+        """
+        self.spaces.rename(self.spaces.find(path), name)
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0,
+                       no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('path', completion=_complete)
+    def space_toggle(self, path: str):
+        """Fold or unfold a Space without switching pages.
+
+        Args:
+            path: Space to toggle.
+        """
+        self.spaces.toggle(self.spaces.find(path))
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0,
+                       no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('path', completion=_complete)
+    def space_delete(self, path: str):
+        """Remove a leaf Space and keep its tabs pinned under the parent.
+
+        Args:
+            path: A Space with no children.
+        """
+        self.spaces.delete(self.spaces.find(path))
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0)
+    def space_mark(self, numbers: str = ''):
+        """Toggle a tab mark or add a range without changing the current page.
+
+        Ctrl-click toggles a mark. Shift-click extends a visible range.
+
+        Args:
+            numbers: A native tab number (default: current) or list such as `2-5,8`.
+        """
+        tabs = self.spaces.tabs
+        if not numbers:
+            self.spaces.mark(tabs.currentWidget())
+            return
+        # Resolve the entire request before changing any marks.
+        batch = [tabs.widget(i) for i in _indices(numbers, tabs.count())]
+        if ',' in numbers or '-' in numbers:
+            self.spaces.mark_many(batch)
+        else:
+            self.spaces.mark(batch[0])
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window')
+    def space_clear(self):
+        """Clear all tab marks in this window."""
+        self.spaces.clear()
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0,
+                       no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('path', completion=_complete)
+    def space_file(self, path: str):
+        """Pin and move marked tabs in native order, as with a drop on a Space heading.
+
+        Args:
+            path: An existing destination Space.
+        """
+        if not self.spaces.marked:
+            raise cmdutils.CommandError('Ctrl-click tabs or use :space-mark first.')
+        self.spaces.file(self.spaces.marked, self.spaces.find(path))
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window')
+    def space_undo(self):
+        """Restore the last Space move's memberships and pin states for surviving tabs."""
+        self.spaces.undo()
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0,
+                       no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('path', completion=_complete)
+    def space_mute(self, path: str):
+        """Mute a Space and its descendants, or unmute if all are muted.
+
+        Args:
+            path: A Space, including a folded one.
+        """
+        self.spaces.mute(self.spaces.find(path))
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window')
+    def space_list(self):
+        """List this window's Spaces and counts, including folded descendants."""
+        rows = (f'{node.path}: {self.spaces.summary(node).count}' for node in self.spaces.walk())
+        message.info('\n'.join(rows) or 'Create a Space with :space-create Work/Research.')

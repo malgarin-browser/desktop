@@ -9,7 +9,8 @@ from qutebrowser.qt.gui import QPainter
 from qutebrowser.qt.widgets import QAbstractScrollArea, QApplication, QFrame, QToolTip
 
 from qutebrowser.config import config
-from qutebrowser.malgarin import tabpaint
+from qutebrowser.malgarin import spacemenu, spaceview, tabpaint
+from qutebrowser.malgarin.spaces import Space, Spaces
 
 
 class TabStrip(QAbstractScrollArea):
@@ -21,7 +22,9 @@ class TabStrip(QAbstractScrollArea):
         self._tabs = browser.widget
         self._bar = self._tabs.tab_bar()
         self.sidebar = True
-        self._cells: list[QRect] = []  # Content coordinates, indexed by native tab number.
+        self.spaces = Spaces(browser, self)
+        self._cells: dict[int, QRect] = {}
+        self._headers: dict[Space, QRect] = {}
         self._hover = self._pressed = self._target = -1
         self._start = QPoint()
         self._pan = QTimer(self)
@@ -34,22 +37,17 @@ class TabStrip(QAbstractScrollArea):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.viewport().setAutoFillBackground(False)
 
-        browser.new_tab.connect(self._added)
+        self.spaces.changed.connect(self.reflow)
+        self.spaces.marks_changed.connect(self.viewport().update)
+        self.spaces.audio_changed.connect(self.viewport().update)
         browser.current_tab_changed.connect(self._select)
         self._tabs.tab_removed.connect(self.reflow)
         self._tabs.tab_updated.connect(self._redraw)
         self._bar.tabMoved.connect(self.reflow)
 
-    def _added(self, tab, index):
-        tab.pinned_changed.connect(self.reflow)
-        self.reflow()
-
     def _redraw(self, index):
-        if self.isVisible() and 0 <= index < len(self._cells):
+        if self.isVisible() and index in self._cells:
             self.viewport().update(self.tab_rect(index))
-
-    def _pinned(self, index):
-        return self._tabs.widget(index).data.pinned
 
     def _scroll(self):
         return self.verticalScrollBar() if self.sidebar else self.horizontalScrollBar()
@@ -60,13 +58,20 @@ class TabStrip(QAbstractScrollArea):
 
     def tab_rect(self, index: int) -> QRect:
         """Return the viewport hit target of a native tab."""
-        return self._cells[index].translated(-self._offset())
+        return self._cells[index].translated(-self._offset()) if index in self._cells else QRect()
+
+    def header_rect(self, space: Space) -> QRect:
+        """Return a visible heading's viewport coordinates, or an empty rect."""
+        return self._headers[space].translated(-self._offset()) if space in self._headers else QRect()
 
     def _at(self, pos):
         if not self.viewport().rect().contains(pos):
             return -1
         point = pos + self._offset()
-        return next((i for i, cell in enumerate(self._cells) if cell.contains(point)), -1)
+        for space, rect in self._headers.items():
+            if rect.contains(point):
+                return space
+        return next((i for i, cell in self._cells.items() if cell.contains(point)), -1)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -87,53 +92,36 @@ class TabStrip(QAbstractScrollArea):
         self._pressed = self._target = self._hover = -1
         if not self.isVisible():
             self._cells.clear()
+            self._headers.clear()
             return
         width, height = self.viewport().width(), self.viewport().height()
-        count = self._tabs.count()
-        pins = sum(self._pinned(i) for i in range(count))
-        ordinary = count - pins
-        gap = 6 if pins and ordinary else 0
-        if self.sidebar:
-            font_height = self.viewport().fontMetrics().height()
-            row = max(36, font_height + 18)
-            tile = max(54, font_height + 34)
-            columns = min(3, max(1, width // 48))
-            start = ((pins + columns - 1) // columns) * tile + gap
-            length, page = start + ordinary * row, height
-        else:
-            start = pins * 48 + gap
-            chip = min(224, max(116, (width - start) // max(ordinary, 1)))
-            length, page = start + ordinary * chip, width
-
-        self._cells.clear()
-        pin = tab = 0
-        for i in range(count):
-            if self._pinned(i):
-                if self.sidebar:
-                    y, x = divmod(pin, columns)
-                    left = x * width // columns
-                    cell = QRect(left, y * tile, (x + 1) * width // columns - left, tile)
-                else:
-                    cell = QRect(pin * 48, 0, 48, height)
-                pin += 1
-            else:
-                if self.sidebar:
-                    cell = QRect(0, start + tab * row, width, row)
-                else:
-                    cell = QRect(start + tab * chip, 0, chip, height)
-                tab += 1
-            self._cells.append(cell)
+        font_height = self.fontMetrics().height()
+        self._cells, self._headers, length = spaceview.layout(
+            width, height, font_height, self.sidebar, *self.spaces.projection())
+        page = height if self.sidebar else width
         scroll = self._scroll()
         scroll.setRange(0, max(0, length - page))
         scroll.setPageStep(page)
-        scroll.setSingleStep(row if self.sidebar else 48)
+        scroll.setSingleStep(max(36, font_height + 18) if self.sidebar else 48)
         self._select()
+
+    def _active_header(self):
+        group = self.spaces.group(self._tabs.currentWidget())
+        if group is not None:
+            for node in group.ancestors():
+                if node.folded and node in self._headers:
+                    return node
+        return None
 
     def _select(self):
         index = self._tabs.currentIndex()
-        if not self.isVisible() or len(self._cells) != self._tabs.count() or index < 0:
+        if not self.isVisible() or index < 0:
             return
-        cell = self._cells[index]
+        cell = self._cells.get(index)
+        if cell is None:
+            cell = self._headers.get(self._active_header())
+        if cell is None:
+            return
         start = cell.top() if self.sidebar else cell.left()
         end = cell.bottom() if self.sidebar else cell.right()
         scroll = self._scroll()
@@ -145,15 +133,36 @@ class TabStrip(QAbstractScrollArea):
         painter.setFont(self.font())
         offset = self._offset()
         dirty = event.rect().translated(offset)
-        for i, cell in enumerate(self._cells):
+        active = self._active_header()
+        for space, header in self._headers.items():
+            if header.intersects(dirty):
+                state = self.spaces.summary(space)
+                spaceview.draw_header(
+                    painter, space, header.translated(-offset), sidebar=self.sidebar,
+                    count=state.count, active=space is active, hovered=space is self._hover,
+                    target=space is self._target, muted=state.all_muted, audible=state.audible)
+        for i, cell in self._cells.items():
             if cell.intersects(dirty):
-                tabpaint.draw_tab(painter, self._tabs, i, cell.translated(-offset),
+                rect = cell.translated(-offset)
+                tabpaint.draw_tab(painter, self._tabs, i, rect,
                                   sidebar=self.sidebar, hovered=i == self._hover,
                                   target=i == self._target)
+                if self.spaces.marked and self._tabs.widget(i) in self.spaces.marked:
+                    spaceview.draw_mark(painter, rect)
 
     def viewportEvent(self, event):
         if event.type() == QEvent.Type.ToolTip:
             index = self._at(event.pos())
+            if isinstance(index, Space):
+                rect = self.header_rect(index)
+                if spaceview.audio_rect(rect).contains(event.pos()):
+                    action = 'Unmute' if self.spaces.summary(index).all_muted else 'Mute'
+                    title = f'{action} this Space and its children'
+                else:
+                    title = 'Expand' if index.folded else 'Fold'
+                text = f'<p>{title}: {html.escape(index.path)}</p>'
+                QToolTip.showText(event.globalPos(), text, self.viewport(), rect)
+                return True
             if index >= 0 and config.cache['tabs.tooltips']:
                 title = html.escape(self._tabs.page_title(index))
                 QToolTip.showText(event.globalPos(), f'<p>{index + 1}: {title}</p>',
@@ -177,19 +186,55 @@ class TabStrip(QAbstractScrollArea):
         self._hover = self._at(event.position().toPoint())
         self.viewport().update()
 
+    def _heading_press(self, event, space):
+        if event.button() == Qt.MouseButton.RightButton:
+            spacemenu.show(self.window(), self.spaces, event.globalPosition().toPoint(), folder=space)
+        elif event.button() == Qt.MouseButton.LeftButton:
+            if spaceview.audio_rect(self.header_rect(space)).contains(event.pos()):
+                self.spaces.mute(space)
+            else:
+                self.spaces.toggle(space)
+
+    def _mark_range(self, index):
+        anchor = self.spaces.anchor or self._tabs.currentWidget()
+        start = self._tabs.indexOf(anchor)
+        if start not in self._cells:
+            start = index
+        # The projection's insertion order is visual order, omitting folded pins.
+        visible = list(self._cells)
+        first, last = sorted((visible.index(start), visible.index(index)))
+        self.spaces.mark_many(self._tabs.widget(visible[i]) for i in range(first, last + 1))
+
     def mousePressEvent(self, event):
         index = self._at(event.pos())
-        if event.button() == Qt.MouseButton.LeftButton and index >= 0:
-            self._tabs.setCurrentIndex(index)
+        if isinstance(index, Space):
+            self._heading_press(event, index)
+        elif event.button() != Qt.MouseButton.LeftButton:
+            self._bar.handle_close_click(event, index)
+        elif index < 0:
+            self.spaces.clear()
+        elif event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+            self._mark_range(index)
+        elif event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            self.spaces.mark(self._tabs.widget(index))
+        else:
+            # Don't change the active page when dragging a background selection.
+            if self._tabs.widget(index) not in self.spaces.marked:
+                self.spaces.clear()
+                self._tabs.setCurrentIndex(index)
             self._pressed = index
             self._start = event.pos()
-        else:
-            self._bar.handle_close_click(event, index)
 
     def _destination(self, point):
         index = self._at(point)
-        if (index < 0 or index == self._pressed or
-                self._pinned(index) != self._pinned(self._pressed)):
+        if isinstance(index, Space):
+            return index
+        if index < 0 or index == self._pressed or self.spaces.marked:
+            return -1
+        source = self._tabs.widget(self._pressed)
+        dest = self._tabs.widget(index)
+        if (source.data.pinned != dest.data.pinned or
+                self.spaces.group(source) is not self.spaces.group(dest)):
             return -1
         return index
 
@@ -228,7 +273,11 @@ class TabStrip(QAbstractScrollArea):
         source = self._pressed
         target = self._destination(event.pos())
         self._pressed = self._target = -1
-        if (target >= 0 and
-                (event.pos() - self._start).manhattanLength() >= QApplication.startDragDistance()):
+        if (event.pos() - self._start).manhattanLength() < QApplication.startDragDistance():
+            self.spaces.clear()
+            self._tabs.setCurrentIndex(source)
+        elif isinstance(target, Space):
+            self.spaces.file(self.spaces.marked or (self._tabs.widget(source),), target)
+        elif target >= 0:
             self._bar.moveTab(source, target)
         self.viewport().update()

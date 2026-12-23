@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""Native Space controls. Use the command bar for editing names."""
+
+import functools
+import shlex
+
+from qutebrowser.qt.widgets import QMenu
+
+
+def show(window, spaces, pos, *, folder=None):
+    menu = QMenu(window)
+    menu.aboutToHide.connect(menu.deleteLater)
+    # A background close or another folder edit must not retarget an open action.
+    spaces.changed.connect(menu.close)
+    spaces.marks_changed.connect(menu.close)
+    spaces.tabs.tab_removed.connect(menu.close)
+    edit = window.status.cmd.cmd_set_text
+    current = spaces.tabs.currentWidget()
+    tabs = spaces.marked or (current,)
+    if folder is None:
+        menu.addAction('New Space…', functools.partial(edit, ':space-create '))
+        title = f'Move {len(tabs)} marked to' if spaces.marked else 'File current tab in'
+        destinations = menu.addMenu(title)
+        for node in spaces.walk():
+            destinations.addAction(node.path.replace('&', '&&'), functools.partial(spaces.file, tabs, node))
+        destinations.setEnabled(not destinations.isEmpty())
+        if any(spaces.group(tab) for tab in tabs):
+            menu.addAction('Remove from Spaces', functools.partial(spaces.file, tabs, None))
+    else:
+        title = 'Move marked tabs here' if spaces.marked else 'File current tab here'
+        menu.addAction(title, functools.partial(spaces.file, tabs, folder))
+        menu.addAction('New nested Space…', functools.partial(edit, f':space-create {folder.path}/'))
+        menu.addAction('Rename…', functools.partial(edit, f':space-rename {shlex.quote(folder.path)} '))
+        delete = menu.addAction('Delete Space and keep pins', functools.partial(spaces.delete, folder))
+        delete.setEnabled(not folder.children)
+    if spaces.marked:
+        menu.addAction('Clear selection', spaces.clear)
+    menu.addSeparator()
+    menu.addAction('Undo last move', spaces.undo).setEnabled(spaces.can_undo)
+    menu.popup(pos)

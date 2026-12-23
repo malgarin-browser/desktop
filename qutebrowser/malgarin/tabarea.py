@@ -6,7 +6,7 @@ from qutebrowser.qt.core import QEvent, QRect, QSize, Qt, QTimer, pyqtSignal
 from qutebrowser.qt.widgets import QBoxLayout, QFrame, QHBoxLayout, QToolButton, QWidget
 
 from qutebrowser.config import config, stylesheet
-from qutebrowser.malgarin import icons
+from qutebrowser.malgarin import icons, spacemenu
 from qutebrowser.malgarin.tabstrip import TabStrip
 
 
@@ -20,7 +20,11 @@ class TabArea(QWidget):
             background: {{ conf.colors.tabs.bar.bg }};
             font: {{ conf.fonts.tabs.selected }};
         }
-        QToolButton { border: none; border-radius: 6px; }
+        QToolButton {
+            color: {{ qcolor_to_qsscolor(conf.colors.tabs.indicator.stop) }};
+            border: none;
+            border-radius: 6px;
+        }
         QToolButton:hover { background: {{ qcolor_to_qsscolor(conf.colors.tabs.selected.odd.bg) }}; }
     """
 
@@ -36,6 +40,10 @@ class TabArea(QWidget):
         self._layout.setSpacing(3)
         self._tools = QHBoxLayout()
         self._switch = self._button('malgarin-layout')
+        self._folders = self._button()
+        self._folders.clicked.connect(self._space_menu)
+        self._strip.spaces.marks_changed.connect(self._update_marks)
+        self._update_marks()
         self._tools.addStretch()
         self._new = self._button('malgarin-new-tab')
         self._new.setToolTip('New tab')
@@ -59,12 +67,26 @@ class TabArea(QWidget):
         config.instance.changed.connect(self._config_changed)
         self._configure()
 
-    def _button(self, command):
+    def _space_menu(self):
+        pos = self._folders.mapToGlobal(self._folders.rect().bottomLeft())
+        spacemenu.show(self.window(), self._strip.spaces, pos)
+
+    def _update_marks(self):
+        count = len(self._strip.spaces.marked)
+        label = f'Spaces: {count} marked' if count else 'Spaces'
+        self._folders.setToolTip(label)
+        self._folders.setAccessibleName(label)
+        self._folders.setText(str(count) if count < 100 else '99+')
+        style = Qt.ToolButtonStyle.ToolButtonTextOnly if count else Qt.ToolButtonStyle.ToolButtonIconOnly
+        self._folders.setToolButtonStyle(style)
+
+    def _button(self, command=None):
         button = QToolButton(self._rail)
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         button.setFixedSize(32, 32)
         button.setIconSize(QSize(18, 18))
-        button.clicked.connect(lambda: self.command.emit(command))
+        if command is not None:
+            button.clicked.connect(lambda: self.command.emit(command))
         self._tools.addWidget(button)
         return button
 
@@ -83,6 +105,7 @@ class TabArea(QWidget):
         color = config.cache['colors.tabs.odd.fg'].name()
         name = 'rows' if self._strip.sidebar else 'sidebar-simple'
         self._switch.setIcon(icons.glyph(name, color))
+        self._folders.setIcon(icons.glyph('folders', color))
         self._new.setIcon(icons.glyph('plus', color))
 
     def _configure(self):
@@ -127,7 +150,8 @@ class TabArea(QWidget):
             if self._strip.sidebar:
                 size = str(config.cache['tabs.width'])
                 width = self.width() * int(size[:-1]) // 100 if size.endswith('%') else int(size)
-                width = min(max(96, width), self.width() // 2)
+                minimum = self._tools.minimumSize().width() + 2 * self._layout.contentsMargins().left()
+                width = min(max(minimum, width), self.width() // 2)
                 x = self.width() - width if self._right else 0
                 self._rail.setGeometry(x, 0, width, self.height())
                 if not auto:

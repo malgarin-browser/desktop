@@ -12,6 +12,7 @@ from qutebrowser.config import config
 from qutebrowser.mainwindow import mainwindow
 from qutebrowser.malgarin import palette
 from qutebrowser.malgarin.orbit.registry import Registry
+from qutebrowser.malgarin.spacecommands import SpaceCommands
 from qutebrowser.malgarin.window import MalgarinWindow
 from qutebrowser.utils import log, objreg, resources, usertypes
 
@@ -73,3 +74,4 @@ class Profile(QObject):
     def _on_new_window(self, window: mainwindow.MainWindow) -> None:
         controller = MalgarinWindow(window, self)
         objreg.register('malgarin-window', controller, scope='window', window=window.win_id)
+        objreg.register('malgarin-spaces', SpaceCommands(window), scope='window', window=window.win_id)
