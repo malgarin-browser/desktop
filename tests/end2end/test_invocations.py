@@ -667,6 +667,24 @@ def test_malgarin_pages(short_tmpdir, server, run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_permissions(run_malgarin, server, server2):
+    """Different ports on the same host must not inherit each other's camera grants."""
+    probe = Path(__file__).resolve().parent / 'data' / 'permissions_probe.py'
+    origins = f'http://localhost:{server.port} http://localhost:{server2.port}'
+    env = {'MALGARIN_TEST_ORIGINS': origins}
+    args = ('-s', 'qt.args', json.dumps(['use-fake-device-for-media-stream']),
+            '-s', 'malgarin.duplicate_tabs', 'allow', 'about:blank', f':config-source "{probe}"')
+    report = run_malgarin(*args, extra_env=env)
+    assert 'Camera: forget one origin, keep the other blocked' in report
+    assert 'Private: separate camera choice expired with the last window' in report
+    report = run_malgarin(*args, extra_env=env | {'MALGARIN_TEST_RESTART': '1'})
+    assert 'Restart: only the second site is blocked' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_glance(short_tmpdir, run_malgarin):
     """Only keeping a preview creates a tab and a non-private research branch."""
     home = Path(str(short_tmpdir))

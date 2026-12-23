@@ -10,6 +10,7 @@ from qutebrowser.qt.webenginecore import (QWebEngineUrlSchemeHandler,
                                    QWebEngineUrlScheme)
 
 from qutebrowser.browser import qutescheme
+from qutebrowser.malgarin.sitedata import SiteData
 from qutebrowser.utils import log, qtutils
 
 _QUTE = QByteArray(b'qute')
@@ -24,7 +25,7 @@ class QuteSchemeHandler(QWebEngineUrlSchemeHandler):
         if QWebEngineUrlScheme is not None:
             assert QWebEngineUrlScheme.schemeByName(_QUTE) is not None
 
-        self._private = profile.isOffTheRecord()
+        self._site_data = SiteData(profile)
         profile.installUrlSchemeHandler(_QUTE, self)
 
     def _check_initiator(self, job):
@@ -82,7 +83,7 @@ class QuteSchemeHandler(QWebEngineUrlSchemeHandler):
 
         log.network.debug("Got request for {}".format(url.toDisplayString()))
         try:
-            mimetype, data = qutescheme.data_for_url(url, private=self._private)
+            mimetype, data = qutescheme.data_for_url(url, site_data=self._site_data)
         except qutescheme.Error as e:
             errors = {
                 qutescheme.NotFoundError:

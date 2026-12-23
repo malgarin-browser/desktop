@@ -2101,6 +2101,21 @@ malgarin.online_suggestions:
     Requests start after three characters and a short pause. Private
     windows, tab searches, Spaces and commands never request suggestions.
 
+malgarin.site_permissions:
+  type:
+    name: Dict
+    none_ok: true
+    keytype: String
+    valtype:
+      name: Dict
+      keytype: String
+      valtype: Bool
+  default: {}
+  desc: >-
+    Site permissions remembered in this profile, grouped by origin.
+    Manage individual decisions in `qute://settings/`. Private decisions
+    last only until the last private window closes.
+
 malgarin.sleep_indicator:
   type: Bool
   default: true

@@ -392,8 +392,11 @@ Feature: Prompts
         And I run :click-element id button
         And I wait for a prompt
         And I run :prompt-accept --save no
+        And I wait for the javascript message "geolocation permission denied"
+        And I clear the log
+        And I open data/prompt/geolocation.html in a new tab
+        And I run :click-element id button
         Then the javascript message "geolocation permission denied" should be logged
-        And the per-domain option content.geolocation should be set to false for http://localhost:(port)
 
     Scenario: geolocation with ask -> abort
         Given I may need a fresh instance
@@ -440,8 +443,11 @@ Feature: Prompts
         And I run :click-element id button
         And I wait for a prompt
         And I run :prompt-accept --save no
+        And I wait for the javascript message "notification permission denied"
+        And I clear the log
+        And I open data/prompt/notifications.html in a new tab
+        And I run :click-element id button
         Then the javascript message "notification permission denied" should be logged
-        And the per-domain option content.notifications.enabled should be set to false for http://localhost:(port)
 
     @qtwebkit_skip
     Scenario: notifications with ask -> true
@@ -461,8 +467,11 @@ Feature: Prompts
         And I run :click-element id button
         And I wait for a prompt
         And I run :prompt-accept --save yes
+        And I wait for the javascript message "notification permission granted"
+        And I clear the log
+        And I open data/prompt/notifications.html in a new tab
+        And I run :click-element id button
         Then the javascript message "notification permission granted" should be logged
-        And the per-domain option content.notifications.enabled should be set to true for http://localhost:(port)
 
     # This actually gives us a denied rather than an aborted
     @xfail_norun

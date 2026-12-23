@@ -19,6 +19,7 @@ from qutebrowser.config import config, configtypes
 from qutebrowser.utils import (usertypes, message, log, objreg, jinja, utils,
                                qtutils, version, urlutils)
 from qutebrowser.mainwindow import mainwindow
+from qutebrowser.malgarin import permissions
 from qutebrowser.misc import guiprocess, objects
 
 
@@ -302,7 +303,7 @@ def handle_certificate_error(
 
 
 def feature_permission(url, option, msg, yes_action, no_action, abort_on,
-                       blocking=False):
+                       blocking=False, *, profile=None):
     """Handle a feature permission request.
 
     Args:
@@ -313,39 +314,34 @@ def feature_permission(url, option, msg, yes_action, no_action, abort_on,
         no_action: A callable to call if the request was denied
         abort_on: A list of signals which interrupt the question.
         blocking: If True, ask a blocking question.
+        profile: The originating WebEngine profile, independent of prompt focus.
 
     Return:
         The Question object if a question was asked (and blocking=False),
         None otherwise.
     """
-    config_val = config.instance.get(option, url=url)
-    opt = config.instance.get_opt(option)
-    if config_val == 'ask':
-        if url.isValid():
-            urlstr = url.toString(QUrl.UrlFormattingOption.RemovePassword | QUrl.ComponentFormattingOption.FullyEncoded)
-            text = "Allow the website at <b>{}</b> to {}?".format(
-                html.escape(url.toDisplayString()), msg)
-        else:
-            urlstr = None
-            option = None  # For message.ask/confirm_async
-            text = "Allow the website to {}?".format(msg)
-
-        if blocking:
-            answer = message.ask(abort_on=abort_on, title='Permission request',
-                                 text=text, url=urlstr, option=option,
-                                 mode=usertypes.PromptMode.yesno)
-            if answer:
-                yes_action()
-            else:
-                no_action()
+    request = None
+    if profile is None:
+        config_val = config.instance.get(option, url=url)
+    else:
+        if not url.isValid() or url.userInfo():
+            no_action()
             return None
-        else:
-            return message.confirm_async(
-                yes_action=yes_action, no_action=no_action,
-                cancel_action=no_action, abort_on=abort_on,
-                title='Permission request', text=text, url=urlstr,
-                option=option)
+        request = permissions.Request(profile, url, option)
+        url = request.url
+        answer, keys = request.resolve()
+        if answer is not None:
+            (yes_action if answer else no_action)()
+            return None
+        config_val = 'ask'
+        if not keys:
+            option = None
 
+    if config_val == 'ask':
+        return _ask_feature_permission(url, option, msg, yes_action, no_action,
+                                       abort_on, blocking, request)
+
+    opt = config.instance.get_opt(option)
     if isinstance(opt.typ, configtypes.AsBool):
         config_val = opt.typ.to_bool(config_val)
 
@@ -360,6 +356,36 @@ def feature_permission(url, option, msg, yes_action, no_action, abort_on,
             f"Unsupported value for permission prompt setting ({option}), expected boolean or "
             f"'ask', got: {config_val} ({type(config_val)})"
         )
+
+
+def _ask_feature_permission(url, option, msg, yes_action, no_action,
+                            abort_on, blocking, request):
+    def approve():
+        # Another tab can block a queued request before the user answers it.
+        if request is not None and request.resolve()[0] is False:
+            no_action()
+        else:
+            yes_action()
+
+    title = ('Private permission request' if request and request.store.private
+             else 'Permission request')
+    if url.isValid():
+        urlstr = url.toString(QUrl.UrlFormattingOption.RemovePassword | QUrl.ComponentFormattingOption.FullyEncoded)
+        text = "Allow the website at <b>{}</b> to {}?".format(
+            html.escape(url.toDisplayString()), msg)
+    else:
+        urlstr = None
+        option = None
+        text = "Allow the website to {}?".format(msg)
+
+    if blocking:
+        answer = message.ask(abort_on=abort_on, title=title, text=text, url=urlstr,
+                             option=option, permission=request, mode=usertypes.PromptMode.yesno)
+        (approve if answer else no_action)()
+        return None
+    return message.confirm_async(
+        yes_action=approve, no_action=no_action, cancel_action=no_action, abort_on=abort_on,
+        title=title, text=text, url=urlstr, option=option, permission=request)
 
 
 def get_tab(win_id, target, *, opener=None):

@@ -18,7 +18,7 @@ import textwrap
 import urllib
 import collections
 import secrets
-from typing import TypeVar, Optional, Union
+from typing import TYPE_CHECKING, TypeVar, Optional, Union
 from collections.abc import Sequence, Callable
 
 from qutebrowser.qt.core import QUrlQuery, QUrl
@@ -31,6 +31,9 @@ from qutebrowser.utils import (version, utils, jinja, log, message, docutils,
                                resources, objreg, standarddir)
 from qutebrowser.misc import guiprocess, quitter
 from qutebrowser.qt import sip
+
+if TYPE_CHECKING:
+    from qutebrowser.malgarin.sitedata import SiteData
 
 
 pyeval_output = ":pyeval was never called"
@@ -107,12 +110,30 @@ class add_handler:  # noqa: N801,N806 pylint: disable=invalid-name
         return self._function(url)
 
 
-def data_for_url(url: QUrl, *, private: bool = False) -> tuple[str, bytes]:
+def _dispatch(url: QUrl, site_data: Optional['SiteData']) -> _HandlerRet:
+    host = url.host()
+    # Do not read regular history or diagnostics on behalf of a private profile.
+    if (site_data is not None and site_data.private and
+            host in ('history', 'log', 'tabs', 'process', 'pyeval', 'configdiff')):
+        if host == 'history' and url.path() == '/data':
+            return 'text/html', b'[]'
+        return 'text/html', pages.private_notice(host)
+    if host == 'settings':
+        return qute_settings(url, site_data=site_data)
+    try:
+        handler = _HANDLERS[host]
+    except KeyError:
+        raise NotFoundError("No handler found for {}".format(
+            url.toDisplayString()))
+    return handler(url)
+
+
+def data_for_url(url: QUrl, *, site_data: Optional['SiteData'] = None) -> tuple[str, bytes]:
     """Get the data to show for the given URL.
 
     Args:
         url: The QUrl to show.
-        private: Whether the requesting profile is off the record.
+        site_data: Controls owned by the WebEngine profile serving this URL.
 
     Return:
         A (mimetype, data) tuple.
@@ -145,20 +166,7 @@ def data_for_url(url: QUrl, *, private: bool = False) -> tuple[str, bytes]:
         raise Redirect(new_url)
 
     try:
-        handler = _HANDLERS[host]
-    except KeyError:
-        raise NotFoundError("No handler found for {}".format(
-            url.toDisplayString()))
-
-    try:
-        # Never consult shared history or process diagnostics on behalf of an
-        # off-the-record profile, even for direct requests to the data feed.
-        if private and host in ('history', 'log', 'tabs', 'process', 'pyeval'):
-            if host == 'history' and path == '/data':
-                return 'text/html', b'[]'
-            mimetype, data = 'text/html', pages.private_notice(host)
-        else:
-            mimetype, data = handler(url)
+        mimetype, data = _dispatch(url, site_data)
     except OSError as e:
         raise SchemeOSError(e)
 
@@ -408,21 +416,32 @@ def qute_help(url: QUrl) -> _HandlerRet:
         return 'text/html', data
 
 
-def _qute_settings_set(url: QUrl) -> _HandlerRet:
+def _qute_settings_set(url: QUrl, site_data: Optional['SiteData']) -> _HandlerRet:
     """Handler for qute://settings/set."""
     query = QUrlQuery(url)
-    if query.queryItemValue('action') == 'shortcut':
-        decoded = QUrl.ComponentFormattingOption.FullyDecoded
+    decoded = QUrl.ComponentFormattingOption.FullyDecoded
+    action = query.queryItemValue('action')
+    if action:
         try:
-            shortcuts.rebind(query.queryItemValue('command', decoded),
-                             query.queryItemValue('old', decoded),
-                             query.queryItemValue('new', decoded))
+            if action == 'shortcut':
+                shortcuts.rebind(query.queryItemValue('command', decoded),
+                                 query.queryItemValue('old', decoded),
+                                 query.queryItemValue('new', decoded))
+            elif action == 'forget' and site_data is not None:
+                site_data.forget(query.queryItemValue('origin', decoded),
+                                 query.queryItemValue('permission', decoded))
+            elif action == 'clear' and site_data is not None:
+                site_data.clear(query.queryItemValue('selection', decoded))
+            else:
+                raise ValueError('Unknown settings action.')
         except (ValueError, configexc.Error) as e:
             return 'text/html', 'error: ' + str(e)
         return 'text/html', b'ok'
 
-    option = query.queryItemValue('option', QUrl.ComponentFormattingOption.FullyDecoded)
-    value = query.queryItemValue('value', QUrl.ComponentFormattingOption.FullyDecoded)
+    option = query.queryItemValue('option', decoded)
+    value = query.queryItemValue('value', decoded)
+    if option == 'malgarin.site_permissions':
+        return 'text/html', b'error: Manage individual site permissions in Settings.'
 
     # https://github.com/qutebrowser/qutebrowser/issues/727
     if option == 'content.javascript.enabled' and value == 'false':
@@ -439,8 +458,7 @@ def _qute_settings_set(url: QUrl) -> _HandlerRet:
         return 'text/html', b'error: ' + str(e).encode('utf-8')
 
 
-@add_handler('settings')
-def qute_settings(url: QUrl) -> _HandlerRet:
+def qute_settings(url: QUrl, *, site_data: Optional['SiteData'] = None) -> _HandlerRet:
     """Handler for qute://settings. View/change qute configuration."""
     global csrf_token
 
@@ -451,7 +469,7 @@ def qute_settings(url: QUrl) -> _HandlerRet:
         if quitter.instance.is_shutting_down:
             log.config.debug("Ignoring /set request during shutdown")
             return 'text/html', b'error: ignored'
-        return _qute_settings_set(url)
+        return _qute_settings_set(url, site_data)
 
     # Requests to qute://settings/set should only be allowed from
     # qute://settings. As an additional security precaution, we generate a CSRF
@@ -461,6 +479,7 @@ def qute_settings(url: QUrl) -> _HandlerRet:
 
     return 'text/html', pages.render(
         'settings.html', 'Settings', 'Settings', actions=shortcuts.actions(),
+        site_data=site_data,
         configdata=configdata, confget=config.instance.get_str, csrf_token=csrf_token)
 
 

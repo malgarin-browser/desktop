@@ -402,7 +402,7 @@ class PromptContainer(QWidget):
         Args:
             value: If given, uses this value instead of the entered one.
                    For boolean prompts, "yes"/"no" are accepted as value.
-            save: Save the value to the config.
+            save: Remember the answer. Private site permissions last only for the private session.
         """
         assert self._prompt is not None
         question = self._prompt.question
@@ -1005,6 +1005,17 @@ class YesNoPrompt(_BasePrompt):
             raise Error("Invalid value {} - expected yes/no!".format(value))
 
         if save:
+            self._save_answer()
+        return True
+
+    def _save_answer(self):
+        if self.question.permission is not None:
+            try:
+                self.question.permission.save(self.question.answer)
+            except (ValueError, configexc.Error) as e:
+                self.question.answer = None
+                raise Error(str(e)) from e
+        else:
             value = self.question.answer
             opt = config.instance.get_opt(self.question.option)
             if isinstance(opt.typ, configtypes.Bool):
@@ -1025,18 +1036,20 @@ class YesNoPrompt(_BasePrompt):
             except configexc.Error as e:
                 raise Error(str(e))
 
-        return True
-
     def _allowed_commands(self):
         cmds = []
+        permission = self.question.permission
+        private = permission is not None and permission.store.private
 
         cmds.append(('prompt-accept yes', "Yes"))
         if self.question.option is not None:
-            cmds.append(('prompt-accept --save yes', "Always"))
+            cmds.append(('prompt-accept --save yes',
+                         "Allow for this private session" if private else "Always"))
 
         cmds.append(('prompt-accept no', "No"))
         if self.question.option is not None:
-            cmds.append(('prompt-accept --save no', "Never"))
+            cmds.append(('prompt-accept --save no',
+                         "Deny for this private session" if private else "Never"))
 
         if self.question.default is not None:
             assert self.question.default in [True, False]

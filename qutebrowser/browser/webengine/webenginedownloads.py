@@ -27,8 +27,8 @@ class DownloadItem(downloads.AbstractDownloadItem):
 
     def __init__(self, qt_item: QWebEngineDownloadRequest,
                  manager: downloads.AbstractDownloadManager,
-                 parent: QObject = None) -> None:
-        super().__init__(manager=manager, parent=manager)
+                 parent: QObject = None, *, origin: QUrl | None = None) -> None:
+        super().__init__(manager=manager, parent=manager, origin=origin)
         self._qt_item = qt_item
         if machinery.IS_QT5:
             qt_item.downloadProgress.connect(self.stats.on_download_progress)
@@ -66,7 +66,10 @@ class DownloadItem(downloads.AbstractDownloadItem):
         if state == QWebEngineDownloadRequest.DownloadState.DownloadRequested:
             pass
         elif state == QWebEngineDownloadRequest.DownloadState.DownloadInProgress:
-            pass
+            # A resumed, previously interrupted download is active again.
+            self.done = False
+            self._dead = False
+            self.error_msg = None
         elif state == QWebEngineDownloadRequest.DownloadState.DownloadCompleted:
             log.downloads.debug("Download {} finished".format(self.basename))
             if self._is_page_download():
@@ -90,14 +93,16 @@ class DownloadItem(downloads.AbstractDownloadItem):
                              "{}".format(state_name))
 
     def _do_die(self):
+        if self._qt_item.state() == QWebEngineDownloadRequest.DownloadState.DownloadInterrupted:
+            # Keep the progress signals connected in case the user resumes it.
+            return
         if machinery.IS_QT5:
             self._qt_item.downloadProgress.disconnect()
         else:  # Qt 6
             self._qt_item.receivedBytesChanged.disconnect()
             self._qt_item.totalBytesChanged.disconnect()
 
-        if self._qt_item.state() != QWebEngineDownloadRequest.DownloadState.DownloadInterrupted:
-            self._qt_item.cancel()
+        self._qt_item.cancel()
 
     def _do_cancel(self):
         state = self._qt_item.state()
@@ -114,6 +119,8 @@ class DownloadItem(downloads.AbstractDownloadItem):
                     debug.qenum_key(QWebEngineDownloadRequest, state)))
             return
 
+        if downloads.block_mixed_content(self.url(), self._origin):
+            return
         self._qt_item.resume()
 
     def _get_open_filename(self):
@@ -121,10 +128,6 @@ class DownloadItem(downloads.AbstractDownloadItem):
 
     def url(self) -> QUrl:
         return self._qt_item.url()
-
-    def origin(self) -> QUrl:
-        page = self._qt_item.page()
-        return page.url() if page else QUrl()
 
     def _set_fileobj(self, fileobj, *, autoclose=True):
         raise downloads.UnsupportedOperationError
@@ -251,9 +254,23 @@ class DownloadManager(downloads.AbstractDownloadManager):
     @pyqtSlot(QWebEngineDownloadRequest)
     def handle_download(self, qt_item):
         """Start a download coming from a QWebEngineProfile."""
+        url = qt_item.url()
+        origin = None
+        # Avoid querying page() for unrelated schemes (qutebrowser issue 7854).
+        if url.scheme() in ('http', 'file'):
+            page = qt_item.page()
+            if page is not None:
+                origin = page.url()
+
+        # downloadRequested is our first opportunity to reject the response.
+        # Do this before *any* target, including PDF.js and automatic saves.
+        mhtml_target, self._mhtml_target = self._mhtml_target, None
+        if downloads.block_mixed_content(url, origin):
+            qt_item.cancel()
+            return
+
         qt_filename = qt_item.downloadFileName()
         mime_type = qt_item.mimeType()
-        url = qt_item.url()
 
         # WORKAROUND for https://bugreports.qt.io/browse/QTBUG-90355
         if version.qtwebengine_versions().webengine >= utils.VersionNumber(5, 15, 3):
@@ -276,13 +293,12 @@ class DownloadManager(downloads.AbstractDownloadManager):
 
         use_pdfjs = pdfjs.should_use_pdfjs(mime_type, url)
 
-        download = DownloadItem(qt_item, manager=self)
+        download = DownloadItem(qt_item, manager=self, origin=origin)
         self._init_item(download, auto_remove=use_pdfjs,
                         suggested_filename=suggested_filename)
 
-        if self._mhtml_target is not None:
-            download.set_target(self._mhtml_target)
-            self._mhtml_target = None
+        if mhtml_target is not None:
+            download.set_target(mhtml_target)
             return
         if use_pdfjs:
             download.set_target(downloads.PDFJSDownloadTarget())
@@ -295,7 +311,7 @@ class DownloadManager(downloads.AbstractDownloadManager):
             download.set_target(target)
             return
 
-        if download.cancel_for_origin():
+        if download.open_local_file():
             return
 
         # Ask the user for a filename - needs to be blocking!

@@ -290,6 +290,7 @@
 |<<malgarin.appearance,malgarin.appearance>>|Color scheme for the browser interface. This does not change website colors.
 |<<malgarin.duplicate_tabs,malgarin.duplicate_tabs>>|How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected. Selecting a saved page from Home or the Library switches to its open tab.
 |<<malgarin.online_suggestions,malgarin.online_suggestions>>|Send typed searches from the Malgarin address editor to DuckDuckGo or Google for suggestions when it is the default search engine. Requests start after three characters and a short pause. Private windows, tab searches, Spaces and commands never request suggestions.
+|<<malgarin.site_permissions,malgarin.site_permissions>>|Site permissions remembered in this profile, grouped by origin. Manage individual decisions in `qute://settings/`. Private decisions last only until the last private window closes.
 |<<malgarin.sleep_indicator,malgarin.sleep_indicator>>|Mark sleeping tabs with a dashed ring in Sidebar and Cove.
 |<<malgarin.sleep_keep_audio,malgarin.sleep_keep_audio>>|Keep audio playing in background tabs. Calls and sharing stay protected.
 |<<malgarin.sleep_keep_pinned,malgarin.sleep_keep_pinned>>|Exclude pinned tabs, including tabs in Spaces, from automatic sleep.
@@ -3839,6 +3840,14 @@ Send typed searches from the Malgarin address editor to DuckDuckGo or Google for
 Type: <<types,Bool>>
 
 Default: +pass:[false]+
+
+[[malgarin.site_permissions]]
+=== malgarin.site_permissions
+Site permissions remembered in this profile, grouped by origin. Manage individual decisions in `qute://settings/`. Private decisions last only until the last private window closes.
+
+Type: <<types,Dict>>
+
+Default: empty
 
 [[malgarin.sleep_indicator]]
 === malgarin.sleep_indicator

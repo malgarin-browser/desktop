@@ -95,6 +95,17 @@ def download_dir():
     return ddir
 
 
+def block_mixed_content(url: QUrl, origin: Optional[QUrl]) -> bool:
+    """Reject insecure downloads using the initiating page's settings."""
+    if (url.scheme() == 'http' and origin is not None and
+            origin.scheme() == 'https' and
+            config.instance.get('downloads.prevent_mixed_content', url=origin)):
+        message.error("Download error: Aborting insecure download from secure page "
+                      "(see downloads.prevent_mixed_content).")
+        return True
+    return False
+
+
 def immediate_download_path(prompt_download_directory=None):
     """Try to get an immediate download path without asking the user.
 
@@ -441,9 +452,11 @@ class AbstractDownloadItem(QObject):
     remove_requested = pyqtSignal()
     pdfjs_requested = pyqtSignal(str, QUrl)
 
-    def __init__(self, manager, parent=None):
+    def __init__(self, manager, parent=None, *, origin=None):
         super().__init__(parent)
         self._manager = manager
+        # Keep the initiating URL even if the tab navigates or closes before retry.
+        self._origin = origin
         self.done = False
         self.stats = DownloadItemStats(self)
         self.index = 0
@@ -566,18 +579,20 @@ class AbstractDownloadItem(QObject):
             remove_data: Whether to remove the downloaded data.
         """
         assert not self.done
+        self.done = True
         self._do_cancel()
         log.downloads.debug("cancelled")
         if remove_data:
             self.delete()
-        self.done = True
         self.finished.emit()
         self.data_changed.emit()
 
     @pyqtSlot()
     def remove(self):
-        """Remove the download from the model."""
-        self.remove_requested.emit()
+        """Remove a finished download from the model, never from disk."""
+        # A menu action or timer can outlive the state that enabled it.
+        if self.done:
+            self.remove_requested.emit()
 
     def delete(self):
         """Delete the downloaded file."""
@@ -608,8 +623,8 @@ class AbstractDownloadItem(QObject):
         raise NotImplementedError
 
     def origin(self) -> QUrl:
-        """Get the download's origin URL (i.e. the page starting the download)."""
-        raise NotImplementedError
+        """Get the URL of the page which started the download, if known."""
+        return self._origin if self._origin is not None else QUrl()
 
     def _get_open_filename(self):
         """Get the filename to open a download.
@@ -816,37 +831,13 @@ class AbstractDownloadItem(QObject):
         self.pdfjs_requested.emit(os.path.basename(filename),
                                   self.url())
 
-    def cancel_for_origin(self) -> bool:
-        """Cancel the download based on URL/origin.
-
-        For some special cases, we want to cancel downloads immediately, before
-        downloading:
-
-        - file:// downloads from file:// URLs (open the file instead)
-        - http:// downloads from https:// URLs (mixed content)
-        """
+    def open_local_file(self) -> bool:
+        """Open a local link from a local page instead of downloading it."""
         url = self.url()
-        if url.scheme() not in ["file", "http"]:
-            # WORKAROUND to avoid calling self.origin() if unneeded:
-            # https://github.com/qutebrowser/qutebrowser/issues/7854
-            return False
-
-        origin = self.origin()
-        if not origin.isValid():
-            return False
-
-        if url.scheme() == "file" and origin.scheme() == "file":
+        if url.scheme() == 'file' and self.origin().scheme() == 'file':
             utils.open_file(url.toLocalFile())
-            self.cancel()
+            self.cancel(remove_data=False)
             return True
-
-        if (url.scheme() == "http" and
-                origin.scheme() == "https" and
-                config.instance.get("downloads.prevent_mixed_content", url=origin)):
-            self._die("Aborting insecure download from secure page "
-                      "(see downloads.prevent_mixed_content).")
-            return True
-
         return False
 
     def set_target(self, target):
