@@ -26,7 +26,7 @@ from qutebrowser.browser.webengine import (webview, webengineelem, tabhistory,
 from qutebrowser.utils import (usertypes, qtutils, log, javascript, utils,
                                resources, message, jinja, debug, version, urlutils)
 from qutebrowser.qt import sip, machinery
-from qutebrowser.malgarin import pages, tabs
+from qutebrowser.malgarin import pages, permissions, tabs
 from qutebrowser.misc import objects, miscwidgets
 
 
@@ -928,8 +928,10 @@ class _WebEnginePermissions(QObject):
         page = self._widget.page()
         page.fullScreenRequested.connect(
             self._on_fullscreen_requested)
-        page.featurePermissionRequested.connect(
-            self._on_feature_permission_requested)
+        if hasattr(page, 'permissionRequested'):  # Qt 6.8+
+            page.permissionRequested.connect(self._on_permission_requested)
+        else:
+            page.featurePermissionRequested.connect(self._on_feature_permission_requested)
 
         page.quotaRequested.connect(self._on_quota_requested)
         page.registerProtocolHandlerRequested.connect(
@@ -953,6 +955,27 @@ class _WebEnginePermissions(QObject):
                 if self._widget.isVisible():
                     self._widget.setFocus()
 
+    def _on_permission_requested(self, permission):
+        # Qt also emits the deprecated feature signal. Answer only this one,
+        # via a copy of the borrowed handle bound to the requesting frame.
+        handle = type(permission)(permission)
+        feature = getattr(QWebEnginePage.Feature, handle.permissionType().name, None)
+        if feature not in self._options:
+            log.webview.warning(f"Unhandled permission {handle.permissionType()}")
+            handle.deny()
+            return
+
+        def answer(allowed):
+            if handle.isValid():
+                permissions.track(self._widget.page(), self._options[feature], handle)
+                if allowed:
+                    handle.grant()
+                else:
+                    handle.deny()
+
+        self._request(handle.origin(), feature, functools.partial(answer, True),
+                      functools.partial(answer, False))
+
     @pyqtSlot(QUrl, 'QWebEnginePage::Feature')
     def _on_feature_permission_requested(self, url, feature):
         """Ask the user for approval for geolocation/media/etc.."""
@@ -964,6 +987,10 @@ class _WebEnginePermissions(QObject):
             page.setFeaturePermission, url, feature,
             QWebEnginePage.PermissionPolicy.PermissionDeniedByUser)
 
+        self._request(url, feature, grant_permission, deny_permission)
+
+    def _request(self, url, feature, grant_permission, deny_permission):
+        page = self._widget.page()
         permission_str = debug.qenum_key(QWebEnginePage, feature)
 
         if not url.isValid():
@@ -979,6 +1006,7 @@ class _WebEnginePermissions(QObject):
             return
 
         question = shared.feature_permission(
+            profile=page.profile(),
             url=url.adjusted(QUrl.UrlFormattingOption.RemovePath),
             option=self._options[feature], msg=self._messages[feature],
             yes_action=grant_permission, no_action=deny_permission,
@@ -1006,6 +1034,7 @@ class _WebEnginePermissions(QObject):
     def _on_quota_requested(self, request):
         size = utils.format_size(request.requestedSize())
         shared.feature_permission(
+            profile=self._widget.page().profile(),
             url=request.origin().adjusted(QUrl.UrlFormattingOption.RemovePath),
             option='content.persistent_storage',
             msg='use {} of persistent storage'.format(size),
@@ -1014,10 +1043,12 @@ class _WebEnginePermissions(QObject):
             blocking=True)
 
     def _on_register_protocol_handler_requested(self, request):
+        remove = QUrl.UrlFormattingOption
         shared.feature_permission(
-            url=request.origin().adjusted(QUrl.UrlFormattingOption.RemovePath),
+            profile=self._widget.page().profile(),
+            url=request.origin().adjusted(remove.RemovePath | remove.RemoveQuery | remove.RemoveFragment),
             option='content.register_protocol_handler',
-            msg='open all {} links'.format(request.scheme()),
+            msg='open all {} links'.format(html_utils.escape(request.scheme())),
             yes_action=request.accept, no_action=request.reject,
             abort_on=[self._tab.abort_questions],
             blocking=True)

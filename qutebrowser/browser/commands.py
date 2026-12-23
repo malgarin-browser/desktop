@@ -1395,9 +1395,8 @@ class CommandDispatcher:
                                             "page as mhtml.")
             url = QUrl.fromUserInput(url)
             urlutils.raise_cmdexc_if_invalid(url)
-            download_manager.get(url, target=target)
+            download_manager.get(url, target=target, origin=tab.url())
         elif mhtml_:
-            tab = self._current_widget()
             if tab.backend == usertypes.Backend.QtWebEngine:
                 webengine_download_manager = objreg.get(
                     'webengine-download-manager')
@@ -1410,12 +1409,14 @@ class CommandDispatcher:
         else:
             qnam = tab.private_api.networkaccessmanager()
 
+            url = self._current_url()
             suggested_fn = downloads.suggested_fn_from_title(
-                self._current_url().path(), tab.title()
+                url.path(), tab.title()
             )
 
             download_manager.get(
-                self._current_url(),
+                url,
+                origin=url,
                 qnam=qnam,
                 target=target,
                 suggested_fn=suggested_fn

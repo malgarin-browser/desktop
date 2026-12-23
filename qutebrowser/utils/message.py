@@ -10,12 +10,15 @@
 
 import dataclasses
 import traceback
-from typing import Any, Union, Optional
+from typing import Any, Union, Optional, TYPE_CHECKING
 from collections.abc import Iterable, Callable
 
 from qutebrowser.qt.core import pyqtSignal, pyqtBoundSignal, QObject
 
 from qutebrowser.utils import usertypes, log
+
+if TYPE_CHECKING:
+    from qutebrowser.malgarin import permissions
 
 
 @dataclasses.dataclass
@@ -111,7 +114,8 @@ def _build_question(title: str,
                     default: Union[None, bool, str] = None,
                     abort_on: Iterable[pyqtBoundSignal] = (),
                     url: str = None,
-                    option: bool = None) -> usertypes.Question:
+                    option: str = None,
+                    permission: 'permissions.Request' = None) -> usertypes.Question:
     """Common function for ask/ask_async."""
     question = usertypes.Question()
     question.title = title
@@ -126,6 +130,7 @@ def _build_question(title: str,
         if url is None:
             raise ValueError("Need 'url' given when 'option' is given")
     question.option = option
+    question.permission = permission
 
     for sig in abort_on:
         sig.connect(question.abort)

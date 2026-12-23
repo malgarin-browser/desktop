@@ -722,14 +722,6 @@ def check_option(quteproc, option, value):
     assert actual_value == value
 
 
-@bdd.then(bdd.parsers.parse("the per-domain option {option} should be set to "
-                            "{value} for {pattern}"))
-def check_option_per_domain(quteproc, option, value, pattern, server):
-    pattern = pattern.replace('(port)', str(server.port))
-    actual_value = quteproc.get_setting(option, pattern=pattern)
-    assert actual_value == value
-
-
 @bdd.when(bdd.parsers.parse('I setup a fake {kind} fileselector '
                             'selecting "{files}" and writes to {output_type}'))
 def set_up_fileselector(quteproc, py_proc, tmpdir, kind, files, output_type):

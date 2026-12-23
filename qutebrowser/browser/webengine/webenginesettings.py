@@ -24,6 +24,7 @@ from qutebrowser.browser.webengine import (spell, webenginequtescheme, cookies,
                                            webenginedownloads, notification)
 from qutebrowser.config import config, websettings
 from qutebrowser.config.websettings import AttributeInfo as Attr
+from qutebrowser.malgarin import permissions
 from qutebrowser.misc import objects, pakjoy
 from qutebrowser.utils import (standarddir, qtutils, message, log,
                                urlmatch, usertypes, objreg, version, utils)
@@ -284,7 +285,6 @@ class ProfileSetter:
         self._set_hardcoded_settings()
         self.set_persistent_cookie_policy()
         self.set_dictionary_language()
-        self.disable_persistent_permissions_policy()
 
     def _set_hardcoded_settings(self):
         """Set up settings with a fixed value."""
@@ -400,22 +400,34 @@ def _init_profile(profile: QWebEngineProfile) -> None:
     """
     # FIXME:mypy subclass QWebEngineProfile instead?
     profile.setter = ProfileSetter(profile)  # type: ignore[attr-defined]
+    # Set the policy before choosing the storage path: Qt reads grants there.
+    profile.setter.disable_persistent_permissions_policy()  # type: ignore[attr-defined]
+    if not profile.isOffTheRecord():
+        _clear_webengine_permissions_json()
+        if objects.args.temp_basedir or objects.args.temp_basedir_restarted:
+            # Chromium can flush its disk cache index after temporary profile cleanup.
+            profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)
+        profile.setCachePath(os.path.join(standarddir.cache(), 'webengine'))
+        profile.setPersistentStoragePath(os.path.join(standarddir.data(), 'webengine'))
     profile.setter.init_profile()  # type: ignore[attr-defined]
+    permissions.install(profile)
+    cookies.install_filter(profile)
 
     # The scheme handler must outlive requests and know which profile sent them.
     handler = webenginequtescheme.QuteSchemeHandler(parent=profile)
     handler.install(profile)
     _req_interceptor.install(profile)
     _download_manager.install(profile)
-    cookies.install_filter(profile)
 
     if notification.bridge is not None:
         notification.bridge.install(profile)
 
-    # Clear visited links on web history clear
-    history.web_history.history_cleared.connect(profile.clearAllVisitedLinks)
-    history.web_history.url_cleared.connect(
-        lambda url: profile.clearVisitedLinks([url]))
+    # Only regular visits enter the profile's history. In particular, don't
+    # retain a closed private profile in the process-wide history signal.
+    if not profile.isOffTheRecord():
+        history.web_history.history_cleared.connect(profile.clearAllVisitedLinks)
+        history.web_history.url_cleared.connect(
+            lambda url: profile.clearVisitedLinks([url]))
 
     _global_settings.init_settings()
     _maybe_disable_hangouts_extension(profile)
@@ -512,16 +524,6 @@ def _init_default_profile():
             "please open a bug about this.\n"
             f"  Early version: {non_ua_version}\n"
             f"  Real version:  {ua_version}")
-
-    _clear_webengine_permissions_json()
-    if objects.args.temp_basedir or objects.args.temp_basedir_restarted:
-        # Chromium can flush its disk cache index after temporary profile cleanup.
-        default_profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)
-
-    default_profile.setCachePath(
-        os.path.join(standarddir.cache(), 'webengine'))
-    default_profile.setPersistentStoragePath(
-        os.path.join(standarddir.data(), 'webengine'))
 
     _init_profile(default_profile)
 

@@ -10,13 +10,16 @@ import enum
 import time
 import dataclasses
 import logging
-from typing import Optional, TypeVar, Union
+from typing import Optional, TypeVar, Union, TYPE_CHECKING
 from collections.abc import Sequence
 
 from qutebrowser.qt.core import pyqtSignal, pyqtSlot, QObject, QTimer
 from qutebrowser.qt.core import QUrl
 
 from qutebrowser.utils import log, qtutils, utils
+
+if TYPE_CHECKING:
+    from qutebrowser.malgarin import permissions
 
 
 _T = TypeVar('_T', bound=utils.Comparable)
@@ -367,6 +370,7 @@ class Question(QObject):
         text: The prompt text to display to the user.
         url: Any URL referenced in prompts.
         option: Boolean option to be set when answering always/never.
+        permission: Originating WebEngine request for site permission prompts.
         answer: The value the user entered (as password for user_pwd).
         is_aborted: Whether the question was aborted.
         interrupted: Whether the question was interrupted by another one.
@@ -398,7 +402,8 @@ class Question(QObject):
         self.title: Optional[str] = None
         self.text: Optional[str] = None
         self.url: Optional[str] = None
-        self.option: Optional[bool] = None
+        self.option: Optional[str] = None
+        self.permission: Optional[permissions.Request] = None
         self.answer: Union[str, bool, None] = None
         self.is_aborted = False
         self.interrupted = False

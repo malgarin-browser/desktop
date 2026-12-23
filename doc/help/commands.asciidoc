@@ -2153,7 +2153,7 @@ Accept the current prompt.
 
 
 ==== optional arguments
-* +*-s*+, +*--save*+: Save the value to the config.
+* +*-s*+, +*--save*+: Remember the answer. Private site permissions last only for the private session.
 
 [[prompt-fileselect-external]]
 === prompt-fileselect-external

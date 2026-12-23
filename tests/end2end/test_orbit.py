@@ -126,6 +126,48 @@ def test_routing(profiles, origin):
             f'{origin}/{name} {name}']
 
 
+def test_clear_site_data(profiles, origin):
+    """Clear via Settings in Work while Home holds a different cookie on the same site."""
+    sibling = origin.replace('127.0.0.1', 'localhost')
+    session = Path(profiles.basedir('work')) / 'data/sessions/keep.yml'
+    with running('home', origin) as home, running('work', origin) as work:
+        def visit(url):
+            send('--profile', 'work', f':open {url}')
+            return work()['page']
+
+        def clear(selection, destination):
+            assert 'Clear browsing data' in visit('qute://settings/')
+            # Settings cannot navigate to HTTP itself. Observe its successful
+            # response and wait for an internal reload before navigating via IPC.
+            send('--profile', 'work', ':jseval --world main ' + ' '.join(f'''
+                new MutationObserver((records, observer) => {{
+                    observer.disconnect();
+                    if (!document.querySelector('#result').classList.contains('error'))
+                        location.reload();
+                }}).observe(document.querySelector('#result'), {{childList: true}});
+                document.querySelector('#selection').value = '{selection}';
+                document.querySelector('#review').click();
+                document.querySelector('#confirmation [type=submit]').click();
+            '''.split()))
+            assert 'Clear browsing data' in work()['page']
+            return visit(destination)
+
+        send('--profile', 'work', ':session-save keep')
+        assert visit(f'{sibling}/set/work') == '/set/work -'
+        before = session.read_bytes()
+        assert clear('domain:127.0.0.1', f'{origin}/one') == '/one -'
+        assert visit(f'{sibling}/other') == '/other orbit=work'
+        assert '/set/work' in visit('qute://history/data')
+        assert clear('history', f'{sibling}/retained') == '/retained orbit=work'
+        assert '/set/work' not in visit('qute://history/data')
+        assert clear('cookies', f'{sibling}/all') == '/all -'
+        assert session.read_bytes() == before
+        send('--profile', 'home', f'{origin}/home-check')
+        assert home()['page'] == '/home-check orbit=home'
+        send('--profile', 'home', 'qute://history/data')
+        assert '/set/home' in home()['page']
+
+
 @pytest.mark.parametrize('args', [
     ['--profile', 'unknown'], ['--profile', ''], ['--untrusted-args', '--profile'],
     ['--profile', 'work', '--basedir', '.'], ['--profile', 'work', '--temp-basedir'],

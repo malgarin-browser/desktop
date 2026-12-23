@@ -8,6 +8,9 @@ form summary { padding: 0; color: var(--sub); font-size: .875rem; font-weight: 4
 form details { margin-top: .25rem; }
 form details p { font-size: .875rem; white-space: pre-line; }
 summary h2 { display: inline; margin: 0; color: var(--fg); font-size: 1.05rem; }
+#clear-data select { flex-basis: min(48%, 22rem); }
+#clear-data button[type=submit] { color: var(--error); }
+#permissions [data-origin] small { font-size: .9rem; }
 #result:not(:empty) { position: fixed; bottom: 1rem; left: 50%; transform: translateX(-50%);
   width: max-content; max-width: 90vw; border: 1px solid currentColor; border-radius: .6rem;
   background: var(--bg); padding: .75rem 1rem; color: var(--accent); overflow-wrap: anywhere; }
@@ -37,11 +40,16 @@ summary h2 { display: inline; margin: 0; color: var(--fg); font-size: 1.05rem; }
         {% else %}<small>{{ parts[0] }}</small>{% endif %}
       {% endif %}
     </div>
+    {% set labels = {
+      'true': 'Allow' if valid and 'ask' in valid.values else 'On',
+      'false': 'Block' if valid and 'ask' in valid.values else 'Off',
+      'top': 'Cove', 'no-3rdparty': 'Block third-party', 'no-unknown-3rdparty': 'Block new third-party'
+    } %}
     {% if valid is not none and not valid.others_permitted and current in valid.values %}
       <select name="value" id="input-{{ name }}">
         {% for choice in valid.values %}
           <option value="{{ choice }}" {% if choice == current %}selected{% endif %}>
-            {{ {'true': 'On', 'false': 'Off', 'top': 'Cove'}.get(choice, choice | capitalize) if summary else choice }}
+            {{ labels.get(choice, choice | capitalize) if summary else choice }}
           </option>
         {% endfor %}
       </select>
@@ -54,6 +62,10 @@ summary h2 { display: inline; margin: 0; color: var(--fg); font-size: 1.05rem; }
 
 {% block content %}
 <h1>Settings</h1>
+{% if site_data and site_data.private %}
+<p>Private window. Site decisions and data below are temporary. Settings and shortcuts
+   still apply to your regular profile.</p>
+{% endif %}
 <noscript><p>JavaScript is off. Use the :set and :bind commands to make changes.</p></noscript>
 {{ controls.filter('Find a setting or shortcut') }}
 {% set common = {
@@ -64,9 +76,85 @@ summary h2 { display: inline; margin: 0; color: var(--fg); font-size: 1.05rem; }
   'malgarin.sleep_tabs': ('Sleep idle tabs', 'Free memory used by background tabs.'),
   'malgarin.online_suggestions': ('Search suggestions', 'Send typed searches to your search provider.')
 } %}
+{% set defaults = {
+  'content.media.video_capture': ('Camera', 'Video capture.'),
+  'content.media.audio_capture': ('Microphone', 'Audio capture.'),
+  'content.media.audio_video_capture': ('Camera and microphone', 'Requests for both devices together.'),
+  'content.desktop_capture': ('Screen sharing', 'Share your screen with a site.'),
+  'content.geolocation': ('Location', 'Share your location with a site.'),
+  'content.notifications.enabled': ('Notifications', 'Show notifications from sites.'),
+  'content.cookies.accept': ('Cookies', 'Choose which cookies to accept.'),
+  'content.cookies.store': ('Keep cookies', 'Store cookies between regular sessions.'),
+  'content.local_storage': ('Local storage', 'Let sites keep data on this device.')
+} %}
+{% set downloads = {
+  'downloads.prevent_mixed_content': ('Block insecure downloads', 'Stop HTTP downloads from HTTPS pages.'),
+  'downloads.location.prompt': ('Ask where to save', 'Choose a location for each file.'),
+  'downloads.location.directory': ('Download folder', 'Leave blank for the system default.'),
+  'downloads.remove_finished': ('Remove finished items', 'Delay in milliseconds. Use -1 to keep them listed.')
+} %}
 <section data-group>
   <h2>Browser</h2>
   {% for name, (label, summary) in common.items() %}{{ option_row(configdata.DATA[name], label, summary) }}{% endfor %}
+</section>
+{% if site_data %}
+<section id="permissions" data-group>
+  <h2>Site permissions</h2>
+  <p data-row="site permissions camera microphone">
+    {% if site_data.private %}These choices expire when the last private window closes.
+    {% else %}Only decisions you choose to remember appear here.{% endif %}
+    Forget a decision to use the default on the next request.
+  </p>
+  {% for origin, option, label, allowed in site_data.decisions() %}
+    <form class="row" data-row="site permissions {{ option }}" data-origin="{{ origin }}" data-permission="{{ option }}">
+      <div>{{ origin }}<small>{{ label }}</small></div>
+      <span>{{ 'Allowed' if allowed else 'Blocked' }}</span>
+      <button type="submit" aria-label="Forget {{ label }} for {{ origin }}">Forget</button>
+    </form>
+  {% else %}
+    <small data-row="site permissions">No remembered decisions.</small>
+  {% endfor %}
+</section>
+{% endif %}
+<details data-group>
+  <summary><h2>Permission and storage defaults</h2></summary>
+  {% for name, (label, summary) in defaults.items() %}{{ option_row(configdata.DATA[name], label, summary) }}{% endfor %}
+</details>
+{% if site_data %}
+<section data-group>
+  <h2>Clear browsing data</h2>
+  <form id="clear-data" data-row="clear site data">
+    <div class="row">
+      <label for="selection">{{ 'Private session' if site_data.private else 'This profile' }}</label>
+      <select id="selection" name="selection" required>
+        <option value="">Choose what to clear</option>
+        <option value="cookies">All cookies</option>
+        <option value="cache">HTTP cache</option>
+        {% if not site_data.private %}<option value="history">Browsing history</option>{% endif %}
+        {% set hosts = site_data.domains() %}
+        {% if hosts %}
+          <optgroup label="Cookies by domain">
+            {% for host in hosts %}<option value="domain:{{ host }}">Cookies: {{ host }}</option>{% endfor %}
+          </optgroup>
+        {% endif %}
+      </select>
+      <button type="button" id="review">Review</button>
+    </div>
+    <div id="confirmation" class="row" hidden>
+      <div>Clear <strong id="scope"></strong>? This cannot be undone.
+        <small id="sign-out">Removing cookies may sign you out.</small>
+      </div>
+      <button type="button" id="cancel">Cancel</button>
+      <button type="submit">Clear</button>
+    </div>
+    <p>Saved sessions, bookmarks, downloaded files and local storage stay intact.</p>
+  </form>
+</section>
+{% endif %}
+<section data-group>
+  <h2>Downloads</h2>
+  <p data-row="downloads">Use <code>:download-clear</code> to remove finished items from the list and keep the files.</p>
+  {% for name, (label, summary) in downloads.items() %}{{ option_row(configdata.DATA[name], label, summary) }}{% endfor %}
 </section>
 <section data-group>
   <h2>Shortcuts</h2>
@@ -86,7 +174,8 @@ summary h2 { display: inline; margin: 0; color: var(--fg); font-size: 1.05rem; }
 <details data-group>
   <summary><h2>More settings</h2></summary>
   {% for option in configdata.DATA.values() | sort(attribute='name')
-         if not option.no_autoconfig and option.name not in common %}
+         if not option.no_autoconfig and option.name != 'malgarin.site_permissions'
+         and option.name not in common and option.name not in defaults and option.name not in downloads %}
     {{ option_row(option, option.name) }}
   {% endfor %}
 </details>
@@ -103,19 +192,47 @@ summary h2 { display: inline; margin: 0; color: var(--fg); font-size: 1.05rem; }
     clearTimeout(feedbackTimeout);
     feedbackTimeout = setTimeout(() => { result.textContent = ''; }, error ? 8500 : 2500);
   }
+  const clearForm = document.getElementById('clear-data');
+  const selection = document.getElementById('selection');
+  const confirmation = document.getElementById('confirmation');
+  function review(show) {
+    confirmation.hidden = !show;
+    selection.disabled = show;
+    document.getElementById('review').hidden = show;
+    if (show) {
+      document.getElementById('scope').textContent = selection.selectedOptions[0].textContent;
+      document.getElementById('sign-out').hidden = ['cache', 'history'].includes(selection.value);
+      document.getElementById('cancel').focus();
+    } else {
+      selection.focus();
+    }
+  }
+  if (clearForm) {
+    document.getElementById('review').onclick = () => {
+      if (selection.reportValidity()) review(true);
+    };
+    document.getElementById('cancel').onclick = () => review(false);
+  }
   function save(params, form) {
     // QUrlQuery does not translate '+' to a space.
     const query = Object.entries(params).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
     const xhr = new XMLHttpRequest();
     xhr.open('GET', 'qute://user:{{ csrf_token }}@settings/set?' + query);
-    if (form) form.querySelector('button').disabled = true;
+    const buttons = form ? form.querySelectorAll('button') : [];
+    for (const button of buttons) button.disabled = true;
     xhr.onloadend = () => {
-      if (form) form.querySelector('button').disabled = false;
+      for (const button of buttons) button.disabled = false;
       if (xhr.responseText !== 'ok') {
         feedback(xhr.responseText.replace(/^error: /, '') || 'Could not save. Reload Settings and try again.', true);
         return;
       }
-      if (params.action || ['malgarin.accent', 'malgarin.appearance', 'bindings.commands'].includes(params.option)) {
+      if (params.action === 'clear') {
+        if (selection.value === 'cookies') selection.querySelector('optgroup')?.remove();
+        if (selection.value.startsWith('domain:')) selection.selectedOptions[0].remove();
+        selection.value = '';
+        review(false);
+        feedback('Clearing requested. Reload Settings to refresh the site list.', false);
+      } else if (params.action || ['malgarin.accent', 'malgarin.appearance', 'bindings.commands'].includes(params.option)) {
         // Re-read canonical key names, mode assignments and contrast-adjusted colors.
         location.reload();
       } else {
@@ -128,7 +245,11 @@ summary h2 { display: inline; margin: 0; color: var(--fg); font-size: 1.05rem; }
   document.addEventListener('submit', event => {
     event.preventDefault();
     const row = event.target;
-    if (row.dataset.action) {
+    if (row === clearForm) {
+      if (!confirmation.hidden) save({action: 'clear', selection: selection.value}, row);
+    } else if (row.dataset.origin) {
+      save({action: 'forget', origin: row.dataset.origin, permission: row.dataset.permission}, row);
+    } else if (row.dataset.action) {
       const key = row.elements.namedItem('key');
       save({action: 'shortcut', command: row.dataset.action, old: key.defaultValue, new: key.value}, row);
     } else {

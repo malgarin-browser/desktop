@@ -23,6 +23,12 @@ from qutebrowser.browser.webkit import httpheaders
 from qutebrowser.browser.webkit.network import networkmanager
 
 
+def _request_origin(request: QNetworkRequest) -> Optional[QUrl]:
+    """Snapshot a native request's initiating frame while it still exists."""
+    source = request.originatingObject()
+    return source.url() if hasattr(source, 'url') else None
+
+
 @dataclasses.dataclass
 class _RetryInfo:
 
@@ -65,13 +71,13 @@ class DownloadItem(downloads.AbstractDownloadItem):
 
     adopt_download = pyqtSignal(object)  # DownloadItem
 
-    def __init__(self, reply, manager):
+    def __init__(self, reply, manager, *, origin=None):
         """Constructor.
 
         Args:
             reply: The QNetworkReply to download.
         """
-        super().__init__(manager=manager, parent=manager)
+        super().__init__(manager=manager, parent=manager, origin=origin)
         self.fileobj: Optional[IO[bytes]] = None
         self.raw_headers: dict[bytes, bytes] = {}
 
@@ -184,6 +190,8 @@ class DownloadItem(downloads.AbstractDownloadItem):
         assert self.done
         assert not self.successful
         assert self._retry_info is not None
+        if downloads.block_mixed_content(self._retry_info.request.url(), self._origin):
+            return
 
         # Not calling self.cancel() here because the download is done (albeit
         # unsuccessfully)
@@ -191,9 +199,10 @@ class DownloadItem(downloads.AbstractDownloadItem):
         self.delete()
 
         new_reply = self._retry_info.manager.get(self._retry_info.request)
-        new_download = self._manager.fetch(new_reply,
-                                           suggested_filename=self.basename)
-        self.adopt_download.emit(new_download)
+        new_download = self._manager.fetch(
+            new_reply, origin=self._origin, suggested_filename=self.basename)
+        if new_download is not None:
+            self.adopt_download.emit(new_download)
 
     def _get_open_filename(self):
         filename = self._filename
@@ -204,17 +213,6 @@ class DownloadItem(downloads.AbstractDownloadItem):
     def url(self) -> QUrl:
         # Note: self._reply is deleted when the download finishes
         return self._url
-
-    def origin(self) -> QUrl:
-        if self._reply is None:
-            return QUrl()
-        origin = self._reply.request().originatingObject()
-        try:
-            return origin.url()
-        except AttributeError:
-            # Raised either if origin is None or some object that doesn't
-            # have its own url.
-            return QUrl()
 
     def _ensure_can_set_filename(self, filename):
         if self.fileobj is not None:  # pragma: no cover
@@ -292,8 +290,8 @@ class DownloadItem(downloads.AbstractDownloadItem):
         self._reply.close()
         self._reply.deleteLater()
         self._reply = None
-        self.finished.emit()
         self.done = True
+        self.finished.emit()
         log.downloads.debug("Download {} finished".format(self.basename))
         self.data_changed.emit()
 
@@ -419,14 +417,6 @@ class DownloadManager(downloads.AbstractDownloadManager):
         if not cache:
             req.setAttribute(QNetworkRequest.Attribute.CacheSaveControlAttribute, False)
 
-        # Needed for Qt 5, default on Qt 6
-        # We don't set this on the QNAM because QtWebKit handles redirects manually.
-        req.setAttribute(
-            QNetworkRequest.Attribute.RedirectPolicyAttribute,
-            QNetworkRequest.RedirectPolicy.NoLessSafeRedirectPolicy,
-        )
-        req.setMaximumRedirectsAllowed(self._MAX_REDIRECTS)
-
         return self.get_request(req, **kwargs)
 
     def get_mhtml(self, tab, target):
@@ -459,18 +449,13 @@ class DownloadManager(downloads.AbstractDownloadManager):
             # generated dynamically via javascript. If we happen to know where it's
             # coming from, we can try to figure out a more sensible name than the base64
             # content of the data.
-            origin = request.originatingObject()
-            try:
-                filename_url = origin.url()
-            except AttributeError:
-                # Raised either if origin is None or some object that doesn't
-                # have its own url. We're probably fine with a default fallback
-                # based on the data URL then.
-                pass
+            origin = _request_origin(request)
+            if origin is not None:
+                filename_url = origin
 
         return urlutils.filename_from_url(filename_url, fallback='qutebrowser-download')
 
-    def get_request(self, request, *, target=None,
+    def get_request(self, request, *, target=None, origin=None, qnam=None,
                     suggested_fn=None, **kwargs):
         """Start a download with a QNetworkRequest.
 
@@ -478,11 +463,29 @@ class DownloadManager(downloads.AbstractDownloadManager):
             request: The QNetworkRequest to download.
             target: Where to save the download as downloads.DownloadTarget.
             suggested_fn: The filename to use for the file.
-            **kwargs: Passed to _fetch_request.
+            origin: The URL of the page initiating the transfer.
+            qnam: The QNetworkAccessManager to use.
+            **kwargs: Passed to fetch.
 
         Return:
-            The created DownloadItem.
+            The created DownloadItem, or None if blocked.
         """
+        # A :download or hint explicitly saves local files. Only native links
+        # carry a frame for the file-to-file open behavior.
+        url = request.url()
+        if url.scheme() == 'file' or (origin is None and url.scheme() == 'http'):
+            origin = _request_origin(request)
+        if downloads.block_mixed_content(url, origin):
+            return None
+
+        # Qt rejects HTTPS -> HTTP redirects before following them. Keep this
+        # transport guarantee even for requests not associated with a page.
+        request.setAttribute(
+            QNetworkRequest.Attribute.RedirectPolicyAttribute,
+            QNetworkRequest.RedirectPolicy.NoLessSafeRedirectPolicy,
+        )
+        request.setMaximumRedirectsAllowed(self._MAX_REDIRECTS)
+
         # WORKAROUND for Qt corrupting data loaded from cache:
         # https://bugreports.qt.io/browse/QTBUG-42757
         request.setAttribute(QNetworkRequest.Attribute.CacheLoadControlAttribute,
@@ -491,34 +494,19 @@ class DownloadManager(downloads.AbstractDownloadManager):
         if suggested_fn is None:
             suggested_fn = self._get_suggested_filename(request)
 
-        return self._fetch_request(request,
-                                   target=target,
-                                   suggested_filename=suggested_fn,
-                                   **kwargs)
-
-    def _fetch_request(self, request, *, qnam=None, **kwargs):
-        """Download a QNetworkRequest to disk.
-
-        Args:
-            request: The QNetworkRequest to download.
-            qnam: The QNetworkAccessManager to use.
-            **kwargs: passed to fetch().
-
-        Return:
-            The created DownloadItem.
-        """
         if qnam is None:
             qnam = self._networkmanager
-        reply = qnam.get(request)
-        return self.fetch(reply, **kwargs)
+        return self.fetch(qnam.get(request), origin=origin, target=target,
+                          suggested_filename=suggested_fn, **kwargs)
 
     @pyqtSlot('QNetworkReply')
-    def fetch(self, reply, *, target=None, auto_remove=False,
+    def fetch(self, reply, *, origin=None, target=None, auto_remove=False,
               suggested_filename=None, prompt_download_directory=None):
         """Download a QNetworkReply to disk.
 
         Args:
             reply: The QNetworkReply to download.
+            origin: The initiating page's URL, if known.
             target: Where to save the download as downloads.DownloadTarget.
             auto_remove: Whether to remove the download even if
                          downloads.remove_finished is set to -1.
@@ -527,8 +515,18 @@ class DownloadManager(downloads.AbstractDownloadManager):
                                        download the file to.
 
         Return:
-            The created DownloadItem.
+            The created DownloadItem, or None if blocked.
         """
+        # Also handle replies adopted from another component rather than
+        # started by get_request. Check the effective URL before any target.
+        url = reply.url()
+        if origin is None and url.scheme() in ('http', 'file'):
+            origin = _request_origin(reply.request())
+        if downloads.block_mixed_content(url, origin):
+            reply.abort()
+            reply.deleteLater()
+            return None
+
         if not suggested_filename:
             try:
                 suggested_filename = target.suggested_filename()
@@ -536,10 +534,10 @@ class DownloadManager(downloads.AbstractDownloadManager):
                 _, suggested_filename = httpheaders.parse_content_disposition(reply)
         log.downloads.debug("fetch: {} -> {}".format(reply.url(),
                                                      suggested_filename))
-        download = DownloadItem(reply, manager=self)
+        download = DownloadItem(reply, manager=self, origin=origin)
         self._init_item(download, auto_remove, suggested_filename)
 
-        if download.cancel_for_origin():
+        if download.open_local_file():
             return download
 
         if target is not None:

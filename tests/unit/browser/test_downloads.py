@@ -2,9 +2,15 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import logging
+
 import pytest
 
+from qutebrowser.qt.core import QObject, QUrl
+from qutebrowser.qt.network import QNetworkRequest
+
 from qutebrowser.browser import downloads, qtnetworkdownloads
+from qutebrowser.utils import urlmatch
 
 
 @pytest.fixture
@@ -19,6 +25,30 @@ def test_download_model(qapp, qtmodeltester, manager):
     """Simple check for download model internals."""
     model = downloads.DownloadModel(manager)
     qtmodeltester.check(model)
+
+
+def test_mixed_content_native_request(manager, config_stub, message_mock, tmp_path, caplog):
+    """A target-site exception must not override the initiating HTTPS page."""
+    class Frame(QObject):
+        def url(self):
+            return QUrl('https://example.org/page')
+
+    frame = Frame()
+    request = QNetworkRequest(QUrl('http://127.0.0.1/file.bin'))
+    request.setOriginatingObject(frame)
+    config_stub.set_obj('downloads.prevent_mixed_content', False,
+                        pattern=urlmatch.UrlPattern('http://127.0.0.1'))
+    target = tmp_path / 'file.bin'
+    target.write_bytes(b'original')
+    with caplog.at_level(logging.ERROR):
+        result = manager.get_request(
+            request, target=downloads.FileDownloadTarget(str(target), force_overwrite=True))
+
+    assert result is None
+    assert not manager.downloads
+    assert not message_mock.questions
+    assert 'Aborting insecure download' in message_mock.getmsg().text
+    assert target.read_bytes() == b'original'
 
 
 @pytest.mark.parametrize('url, title, out', [
