@@ -55,6 +55,46 @@ class MalgarinWindow(QObject):
 
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
+    def malgarin(self, edit: bool = False, tab: bool = False,
+                 spaces: bool = False, commands: bool = False) -> None:
+        """Open the address editor or search this window's Spaces and commands.
+
+        Use the arrow keys to select a result, Enter to accept or Escape to
+        return to the page. Alt+Enter opens an address in a new tab.
+        Use `:malgarin-tab-search` to search only open tabs.
+
+        Args:
+            edit: Select the current address for editing.
+            tab: Open the address in a new tab.
+            spaces: Find a Space by path and focus its first tab.
+            commands: Find a command by name or description, or type it with arguments.
+        """
+        cmdutils.check_exclusive((edit, spaces, commands), 'esc')
+        cmdutils.check_exclusive((tab, spaces, commands), 'tsc')
+        self._navigate('spaces' if spaces else 'commands' if commands else 'address',
+                       edit=edit, tab=tab)
+
+    @cmdutils.register(instance='malgarin-window', scope='window',
+                       modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
+    def malgarin_tab_search(self) -> None:
+        """Switch to an open tab in this window by title, address or Space path."""
+        self._navigate('tabs')
+
+    def _navigate(self, scope: str, *, edit: bool = False, tab: bool = False) -> None:
+        from qutebrowser.malgarin.glance import Glance
+        from qutebrowser.malgarin.navigation import Navigation
+
+        if self._tabs.is_shutting_down:
+            raise cmdutils.CommandError('This window is closing.')
+        if self._modes.mode == KeyMode.command:
+            self._modes.mode_leave()
+        self._window.findChild(Glance).dismiss()
+        for previous in self._window.findChildren(Navigation):
+            previous.dismiss()
+        Navigation(self._window, scope, edit=edit, tab=tab)
+
+    @cmdutils.register(instance='malgarin-window', scope='window',
+                       modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
     @cmdutils.argument('shortcut', completion=launcher.complete)
     def orbit(self, shortcut: str = '') -> None:
         """Choose a profile in Orbit or activate one by shortcut.

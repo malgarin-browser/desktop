@@ -2091,6 +2091,15 @@ malgarin.duplicate_tabs:
     explicit copies, transfers, session restore and undo always get their
     own tabs. This setting has no effect with `tabs.tabs_are_windows`.
 
+malgarin.online_suggestions:
+  type: Bool
+  default: false
+  desc: >-
+    Send typed searches from the Malgarin address editor to DuckDuckGo
+    or Google for suggestions when it is the default search engine.
+    Requests start after three characters and a short pause. Private
+    windows, tab searches, Spaces and commands never request suggestions.
+
 malgarin.sleep_indicator:
   type: Bool
   default: true
@@ -3794,6 +3803,11 @@ bindings.default:
       ?: cmd-set-text ?
       ":": "cmd-set-text :"
       ga: open -t
+      <Ctrl-L>: malgarin --edit
+      <Ctrl-K>: malgarin
+      <Ctrl-Shift-A>: malgarin-tab-search
+      <Ctrl-Shift-S>: malgarin --spaces
+      <Ctrl-Shift-P>: malgarin --commands
       <Ctrl-T>: malgarin-new-tab
       <Ctrl-Shift-B>: malgarin-layout
       ",g": glance
@@ -3988,6 +4002,11 @@ bindings.default:
         all no-3rdparty never ;; reload
     insert:
       <Ctrl-E>: edit-text
+      <Ctrl-L>: malgarin --edit
+      <Ctrl-K>: malgarin
+      <Ctrl-Shift-A>: malgarin-tab-search
+      <Ctrl-Shift-S>: malgarin --spaces
+      <Ctrl-Shift-P>: malgarin --commands
       <Ctrl-T>: malgarin-new-tab
       <Ctrl-Shift-B>: malgarin-layout
       <Shift-Ins>: insert-text -- {primary}

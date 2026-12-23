@@ -1,0 +1,226 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""The shared, window-local address, tab, Space and command picker."""
+
+from dataclasses import dataclass
+
+from qutebrowser.qt.core import QAbstractListModel, QModelIndex, QRect, QSize, Qt
+from qutebrowser.qt.gui import QFont, QPainter
+from qutebrowser.qt.widgets import (
+    QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QListView, QPushButton,
+    QSizePolicy, QStyle, QStyledItemDelegate, QVBoxLayout,
+)
+
+from qutebrowser.config import config, stylesheet
+from qutebrowser.malgarin import icons
+
+
+@dataclass(frozen=True)
+class Result:
+
+    """Display strings are never used to look up a tab or Space."""
+
+    kind: str
+    target: object
+    title: str
+    detail: str = ''
+    note: str = ''
+
+
+class _Results(QAbstractListModel):
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.rows: list[Result] = []
+
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self.rows)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        item = self.rows[index.row()]
+        if role == Qt.ItemDataRole.DisplayRole:
+            return item.title
+        if role == Qt.ItemDataRole.AccessibleTextRole:
+            return ', '.join(filter(None, (item.title, item.note, item.detail)))
+        return None
+
+    def replace(self, rows):
+        self.beginResetModel()
+        self.rows = rows
+        self.endResetModel()
+
+
+_GLYPHS = {'address': 'globe-simple', 'tab': 'rows', 'space': 'folders',
+           'command': 'terminal-window', 'suggestion': 'globe-simple'}
+
+
+class _Row(QStyledItemDelegate):
+
+    """Reserve the trailing column for the Space path, even for very long titles."""
+
+    def paint(self, painter, option, index):
+        item = index.model().rows[index.row()]
+        painter.save()
+        painter.setClipRect(option.rect, Qt.ClipOperation.IntersectClip)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        box = option.rect.adjusted(0, 1, 0, -1)
+        selected = option.state & QStyle.StateFlag.State_Selected
+        if selected or option.state & QStyle.StateFlag.State_MouseOver:
+            painter.setPen(Qt.PenStyle.NoPen)
+            key = 'colors.tabs.selected.odd.bg' if selected else 'colors.tabs.bar.bg'
+            painter.setBrush(config.cache[key])
+            painter.drawRoundedRect(box, 7, 7)
+        quiet = config.cache['colors.tabs.odd.fg']
+        accent = config.cache['colors.tabs.indicator.stop'] if selected else quiet
+        icon = QRect(box.left() + 12, box.center().y() - 8, 18, 18)
+        icons.glyph(_GLYPHS[item.kind], accent.name()).paint(painter, icon)
+        text = box.adjusted(42, 0, -14, 0)
+        font = QFont(option.font)
+        font.setPixelSize(max(11, round(option.fontMetrics.height() * .7)))
+        painter.setFont(font)
+        metrics = painter.fontMetrics()
+        align = Qt.AlignmentFlag.AlignVCenter
+        if item.note:
+            note = metrics.elidedText(item.note, Qt.TextElideMode.ElideLeft, text.width() * 2 // 5)
+            painter.setPen(accent)
+            painter.drawText(text, align | Qt.AlignmentFlag.AlignRight, note)
+            text.setRight(text.right() - metrics.horizontalAdvance(note) - 12)
+        if item.detail:
+            text.setHeight(option.fontMetrics.height() + 2)
+            text.moveTop(box.center().y() - (text.height() + metrics.height()) // 2)
+            line = QRect(text.left(), text.bottom() + 1, text.width(), metrics.height())
+            painter.setPen(quiet)
+            painter.drawText(line, align, metrics.elidedText(item.detail, Qt.TextElideMode.ElideRight, line.width()))
+        painter.setFont(option.font)
+        painter.setPen(config.cache['colors.tabs.selected.odd.fg'])
+        title = option.fontMetrics.elidedText(item.title, Qt.TextElideMode.ElideRight, text.width())
+        painter.drawText(text, align, title)
+        painter.restore()
+
+    def sizeHint(self, option, index):
+        return QSize(1, option.fontMetrics.height() * 2 + 18)
+
+
+class NavigationView(QFrame):
+
+    """A child overlay, not a second top-level window or WebEngine page."""
+
+    STYLESHEET = '''
+        #malgarin-navigation { background: rgba(10, 15, 22, 82); }
+        #navigation-panel {
+            background: {{ conf.colors.prompts.bg }};
+            border: {{ conf.colors.prompts.border }}; border-radius: 13px;
+        }
+        QLabel, QLineEdit, QListView, QPushButton {
+            font: {{ conf.fonts.prompts }};
+            color: {{ conf.colors.prompts.fg }};
+            background: transparent; border: none;
+        }
+        QLineEdit {
+            border-left: {{ conf.colors.prompts.border }}; padding-left: 12px;
+            selection-color: {{ conf.colors.prompts.selected.fg }};
+            selection-background-color: {{ conf.colors.prompts.selected.bg }};
+        }
+        #navigation-scope { color: {{ conf.colors.prompts.selected.fg }}; font-weight: bold; }
+        #navigation-footer, #navigation-empty, QPushButton {
+            color: {{ qcolor_to_qsscolor(conf.colors.tabs.odd.fg) }};
+        }
+        #navigation-footer {
+            border-top: {{ conf.colors.prompts.border }}; padding: 9px 12px 3px;
+        }
+        QListView QScrollBar:vertical {
+            width: {{ conf.completion.scrollbar.width }}px;
+            background: {{ conf.colors.completion.scrollbar.bg }};
+        }
+        QListView QScrollBar::handle:vertical {
+            min-height: 14px; background: {{ conf.colors.completion.scrollbar.fg }};
+            border: {{ conf.completion.scrollbar.padding }}px solid {{ conf.colors.completion.scrollbar.bg }};
+        }
+        QListView QScrollBar::add-line, QListView QScrollBar::sub-line { height: 0; }
+        #navigation-empty { padding: 15px 0; }
+        QPushButton { border: {{ conf.colors.prompts.border }}; border-radius: 5px; padding: 2px 6px; }
+        QPushButton:hover { background: {{ conf.colors.prompts.selected.bg }}; }
+    '''
+
+    def __init__(self, window, scope, placeholder):
+        super().__init__(window)
+        self.setObjectName('malgarin-navigation')
+        self.setAccessibleName(scope)
+        self.panel = QFrame(self)
+        self.panel.setObjectName('navigation-panel')
+        self.panel.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
+        layout = QVBoxLayout(self.panel)
+        layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+        layout.setSpacing(6)
+        layout.setContentsMargins(8, 8, 8, 8)
+        header = QHBoxLayout()
+        header.setSpacing(12)
+        header.setContentsMargins(12, 6, 10, 6)
+        label = QLabel(scope, self.panel)
+        label.setObjectName('navigation-scope')
+        self.field = QLineEdit(self.panel)
+        self.field.setObjectName('navigation-input')
+        self.field.setAccessibleName(placeholder)
+        self.field.setPlaceholderText(placeholder)
+        if window.is_private:
+            self.field.setInputMethodHints(Qt.InputMethodHint.ImhSensitiveData |
+                                           Qt.InputMethodHint.ImhNoPredictiveText)
+        label.setBuddy(self.field)
+        self.close_button = QPushButton('Esc', self.panel)
+        self.close_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.close_button.setAccessibleName('Dismiss')
+        self.close_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        header.addWidget(label)
+        header.addWidget(self.field, 1)
+        header.addWidget(self.close_button)
+        layout.addLayout(header)
+        self.results = QListView(self.panel)
+        self.results.setAccessibleName(f'{scope} results')
+        self.results.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.results.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
+        self.results.setMouseTracking(True)
+        self.results.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.results.setUniformItemSizes(True)
+        self.results.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.results.setVerticalScrollMode(QListView.ScrollMode.ScrollPerPixel)
+        self.results.setEditTriggers(QListView.EditTrigger.NoEditTriggers)
+        self.model = _Results(self.results)
+        self.results.setModel(self.model)
+        self.results.setItemDelegate(_Row(self.results))
+        layout.addWidget(self.results, 1)
+        self.empty = QLabel(self.panel)
+        self.empty.setObjectName('navigation-empty')
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty.setWordWrap(True)
+        self.empty.setTextFormat(Qt.TextFormat.PlainText)
+        layout.addWidget(self.empty)
+        self.footer = QLabel('↑ ↓   Choose a command', self.panel)
+        self.footer.setObjectName('navigation-footer')
+        layout.addWidget(self.footer)
+        stylesheet.set_register(self)
+        self.setGeometry(window.rect())
+
+    def fit(self):
+        width = min(680, max(1, self.width() - 24))
+        self.close_button.setVisible(width >= 340)
+        self.footer.setVisible(width >= 340 and self.height() >= 220 and bool(self.model.rows))
+        top = min(142, self.height() // 7)
+        room = max(1, self.height() - top - 12)
+        # The list's vertical size policy excludes it from the panel hint. Add
+        # whole rows to the polished frame, including the border at either edge.
+        height = self.panel.sizeHint().height()
+        if self.model.rows:
+            height += self.results.sizeHintForRow(0) * min(7, len(self.model.rows))
+        self.panel.setGeometry((self.width() - width) // 2, top, width, min(room, height))
+
+    def selected(self):
+        index = self.results.currentIndex()
+        return self.model.rows[index.row()] if index.isValid() else None
+
+    def select(self, row):
+        if self.model.rows:
+            index = self.model.index(row % len(self.model.rows), 0)
+            self.results.setCurrentIndex(index)
+            self.results.scrollTo(index)

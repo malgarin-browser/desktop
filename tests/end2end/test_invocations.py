@@ -617,6 +617,29 @@ def test_malgarin_spaces(short_tmpdir, run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_navigation(short_tmpdir, server, run_malgarin):
+    """Route keyboard searches and address edits through the active window."""
+    home = Path(str(short_tmpdir))
+    shared = home / 'shared.html'
+    shared.write_text('<title>Mirror ;; malgarin-new-tab</title>', encoding='utf-8')
+    notes = home / 'notes.html'
+    notes.write_text('<title>Notes</title>', encoding='utf-8')
+    probe = Path(__file__).resolve().parent / 'data' / 'navigation_probe.py'
+    target = f'http://localhost:{server.port}/data/title.html#literal;;malgarin-new-tab'
+    report = run_malgarin('--debug', '--set', 'url.default_page', notes.as_uri(),
+                          shared.as_uri(), f':config-source "{probe}"',
+                          extra_env={'MALGARIN_TARGET': target})
+    assert 'Tabs: moved copy in this window' in report
+    assert 'Spaces: first member of Work/Research' in report
+    assert 'Commands: one foreground tab' in report
+    assert f'Address: {target}' in report
+    assert 'Insert: Escape returned focus to the page for all four shortcuts' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_glance(short_tmpdir, run_malgarin):
     """Only keeping a preview creates a tab and a non-private research branch."""
     home = Path(str(short_tmpdir))
