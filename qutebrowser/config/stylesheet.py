@@ -90,13 +90,19 @@ class _StyleSheetObserver(QObject):
         """Update the stylesheet for obj if the option changed affects it."""
         assert self._options is not None
         if option in self._options:
-            self._obj.setStyleSheet(self._get_stylesheet())
+            # A palette change can update many roles at once. Don't repolish
+            # the whole widget tree again for each subsequent notification.
+            qss = self._get_stylesheet()
+            if qss != self._last_qss:
+                self._last_qss = qss
+                self._obj.setStyleSheet(qss)
 
     def register(self) -> None:
         """Do a first update and listen for more."""
         qss = self._get_stylesheet()
         log.config.vdebug(  # type: ignore[attr-defined]
             "stylesheet for {}: {}".format(self._obj.__class__.__name__, qss))
+        self._last_qss = qss
         self._obj.setStyleSheet(qss)
         if self._update:
             config.instance.changed.connect(self._maybe_update_stylesheet)

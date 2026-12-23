@@ -2049,6 +2049,28 @@ keyhint.delay:
 
 ## Malgarin
 
+malgarin.accent:
+  type:
+    name: String
+    regex: '#[0-9a-fA-F]{6}'
+  default: '#8ae4d6'
+  desc: >-
+    Accent for native browser controls, as a six-digit hex color.
+
+    Malgarin adjusts the shade for contrast. Explicit `colors.*` settings
+    take precedence. Use `fonts.default_size` to change interface text size.
+
+malgarin.appearance:
+  type:
+    name: String
+    valid_values:
+      - dark: Use the dark palette.
+      - light: Use the light palette.
+      - system: Follow the desktop color scheme reported by Qt, falling back to dark.
+  default: dark
+  desc: >-
+    Color scheme for the browser interface. This does not change website colors.
+
 malgarin.duplicate_tabs:
   type:
     name: String
@@ -2195,10 +2217,10 @@ statusbar.show:
 statusbar.padding:
   type: Padding
   default:
-    top: 1
-    bottom: 1
-    left: 0
-    right: 0
+    top: 5
+    bottom: 5
+    left: 10
+    right: 10
   desc: Padding (in pixels) for the statusbar.
 
 statusbar.position:
@@ -3451,7 +3473,7 @@ colors.webpage.darkmode.threshold.background:
 ## fonts
 
 fonts.default_family:
-  default: []
+  default: [Adwaita Sans, sans-serif]
   type:
     name: ListOrValue
     valtype: Font
@@ -3465,7 +3487,7 @@ fonts.default_family:
     If set to an empty value, a system-specific monospace default is used.
 
 fonts.default_size:
-  default: 10pt
+  default: 11pt
   type:
     name: String
     regex: '(?P<size>[0-9]+((\.[0-9]+)?[pP][tT]|[pP][xX]))'
@@ -3492,7 +3514,7 @@ fonts.tooltip:
   type:
     name: Font
     none_ok: true
-  default: null
+  default: default_size default_family
   desc: >-
     Font used for tooltips.
 
@@ -3502,7 +3524,7 @@ fonts.contextmenu:
   type:
     name: Font
     none_ok: true
-  default: null
+  default: default_size default_family
   desc: >-
     Font used for the context menu.
 
@@ -3544,7 +3566,7 @@ fonts.messages.warning:
   desc: Font used for warning messages.
 
 fonts.prompts:
-  default: default_size sans-serif
+  default: default_size default_family
   type: Font
   desc: Font used for prompts.
 

@@ -227,6 +227,7 @@ class PromptContainer(QWidget):
 
     STYLESHEET = """
         QWidget#PromptContainer {
+            border: {{ conf.colors.prompts.border }};
             {% if conf.statusbar.position == 'top' %}
                 border-bottom-left-radius: {{ conf.prompt.radius }}px;
                 border-bottom-right-radius: {{ conf.prompt.radius }}px;
@@ -242,8 +243,27 @@ class PromptContainer(QWidget):
             background-color: {{ conf.colors.prompts.bg }};
         }
 
+        QLabel#PromptTitle {
+            font-weight: bold;
+        }
+
+        QLabel#PromptKey {
+            color: {{ conf.colors.prompts.selected.fg }};
+            background-color: {{ conf.colors.prompts.selected.bg }};
+            padding: 3px 7px;
+            border-radius: 4px;
+        }
+
         QLineEdit {
             border: {{ conf.colors.prompts.border }};
+            padding: 6px 8px;
+            border-radius: 5px;
+            selection-color: {{ conf.colors.prompts.selected.fg }};
+            selection-background-color: {{ conf.colors.prompts.selected.bg }};
+        }
+
+        QLineEdit:focus {
+            border-color: {{ conf.colors.prompts.selected.fg }};
         }
 
         QTreeView {
@@ -531,9 +551,10 @@ class _BasePrompt(QWidget):
 
     def _init_texts(self, question):
         assert question.title is not None, question
-        title = '<font size="4"><b>{}</b></font>'.format(
-            html.escape(question.title))
-        title_label = QLabel(title, self)
+        title_label = QLabel(question.title, self)
+        title_label.setTextFormat(Qt.TextFormat.PlainText)
+        title_label.setObjectName('PromptTitle')
+        title_label.setWordWrap(True)
         self._vbox.addWidget(title_label)
         if question.text is not None:
             # Not doing any HTML escaping here as the text can be formatted
@@ -545,7 +566,8 @@ class _BasePrompt(QWidget):
     def _init_key_label(self):
         assert self._key_grid is None, self._key_grid
         self._key_grid = QGridLayout()
-        self._key_grid.setVerticalSpacing(0)
+        self._key_grid.setVerticalSpacing(4)
+        self._key_grid.setHorizontalSpacing(10)
 
         all_bindings = config.key_instance.get_reverse_bindings_for(
             self.KEY_MODE.name)
@@ -571,6 +593,7 @@ class _BasePrompt(QWidget):
             labels.append((key_label, text_label))
 
         for i, (key_label, text_label) in enumerate(labels):
+            key_label.setObjectName('PromptKey')
             self._key_grid.addWidget(key_label, i, 0)
             self._key_grid.addWidget(text_label, i, 1)
 
