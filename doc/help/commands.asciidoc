@@ -31,7 +31,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 [options="header",width="75%",cols="25%,75%"]
 |==============
 |Command|Description
-|<<adblock-update,adblock-update>>|Update block lists for both the host- and the Brave ad blocker.
+|<<adblock-update,adblock-update>>|Update Veto if selected, otherwise update the hosts and Brave lists.
 |<<back,back>>|Go back in the history of the current tab.
 |<<bind,bind>>|Bind a key to a command.
 |<<bookmark-add,bookmark-add>>|Save the current page as a bookmark, or a specific url.
@@ -160,6 +160,10 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<unbind,unbind>>|Unbind a keychain.
 |<<undo,undo>>|Re-open the last closed tab(s) or window.
 |<<version,version>>|Show version information.
+|<<veto-reload,veto-reload>>|Apply edits to veto.txt using the installed lists without downloading them.
+|<<veto-rollback,veto-rollback>>|Restore this profile's previous validated Veto subscription snapshot.
+|<<veto-status,veto-status>>|Show the installed Veto rules and last list operation for this profile.
+|<<veto-update,veto-update>>|Download and validate this profile's Veto lists before replacing any rules.
 |<<view-source,view-source>>|Show the source of the current page in a new tab.
 |<<window-only,window-only>>|Close all windows except for the current one.
 |<<yank,yank>>|Yank (copy) something to the clipboard or primary selection.
@@ -169,7 +173,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |==============
 [[adblock-update]]
 === adblock-update
-Update block lists for both the host- and the Brave ad blocker.
+Update Veto if selected, otherwise update the hosts and Brave lists.
 
 [[back]]
 === back
@@ -1850,6 +1854,29 @@ Show version information.
 
 ==== optional arguments
 * +*-p*+, +*--paste*+: Paste to pastebin.
+
+[[veto-reload]]
+=== veto-reload
+Apply edits to veto.txt using the installed lists without downloading them.
+
+[[veto-rollback]]
+=== veto-rollback
+Restore this profile's previous validated Veto subscription snapshot.
+
+[[veto-status]]
+=== veto-status
+Show the installed Veto rules and last list operation for this profile.
+
+[[veto-update]]
+=== veto-update
+Syntax: +:veto-update [*--check*]+
+
+Download and validate this profile's Veto lists before replacing any rules.
+
+Edit `veto-sources.txt` in the profile's config directory, one `name URL` per line. A first update without this file creates it with `@easylist` and `@easyprivacy`. Choose `veto` for `content.blocking.method` to use the rules.
+
+==== optional arguments
+* +*-c*+, +*--check*+: Validate the configured sources without installing them.
 
 [[view-source]]
 === view-source

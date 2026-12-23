@@ -2062,6 +2062,10 @@ Default:
 === content.blocking.method
 Which method of blocking ads should be used.
 
+On QtWebEngine, run `:veto-update` before choosing `veto`. The first update
+uses EasyList and EasyPrivacy unless you supply `veto-sources.txt` in the
+profile's config directory. The shield pauses Veto for one host this session.
+
 Support for Adblock Plus (ABP) syntax blocklists using Brave's Rust library requires
 the `adblock` Python package to be installed, which is an optional dependency of
 qutebrowser. It is required when either `adblock` or `both` are selected.
@@ -2075,6 +2079,7 @@ Valid values:
  * +adblock+: Use Brave's ABP-style adblocker
  * +hosts+: Use hosts blocking
  * +both+: Use both hosts blocking and Brave's ABP-style adblocker
+ * +veto+: Use Malgarin's Veto filters for this profile
 
 Default: +pass:[auto]+
 

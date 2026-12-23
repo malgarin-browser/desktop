@@ -11,6 +11,7 @@ PyYAML
 #@ add: # Unpinned due to recompile_requirements.py limitations
 #@ add: pyobjc-core ; sys_platform=="darwin"  
 #@ add: pyobjc-framework-Cocoa ; sys_platform=="darwin"
+#@ add: -r misc/requirements/veto.txt
 
 ## Optional dependencies
 Pygments  # For :view-source --pygments or on QtWebKit

@@ -9,6 +9,7 @@ from qutebrowser.config import config, stylesheet
 from qutebrowser.malgarin import icons, spacemenu, splitcommands
 from qutebrowser.malgarin.splits import SplitController
 from qutebrowser.malgarin.tabstrip import TabStrip
+from qutebrowser.malgarin.veto.shield import Shield
 
 
 class TabArea(QWidget):
@@ -50,6 +51,8 @@ class TabArea(QWidget):
         self._split.setToolTip('Split view')
         self._split.setAccessibleName('Split view')
         self._split.clicked.connect(self._split_menu)
+        self._shield = Shield(parent, self._button())
+        self._shield.visibility_changed.connect(self._arrange)
         self._tools.addStretch()
         self._new = self._button('malgarin-new-tab')
         self._new.setToolTip('New tab')
@@ -117,6 +120,7 @@ class TabArea(QWidget):
         self._switch.setIcon(icons.glyph(name, color))
         self._folders.setIcon(icons.glyph('folders', color))
         self._split.setIcon(icons.glyph('columns', color))
+        self._shield.refresh()
         self._new.setIcon(icons.glyph('plus', color))
 
     def _configure(self):

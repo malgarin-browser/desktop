@@ -20,6 +20,7 @@ from qutebrowser.qt.webenginecore import (
 from qutebrowser.browser import shared
 from qutebrowser.browser.webengine import webenginesettings, certificateerror
 from qutebrowser.config import config
+from qutebrowser.malgarin import veto
 from qutebrowser.utils import log, debug, usertypes, qtutils
 
 
@@ -243,6 +244,8 @@ class WebEnginePage(QWebEnginePage):
     def __init__(self, *, theme_color, profile, parent=None):
         super().__init__(profile, parent)
         self._is_shutting_down = False
+        self._protection = profile.findChild(veto.Protection)
+        self._veto_script = None
         self._theme_color = theme_color
         self._set_bg_color()
         config.instance.changed.connect(self._set_bg_color)
@@ -318,6 +321,14 @@ class WebEnginePage(QWebEnginePage):
                 typ, usertypes.NavigationRequest.Type.other),
             is_main_frame=is_main_frame)
         self.navigation_request.emit(navigation)
+        if is_main_frame and navigation.accepted and self._protection is not None:
+            script = self._protection.page_script(url)
+            if script is not self._veto_script:
+                if self._veto_script is not None:
+                    self.scripts().remove(self._veto_script)
+                if script is not None:
+                    self.scripts().insert(script)
+                self._veto_script = script
         return navigation.accepted
 
     def chooseFiles(

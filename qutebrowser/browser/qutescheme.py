@@ -416,6 +416,23 @@ def qute_help(url: QUrl) -> _HandlerRet:
         return 'text/html', data
 
 
+def _settings_action(action: str, query: QUrlQuery, site_data: Optional['SiteData']) -> None:
+    decoded = QUrl.ComponentFormattingOption.FullyDecoded
+    if action == 'shortcut':
+        shortcuts.rebind(query.queryItemValue('command', decoded),
+                         query.queryItemValue('old', decoded),
+                         query.queryItemValue('new', decoded))
+    elif action == 'forget' and site_data is not None:
+        site_data.forget(query.queryItemValue('origin', decoded),
+                         query.queryItemValue('permission', decoded))
+    elif action == 'clear' and site_data is not None:
+        site_data.clear(query.queryItemValue('selection', decoded))
+    elif action == 'veto-update' and site_data is not None:
+        site_data.protection.update()
+    else:
+        raise ValueError('Unknown settings action.')
+
+
 def _qute_settings_set(url: QUrl, site_data: Optional['SiteData']) -> _HandlerRet:
     """Handler for qute://settings/set."""
     query = QUrlQuery(url)
@@ -423,17 +440,7 @@ def _qute_settings_set(url: QUrl, site_data: Optional['SiteData']) -> _HandlerRe
     action = query.queryItemValue('action')
     if action:
         try:
-            if action == 'shortcut':
-                shortcuts.rebind(query.queryItemValue('command', decoded),
-                                 query.queryItemValue('old', decoded),
-                                 query.queryItemValue('new', decoded))
-            elif action == 'forget' and site_data is not None:
-                site_data.forget(query.queryItemValue('origin', decoded),
-                                 query.queryItemValue('permission', decoded))
-            elif action == 'clear' and site_data is not None:
-                site_data.clear(query.queryItemValue('selection', decoded))
-            else:
-                raise ValueError('Unknown settings action.')
+            _settings_action(action, query, site_data)
         except (ValueError, configexc.Error) as e:
             return 'text/html', 'error: ' + str(e)
         return 'text/html', b'ok'
@@ -442,6 +449,13 @@ def _qute_settings_set(url: QUrl, site_data: Optional['SiteData']) -> _HandlerRe
     value = query.queryItemValue('value', decoded)
     if option == 'malgarin.site_permissions':
         return 'text/html', b'error: Manage individual site permissions in Settings.'
+    if option == 'content.blocking.method' and value == 'veto':
+        if site_data is None or site_data.private:
+            return 'text/html', b'error: Choose Veto in a regular WebEngine window.'
+        lists = site_data.protection.lists
+        lists.restore()
+        if not lists.ready:
+            return 'text/html', b'error: Install Veto lists before selecting Veto.'
 
     # https://github.com/qutebrowser/qutebrowser/issues/727
     if option == 'content.javascript.enabled' and value == 'false':

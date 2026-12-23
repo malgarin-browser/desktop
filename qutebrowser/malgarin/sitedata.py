@@ -9,7 +9,7 @@ from qutebrowser.qt.network import QNetworkCookie
 from qutebrowser.qt.webenginecore import QWebEngineProfile
 
 from qutebrowser.browser import history
-from qutebrowser.malgarin import permissions
+from qutebrowser.malgarin import permissions, veto
 
 
 class SiteData(QObject):
@@ -31,6 +31,10 @@ class SiteData(QObject):
     @property
     def _profile(self) -> QWebEngineProfile:
         return cast(QWebEngineProfile, self.parent())
+
+    @property
+    def protection(self):
+        return self._profile.findChild(veto.Protection)
 
     @pyqtSlot(QNetworkCookie)
     def _added(self, cookie: QNetworkCookie) -> None:

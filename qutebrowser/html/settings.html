@@ -76,6 +76,10 @@ summary h2 { display: inline; margin: 0; color: var(--fg); font-size: 1.05rem; }
   'malgarin.sleep_tabs': ('Sleep idle tabs', 'Free memory used by background tabs.'),
   'malgarin.online_suggestions': ('Search suggestions', 'Send typed searches to your search provider.')
 } %}
+{% set blocking = {
+  'content.blocking.enabled': ('Block ads and trackers', 'Allow rules to block requests.'),
+  'content.blocking.method': ('Blocker', 'Install lists before selecting Veto.')
+} %}
 {% set defaults = {
   'content.media.video_capture': ('Camera', 'Video capture.'),
   'content.media.audio_capture': ('Microphone', 'Audio capture.'),
@@ -98,6 +102,18 @@ summary h2 { display: inline; margin: 0; color: var(--fg); font-size: 1.05rem; }
   {% for name, (label, summary) in common.items() %}{{ option_row(configdata.DATA[name], label, summary) }}{% endfor %}
 </section>
 {% if site_data %}
+<section id="protection" data-group>
+  <h2>Protection</h2>
+  {% if site_data.private %}
+    <p data-row="veto">Veto uses this profile’s lists. Private pauses are temporary and don’t count toward regular activity.</p>
+  {% else %}
+    {% for name, (label, summary) in blocking.items() %}{{ option_row(configdata.DATA[name], label, summary) }}{% endfor %}
+    <form class="row" data-row="veto" id="veto-update">
+      <div>Veto lists<small>EasyList and EasyPrivacy by default. Customize in <code>veto-sources.txt</code>.</small></div>
+      <button type="submit">Update lists</button>
+    </form>
+  {% endif %}
+</section>
 <section id="permissions" data-group>
   <h2>Site permissions</h2>
   <p data-row="site permissions camera microphone">
@@ -175,6 +191,7 @@ summary h2 { display: inline; margin: 0; color: var(--fg); font-size: 1.05rem; }
   <summary><h2>More settings</h2></summary>
   {% for option in configdata.DATA.values() | sort(attribute='name')
          if not option.no_autoconfig and option.name != 'malgarin.site_permissions'
+         and (not site_data or option.name not in blocking)
          and option.name not in common and option.name not in defaults and option.name not in downloads %}
     {{ option_row(option, option.name) }}
   {% endfor %}
@@ -232,6 +249,8 @@ summary h2 { display: inline; margin: 0; color: var(--fg); font-size: 1.05rem; }
         selection.value = '';
         review(false);
         feedback('Clearing requested. Reload Settings to refresh the site list.', false);
+      } else if (params.action === 'veto-update') {
+        feedback('Updating Veto. Use :veto-status to check the result.', false);
       } else if (params.action || ['malgarin.accent', 'malgarin.appearance', 'bindings.commands'].includes(params.option)) {
         // Re-read canonical key names, mode assignments and contrast-adjusted colors.
         location.reload();
@@ -247,6 +266,8 @@ summary h2 { display: inline; margin: 0; color: var(--fg); font-size: 1.05rem; }
     const row = event.target;
     if (row === clearForm) {
       if (!confirmation.hidden) save({action: 'clear', selection: selection.value}, row);
+    } else if (row.id === 'veto-update') {
+      save({action: 'veto-update'}, row);
     } else if (row.dataset.origin) {
       save({action: 'forget', origin: row.dataset.origin, permission: row.dataset.permission}, row);
     } else if (row.dataset.action) {
