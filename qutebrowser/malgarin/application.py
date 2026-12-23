@@ -4,28 +4,34 @@
 
 from typing import TYPE_CHECKING
 
-from qutebrowser.qt.core import QObject, pyqtSlot
+from qutebrowser.qt.core import QObject, Qt, pyqtSlot
 from qutebrowser.qt.gui import QIcon, QPixmap
 
 import qutebrowser
+from qutebrowser.config import config
 from qutebrowser.mainwindow import mainwindow
+from qutebrowser.malgarin import palette
 from qutebrowser.malgarin.orbit.registry import Registry
 from qutebrowser.malgarin.window import MalgarinWindow
-from qutebrowser.utils import log, objreg, resources
+from qutebrowser.utils import log, objreg, resources, usertypes
 
 if TYPE_CHECKING:
     from qutebrowser import app
-    from qutebrowser.config import config
 
 
 class Profile(QObject):
 
     """Share live settings across windows in the profile's main process."""
 
-    def __init__(self, application: 'app.Application', settings: 'config.ConfigContainer') -> None:
+    def __init__(self, application: 'app.Application', settings: config.ConfigContainer) -> None:
         super().__init__(application)
         self.settings = settings
         self.orbit = Registry()
+        self._hints = application.styleHints()
+        if hasattr(self._hints, 'colorSchemeChanged'):  # Qt 6.5+
+            self._hints.colorSchemeChanged.connect(self._update_palette)
+        config.instance.changed.connect(self._on_setting_changed)
+        self._update_palette()
         # MainWindow emits this synchronously before callers can open or restore tabs.
         application.new_window.connect(self._on_new_window)
 
@@ -38,6 +44,30 @@ class Profile(QObject):
             log.init.warning('Failed to load icon')
         else:
             application.setWindowIcon(icon)
+
+    @pyqtSlot(str)
+    def _on_setting_changed(self, option: str) -> None:
+        if option in ('malgarin.accent', 'malgarin.appearance'):
+            self._update_palette()
+
+    @pyqtSlot()
+    def _update_palette(self) -> None:
+        appearance = self.settings.malgarin.appearance
+        light = appearance == 'light'
+        if appearance == 'system' and hasattr(self._hints, 'colorScheme'):
+            light = self._hints.colorScheme() == Qt.ColorScheme.Light
+
+        # Publish all defaults before notifying QSS observers. A user override
+        # stays in force until :config-unset, even if it matched the old default.
+        changed = []
+        for name, value in palette.defaults(self.settings.malgarin.accent, light=light).items():
+            option = config.instance.get_opt(name)
+            if option.default != value:
+                option.default = value
+                if config.instance.get_obj(name, fallback=False) is usertypes.UNSET:
+                    changed.append(name)
+        for name in changed:
+            config.instance.changed.emit(name)
 
     @pyqtSlot(mainwindow.MainWindow)
     def _on_new_window(self, window: mainwindow.MainWindow) -> None:

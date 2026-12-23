@@ -368,6 +368,30 @@ def test_malgarin_window_lifecycle(short_tmpdir, run_malgarin):
 
 
 @pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_theme(short_tmpdir, run_malgarin):
+    """Two existing windows follow native settings; the document does not."""
+    page = Path(str(short_tmpdir)) / 'theme.html'
+    page.write_text('<body style="color:#392750;font:19px serif">Local page</body>',
+                    encoding='utf-8')
+    probe = Path(__file__).resolve().parent / 'data' / 'theme_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'never', '--set', 'messages.timeout', '0',
+                          page.as_uri(), f':config-source "{probe}"')
+    assert 'Document before: rgb(57, 39, 80) 19px serif' in report
+    assert 'Document after: rgb(57, 39, 80) 19px serif' in report
+    assert 'Answer: research' in report
+    for index in (0, 1):
+        assert f'Window {index}: tabs hidden, #ff91b3 18px' in report
+        assert f'Notice {index}: #ff91b3 18px' in report
+        assert f'Prompt {index}: #80b6ff 20px' in report
+        assert f'Prompt {index}: clear of status bar' in report
+        assert f'Override {index}: #ff91b3' in report
+        assert f'Reset {index}: #80b6ff' in report
+
+
+@pytest.mark.linux
 @pytest.mark.qtwebkit_skip
 def test_temp_profile_cleanup(request, short_tmpdir, quteproc_new):
     """A late WebEngine cache flush must not recreate the temporary profile."""

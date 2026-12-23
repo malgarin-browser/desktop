@@ -307,7 +307,7 @@ class TestLateInit:
 
     @pytest.mark.parametrize('settings, size, family', [
         # Only fonts.default_family customized
-        ([('fonts.default_family', 'Comic Sans MS')], 10, 'Comic Sans MS'),
+        ([('fonts.default_family', 'Comic Sans MS')], None, 'Comic Sans MS'),
         # default_family and default_size
         ([('fonts.default_family', 'Comic Sans MS'),
           ('fonts.default_size', '23pt')], 23, 'Comic Sans MS'),
@@ -348,7 +348,8 @@ class TestLateInit:
         configinit.late_init(fake_save_manager)
 
         # Font
-        expected = '{}pt "{}"'.format(size, family)
+        expected_size = configdata.DATA['fonts.default_size'].default if size is None else f'{size}pt'
+        expected = f'{expected_size} "{family}"'
         assert config.instance.get('fonts.keyhint') == expected
 
     @pytest.fixture

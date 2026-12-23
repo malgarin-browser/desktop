@@ -15,6 +15,7 @@ import functools
 import dataclasses
 
 from qutebrowser.config import configtypes
+from qutebrowser.malgarin import palette
 from qutebrowser.utils import usertypes, qtutils, utils, resources
 from qutebrowser.misc import debugcachestats
 
@@ -258,3 +259,6 @@ def init() -> None:
     """Initialize configdata from the YAML file."""
     global DATA, MIGRATIONS
     DATA, MIGRATIONS = _read_yaml(resources.read_file('config/configdata.yml'))
+    # Use the same bundled defaults for :help, config.py and a fresh profile.
+    for name, value in palette.defaults(DATA['malgarin.accent'].default, light=False).items():
+        DATA[name].default = value
