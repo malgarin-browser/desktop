@@ -86,8 +86,10 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<jump-mark,jump-mark>>|Jump to the mark named by `key`.
 |<<macro-record,macro-record>>|Start or stop recording a macro.
 |<<macro-run,macro-run>>|Run a recorded macro.
+|<<malgarin,malgarin>>|Open the address editor or search this window's Spaces and commands.
 |<<malgarin-layout,malgarin-layout>>|Switch between Sidebar and Cove without reloading pages.
 |<<malgarin-new-tab,malgarin-new-tab>>|Open the configured new tab page in the foreground.
+|<<malgarin-tab-search,malgarin-tab-search>>|Switch to an open tab in this window by title, address or Space path.
 |<<message-error,message-error>>|Show an error message in the statusbar.
 |<<message-info,message-info>>|Show an info message in the statusbar.
 |<<message-warning,message-warning>>|Show a warning message in the statusbar.
@@ -932,6 +934,20 @@ Run a recorded macro.
 ==== count
 How many times to run the macro.
 
+[[malgarin]]
+=== malgarin
+Syntax: +:malgarin [*--edit*] [*--tab*] [*--spaces*] [*--commands*]+
+
+Open the address editor or search this window's Spaces and commands.
+
+Use the arrow keys to select a result, Enter to accept or Escape to return to the page. Alt+Enter opens an address in a new tab. Use `:malgarin-tab-search` to search only open tabs.
+
+==== optional arguments
+* +*-e*+, +*--edit*+: Select the current address for editing.
+* +*-t*+, +*--tab*+: Open the address in a new tab.
+* +*-s*+, +*--spaces*+: Find a Space by path and focus its first tab.
+* +*-c*+, +*--commands*+: Find a command by name or description, or type it with arguments.
+
 [[malgarin-layout]]
 === malgarin-layout
 Syntax: +:malgarin-layout ['position']+
@@ -944,6 +960,10 @@ Switch between Sidebar and Cove without reloading pages.
 [[malgarin-new-tab]]
 === malgarin-new-tab
 Open the configured new tab page in the foreground.
+
+[[malgarin-tab-search]]
+=== malgarin-tab-search
+Switch to an open tab in this window by title, address or Space path.
 
 [[message-error]]
 === message-error

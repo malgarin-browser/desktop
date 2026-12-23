@@ -289,6 +289,7 @@
 |<<malgarin.accent,malgarin.accent>>|Accent for native browser controls, as a six-digit hex color.
 |<<malgarin.appearance,malgarin.appearance>>|Color scheme for the browser interface. This does not change website colors.
 |<<malgarin.duplicate_tabs,malgarin.duplicate_tabs>>|How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected.
+|<<malgarin.online_suggestions,malgarin.online_suggestions>>|Send typed searches from the Malgarin address editor to DuckDuckGo or Google for suggestions when it is the default search engine. Requests start after three characters and a short pause. Private windows, tab searches, Spaces and commands never request suggestions.
 |<<malgarin.sleep_indicator,malgarin.sleep_indicator>>|Mark sleeping tabs with a dashed ring in Sidebar and Cove.
 |<<malgarin.sleep_keep_audio,malgarin.sleep_keep_audio>>|Keep audio playing in background tabs. Calls and sharing stay protected.
 |<<malgarin.sleep_keep_pinned,malgarin.sleep_keep_pinned>>|Exclude pinned tabs, including tabs in Spaces, from automatic sleep.
@@ -568,7 +569,12 @@ Default:
 - +pass:[insert]+:
 
 * +pass:[&lt;Ctrl-E&gt;]+: +pass:[edit-text]+
+* +pass:[&lt;Ctrl-K&gt;]+: +pass:[malgarin]+
+* +pass:[&lt;Ctrl-L&gt;]+: +pass:[malgarin --edit]+
+* +pass:[&lt;Ctrl-Shift-A&gt;]+: +pass:[malgarin-tab-search]+
 * +pass:[&lt;Ctrl-Shift-B&gt;]+: +pass:[malgarin-layout]+
+* +pass:[&lt;Ctrl-Shift-P&gt;]+: +pass:[malgarin --commands]+
+* +pass:[&lt;Ctrl-Shift-S&gt;]+: +pass:[malgarin --spaces]+
 * +pass:[&lt;Ctrl-T&gt;]+: +pass:[malgarin-new-tab]+
 * +pass:[&lt;Escape&gt;]+: +pass:[mode-leave]+
 * +pass:[&lt;Shift-Escape&gt;]+: +pass:[fake-key &lt;Escape&gt;]+
@@ -615,13 +621,18 @@ Default:
 * +pass:[&lt;Ctrl-D&gt;]+: +pass:[scroll-page 0 0.5]+
 * +pass:[&lt;Ctrl-F5&gt;]+: +pass:[reload -f]+
 * +pass:[&lt;Ctrl-F&gt;]+: +pass:[scroll-page 0 1]+
+* +pass:[&lt;Ctrl-K&gt;]+: +pass:[malgarin]+
+* +pass:[&lt;Ctrl-L&gt;]+: +pass:[malgarin --edit]+
 * +pass:[&lt;Ctrl-N&gt;]+: +pass:[open -w]+
 * +pass:[&lt;Ctrl-PgDown&gt;]+: +pass:[tab-next]+
 * +pass:[&lt;Ctrl-PgUp&gt;]+: +pass:[tab-prev]+
 * +pass:[&lt;Ctrl-Q&gt;]+: +pass:[quit]+
 * +pass:[&lt;Ctrl-Return&gt;]+: +pass:[selection-follow -t]+
+* +pass:[&lt;Ctrl-Shift-A&gt;]+: +pass:[malgarin-tab-search]+
 * +pass:[&lt;Ctrl-Shift-B&gt;]+: +pass:[malgarin-layout]+
 * +pass:[&lt;Ctrl-Shift-N&gt;]+: +pass:[open -p]+
+* +pass:[&lt;Ctrl-Shift-P&gt;]+: +pass:[malgarin --commands]+
+* +pass:[&lt;Ctrl-Shift-S&gt;]+: +pass:[malgarin --spaces]+
 * +pass:[&lt;Ctrl-Shift-T&gt;]+: +pass:[undo]+
 * +pass:[&lt;Ctrl-Shift-Tab&gt;]+: +pass:[nop]+
 * +pass:[&lt;Ctrl-Shift-W&gt;]+: +pass:[close]+
@@ -3813,6 +3824,14 @@ Valid values:
  * +ask+: Ask whether to reuse the tab. No opens a copy; Escape cancels.
 
 Default: +pass:[allow]+
+
+[[malgarin.online_suggestions]]
+=== malgarin.online_suggestions
+Send typed searches from the Malgarin address editor to DuckDuckGo or Google for suggestions when it is the default search engine. Requests start after three characters and a short pause. Private windows, tab searches, Spaces and commands never request suggestions.
+
+Type: <<types,Bool>>
+
+Default: +pass:[false]+
 
 [[malgarin.sleep_indicator]]
 === malgarin.sleep_indicator

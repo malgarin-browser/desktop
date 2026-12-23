@@ -1,0 +1,123 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""Send keyboard navigation through the real window and WebEngine focus chain."""
+
+import os
+from time import monotonic
+
+from qutebrowser.qt.core import Qt, QTimer, QUrl
+from qutebrowser.qt.test import QTest
+from qutebrowser.qt.webenginewidgets import QWebEngineView
+from qutebrowser.qt.widgets import QLineEdit, QWidget
+
+from qutebrowser.commands.runners import CommandRunner
+from qutebrowser.keyinput import modeman
+from qutebrowser.mainwindow.mainwindow import MainWindow
+from qutebrowser.misc import objects, quitter
+from qutebrowser.utils import objreg, usertypes
+
+
+host, = objreg.window_registry.values()
+browser = host.tabbed_browser
+tabs = browser.widget
+run = CommandRunner(host.win_id).run
+ctrl = Qt.KeyboardModifier.ControlModifier
+
+
+def loaded(tab, title):
+    page = tab.findChild(QWebEngineView).page()
+    deadline = monotonic() + 5
+    while page.title() != title or page.isLoading():
+        assert monotonic() < deadline, (page.url(), page.title(), title)
+        QTest.qWait(10)
+
+
+def press(key, modifiers=Qt.KeyboardModifier.NoModifier):
+    QTest.keyClick(host.windowHandle(), key, modifiers)
+    objects.qapp.processEvents()
+
+
+def search(key, text=''):
+    press(key, ctrl if key == Qt.Key.Key_L else ctrl | Qt.KeyboardModifier.ShiftModifier)
+    panel, = (p for p in host.findChildren(QWidget, 'malgarin-navigation') if p.isVisible())
+    field = panel.findChild(QLineEdit, 'navigation-input')
+    assert field is objects.qapp.focusWidget()
+    if key == Qt.Key.Key_L:
+        assert field.selectedText() == tabs.currentWidget().url().toString()
+    for char in text:
+        QTest.keyClick(host.windowHandle(), char)
+    assert field.text() == text
+
+
+def exercise():
+    first = tabs.currentWidget()
+    title = 'Mirror ;; malgarin-new-tab'
+    loaded(first, title)
+    copy = browser.tabopen(first.url(), background=False)
+    loaded(copy, title)
+    notes = browser.tabopen(first.url().resolved(QUrl('notes.html')), background=False)
+    loaded(notes, 'Notes')
+    other = MainWindow(private=True)
+    foreign = other.tabbed_browser.tabopen(first.url(), background=False)
+    other.show()
+    loaded(foreign, title)
+    objects.qapp.setActiveWindow(host)
+    run('space-create Home/Research')
+    run('space-create Work/Research')
+    for tab, path in ((copy, 'Home/Research'), (notes, 'Work/Research'), (first, 'Work/Research')):
+        tabs.setCurrentWidget(tab)
+        run('space-add ' + path)
+    objects.qapp.processEvents()
+    assert list(browser.widgets()) == [first, copy, notes]
+    run('space-toggle Work')
+
+    search(Qt.Key.Key_A, 'mirror')
+    press(Qt.Key.Key_Down)
+    tabs.tabBar().moveTab(1, 0)
+    press(Qt.Key.Key_Return)
+    assert list(browser.widgets()) == [copy, first, notes] and tabs.currentWidget() is copy
+    assert objects.qapp.activeWindow() is host
+    print('Tabs: moved copy in this window')
+
+    search(Qt.Key.Key_S, 'work/research')
+    press(Qt.Key.Key_Return)
+    assert tabs.currentWidget() is first and tabs.count() == 3
+    print('Spaces: first member of Work/Research')
+
+    search(Qt.Key.Key_P, 'space-create')
+    press(Qt.Key.Key_Return)
+    assert host.status.cmd.text() == ':space-create ' and host.status.cmd.hasFocus()
+    press(Qt.Key.Key_Escape)
+
+    search(Qt.Key.Key_P, 'malgarin-new-tab')
+    press(Qt.Key.Key_Return)
+    new = tabs.currentWidget()
+    assert new not in (first, copy, notes) and tabs.count() == 4
+    loaded(new, 'Notes')
+    print('Commands: one foreground tab')
+
+    target = os.environ['MALGARIN_TARGET']
+    search(Qt.Key.Key_L, target)
+    press(Qt.Key.Key_Return)
+    loaded(new, 'Test title')
+    assert tabs.currentWidget() is new and tabs.count() == 4
+    print('Address:', new.url().toString())
+
+    modes = modeman.instance(host.win_id)
+    view = new.findChild(QWebEngineView)
+    for key in (Qt.Key.Key_A, Qt.Key.Key_S, Qt.Key.Key_P, Qt.Key.Key_L):
+        if modes.mode != usertypes.KeyMode.insert:
+            run('mode-enter insert')
+        assert modes.mode == usertypes.KeyMode.insert
+        search(key, 'cancel')
+        press(Qt.Key.Key_Escape)
+        assert not any(p.isVisible() for p in host.findChildren(QWidget, 'malgarin-navigation'))
+        focus = objects.qapp.focusWidget()
+        assert focus is view or view.isAncestorOf(focus)
+        assert tabs.currentWidget() is new and new.url() == QUrl(target)
+    assert tabs.count() == 4 and list(other.tabbed_browser.widgets()) == [foreign]
+    print('Insert: Escape returned focus to the page for all four shortcuts')
+    quitter.quit_()
+
+
+QTimer.singleShot(0, exercise)
