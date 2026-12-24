@@ -47,7 +47,8 @@ def search(key, text=''):
         assert field.selectedText() == tabs.currentWidget().url().toString()
     for char in text:
         QTest.keyClick(host.windowHandle(), char)
-    assert field.text() == text
+    expected = ':' + text if key == Qt.Key.Key_P else text
+    assert field.text() == expected
     return panel
 
 

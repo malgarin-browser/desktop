@@ -28,6 +28,7 @@ from qutebrowser.misc import editor, guiprocess, objects
 from qutebrowser.completion.models import urlmodel, miscmodels
 from qutebrowser.mainwindow import mainwindow, windowundo
 from qutebrowser.malgarin import transfer
+from qutebrowser.malgarin.commands import tabs as tabpicker
 
 
 class CommandDispatcher:
@@ -915,7 +916,7 @@ class CommandDispatcher:
             for part in index_parts:
                 int(part)
         except ValueError:
-            model = miscmodels.transfer_tabs(self._win_id) if others else miscmodels.tabs()
+            model = miscmodels.tab_matches(self._win_id, others=others)
             model.set_pattern(index)
             if model.count() > 0:
                 index = model.data(model.first_item())
@@ -929,27 +930,23 @@ class CommandDispatcher:
             idx = int(index_parts[1])
         elif len(index_parts) == 1:
             idx = int(index_parts[0])
-            active_win = QApplication.activeWindow()
-            if active_win is None:
-                # Not sure how you enter a command without an active window...
-                raise cmdutils.CommandError(
-                    "No window specified and couldn't find active window!")
-            assert isinstance(active_win, mainwindow.MainWindow), active_win
-            win_id = active_win.win_id
+            win_id = self._win_id
         else:
             raise utils.Unreachable(index_parts)
 
-        if win_id not in objreg.window_registry:
+        tabbed_browser = tabpicker.compatible_browser(self._win_id, win_id)
+        if tabbed_browser is None:
             raise cmdutils.CommandError(
                 "There's no window with id {}!".format(win_id))
 
-        tabbed_browser = objreg.get('tabbed-browser', scope='window',
-                                    window=win_id)
         if not 0 < idx <= tabbed_browser.widget.count():
             raise cmdutils.CommandError(
                 "There's no tab with index {}!".format(idx))
 
-        return (tabbed_browser, tabbed_browser.widget.widget(idx-1))
+        tab = tabbed_browser.widget.widget(idx - 1)
+        if tab.pending_removal:
+            raise cmdutils.CommandError("That tab is no longer available.")
+        return tabbed_browser, tab
 
     @cmdutils.register(instance='command-dispatcher', scope='window',
                        maxsplit=0)

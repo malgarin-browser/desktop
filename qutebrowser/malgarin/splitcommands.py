@@ -7,11 +7,14 @@ import itertools
 import re
 
 from qutebrowser.qt import sip
-from qutebrowser.qt.core import QObject, QUrl
+from qutebrowser.qt.core import QObject
 from qutebrowser.qt.widgets import QMenu
 
 from qutebrowser.api import cmdutils
-from qutebrowser.malgarin.closed import tab_title
+from qutebrowser.completion.models import listcategory
+from qutebrowser.malgarin.commands.models import PickerModel, TabResult, tab_address
+from qutebrowser.malgarin.commands.tabs import tab_metadata
+from qutebrowser.malgarin.sidebar.labels import tab_logo
 from qutebrowser.malgarin.splits import SplitController
 from qutebrowser.utils import message, objreg
 
@@ -28,32 +31,45 @@ def _eligible(splits, indices):
             yield index, tab
 
 
-def _choices(splits, *, menu=False):
+def _choices(splits, *, results=None):
     tabs = splits.tabs
+    if results is not None:
+        ink = objreg.get('malgarin-window', scope='window', window=splits.parent().win_id).profile.ink
     for index, tab in _eligible(splits, range(tabs.count())):
-        # Deferred sessions expose saved metadata without selecting or waking the page.
-        url = tab.url()
-        if url.isEmpty():
-            url = tab.url(requested=True)
-        title = tab_title(tabs.page_title(index), url)
-        label = f'{index + 1}  {title}'
-        if not menu:
-            group = splits.spaces.group(tab)
-            path = group.path if group else 'Loose pins' if tab.data.pinned else 'Unpinned tabs'
-            address = (url.scheme() + ':…' if url.scheme() in ('data', 'javascript')
-                       else url.toDisplayString(QUrl.UrlFormattingOption.RemoveUserInfo))
-            label += f'  ·  {path}  ·  {address}'
-        yield f'@tab/{tab.tab_id}', label
+        url, title = tab_metadata(tabs, index, tab)
+        key = f'@tab/{tab.tab_id}'
+        if results is None:
+            yield key, f'{index + 1}  {title}'
+            continue
+        group = splits.spaces.group(tab)
+        path = group.path if group else 'Loose pins' if tab.data.pinned else 'Unpinned tabs'
+        address = tab_address(url)
+        results[key] = TabResult(
+            title, f'{path}  ·  {address}' if address else path,
+            tab_logo(tab, ink), tab.data.sleeping, badges=(f'#{index + 1}',))
+        yield key, f'{index + 1} {title} {path} {address}'
 
 
 def _model(splits):
-    from qutebrowser.completion.models import completionmodel, listcategory
+    source = splits.tabs.currentWidget()
 
-    # Keep all searchable terms together so words can match across fields.
-    # Only the hidden first column is inserted into the command.
-    model = completionmodel.CompletionModel(column_widths=(0, 100))
-    category = listcategory.ListCategory('Split to the right', _choices(splits), sort=False)
+    def resolve(key):
+        if (source is None or sip.isdeleted(source) or source.pending_removal or
+                source.win_id not in objreg.window_registry or splits.tabs.currentWidget() is not source):
+            raise cmdutils.CommandError('The tab to split is no longer current.')
+        _by_id(source, key)
+        return key
+
+    empty = 'No eligible split partners in this window'
+    if source is not None and splits.partner(source) is not None:
+        empty = 'Already split · use :split-separate first'
+    results = {}
+    label = 'Split to the right'
+    # Search across all terms in the hidden column, never the stable action token.
+    category = listcategory.ListCategory(label, _choices(splits, results=results), sort=False)
     category.setFilterKeyColumn(1)
+    model = PickerModel(column_widths=(100, 0), results=results, resolve=resolve,
+                        labels=(label, empty, 'No matching split partners' if results else empty))
     model.add_category(category)
     return model
 
@@ -99,7 +115,7 @@ class SplitCommands(QObject):
                        no_cmd_split=True, no_replace_variables=True)
     @cmdutils.argument('query', completion=_complete)
     def tab_split(self, query: str = ''):
-        """Show another open tab to the right of the current tab.
+        """Split with a neighbor, a numbered tab, or a tab matching a title, address or folder.
 
         Args:
             query: One-based tab number or words from a title, address or Space.
@@ -181,7 +197,7 @@ def show_menu(window, pos):
         menu.addAction('Focus other pane', functools.partial(run, commands.split_focus))
         menu.addAction('Separate tabs', functools.partial(run, commands.split_separate))
     else:
-        for token, label in _choices(splits, menu=True):
+        for token, label in _choices(splits):
             action = functools.partial(commands.tab_split, token)
             menu.addAction(label.replace('&', '&&'), functools.partial(run, action))
         if menu.isEmpty():

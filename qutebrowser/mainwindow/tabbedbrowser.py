@@ -8,6 +8,7 @@ import os
 import signal
 import collections
 import functools
+import itertools
 import weakref
 import datetime
 import dataclasses
@@ -29,6 +30,9 @@ from qutebrowser.utils import (log, usertypes, utils, qtutils,
 from qutebrowser.misc import quitter, objects, sessions
 
 
+_closed_sequence = itertools.count(1)
+
+
 @dataclasses.dataclass
 class _UndoEntry(transfer.TabState):
 
@@ -38,6 +42,8 @@ class _UndoEntry(transfer.TabState):
     active: bool = False
     created_at: datetime.datetime = dataclasses.field(
         default_factory=datetime.datetime.now)
+    closed_key: str = dataclasses.field(
+        init=False, compare=False, default_factory=lambda: f'@close/{next(_closed_sequence)}')
 
 
 UndoStackType = MutableSequence[MutableSequence[_UndoEntry]]

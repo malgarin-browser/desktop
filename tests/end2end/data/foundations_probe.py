@@ -60,10 +60,18 @@ def exercise():
         QTest.qWait(10)
     assert not rail.isVisible()
     QTest.keyClick(window.windowHandle(), Qt.Key.Key_Colon)
+    cmd = window.status.cmd
+    assert cmd.hasFocus() and cmd.panel.isVisible() and not window.status.isVisible()
+    assert window.rect().contains(cmd.panel.surface.geometry())
+    assert cmd.panel.surface.rect().contains(cmd.geometry())
+    QTest.keyClick(window.windowHandle(), Qt.Key.Key_Escape)
+    assert not cmd.panel.isVisible()
+    # Find still uses the configured status position on a compact window.
+    QTest.keyClick(window.windowHandle(), Qt.Key.Key_Slash)
     assert window.status.isVisible() and window.status.y() == 0
     QTest.keyClick(window.windowHandle(), Qt.Key.Key_Escape)
     assert not window.status.isVisible()
-    print('Compact: ordered pages, full-width page, timed left overlay and top command')
+    print('Compact: ordered pages, full-width page, timed left overlay, command palette and top find')
 
     private = MainWindow(private=True)
     private.tabbed_browser.tabopen(QUrl('about:blank'))

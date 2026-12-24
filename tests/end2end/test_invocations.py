@@ -375,7 +375,7 @@ def test_malgarin_foundations(short_tmpdir, run_malgarin):
     for n in (1, 2, 3):
         (Path(str(short_tmpdir)) / f'{n}.html').write_text(f'<title>{n}</title>', encoding='utf-8')
     report = run_malgarin(command)
-    assert 'Compact: ordered pages, full-width page, timed left overlay and top command' in report
+    assert 'Compact: ordered pages, full-width page, timed left overlay, command palette and top find' in report
     assert 'Desktop link: first tab in regular window' in report
     report = run_malgarin('--override-restore', command, extra_env={'MALGARIN_UPGRADE': '1'})
     assert 'Saved profile: fixed right rail, bottom status and opaque window' in report
@@ -947,6 +947,22 @@ def test_malgarin_search(server, run_malgarin):
     assert 'Editor: Cove, shortcuts, providers, answers and focus' in report
     assert 'Actions: literal links, split, Glance, reordered and closed tabs' in report
     assert 'Search: private input, rapid edits, ranking and cancellation' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_commands(run_malgarin):
+    """Use the native editor and resolve picker actions only in the owning window."""
+    probe = Path(__file__).resolve().parent / 'data' / 'commands_probe.py'
+    report = run_malgarin('--set', 'statusbar.show', 'never', '--set', 'completion.delay', '0',
+                          '--set', 'malgarin.close_notification', 'false',
+                          'about:blank', f':config-source "{probe}"')
+    assert 'Commands: native focus, arguments, flags, aliases, scrolling and mode changes' in report
+    assert 'Tabs: moved, closed and deleted selections stayed bound to their pages' in report
+    assert 'Closed: source window, grouped undo, stack rotation, eviction and privacy' in report
+    assert 'Trails: branch badges, hidden IDs, double-click, empty and private' in report
 
 
 @pytest.mark.linux

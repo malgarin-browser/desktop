@@ -14,8 +14,9 @@ from qutebrowser.browser import browsertab
 from qutebrowser.config import config, stylesheet
 from qutebrowser.keyinput import modeman
 from qutebrowser.malgarin import icons, status
+from qutebrowser.malgarin.commands.editor import Editor
 from qutebrowser.utils import usertypes, log, objreg, utils
-from qutebrowser.mainwindow.statusbar import (backforward, command,
+from qutebrowser.mainwindow.statusbar import (backforward,
                                               keystring, percentage,
                                               tabindex, textbase, clock, searchmatch)
 
@@ -177,7 +178,7 @@ class StatusBar(QWidget):
         self._hbox.addLayout(self._stack)
         self._stack.setContentsMargins(0, 0, 0, 0)
 
-        self.cmd = command.Command(private=private, win_id=win_id)
+        self.cmd = Editor(private=private, win_id=win_id)
         self._stack.addWidget(self.cmd)
         objreg.register('status-command', self.cmd, scope='window',
                         window=win_id)
@@ -380,8 +381,14 @@ class StatusBar(QWidget):
 
     def _show_cmd_widget(self):
         """Show command widget instead of temporary text."""
+        if self.cmd.prefix() == ':':
+            return  # The command palette owns this prefix; Find stays here.
+        if self._stack.indexOf(self.cmd) < 0:
+            self._stack.addWidget(self.cmd)
+            self.cmd.restore_style()
         self._stack.setCurrentWidget(self.cmd)
         self.show()
+        self.cmd.setFocus()
 
     def _hide_cmd_widget(self):
         """Show temporary text instead of command widget."""

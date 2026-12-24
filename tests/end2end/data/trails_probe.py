@@ -58,7 +58,7 @@ def exercise(home):
     source.run_js_async("document.title = 'Edited ;; tab-close'")
     yield
     rows = list(trails.rows())
-    print('Branches:', [title for _, title, _ in rows])
+    print('Branches:', [prefix + title for _, title, _, prefix in rows])
     run('trail')
     window.status.cmd.insert('Edited')
     objects.qapp.processEvents()
@@ -73,7 +73,7 @@ def exercise(home):
     branch = list(trails.rows())
     child = branch[-1]
     print('Copy:', branch[:-1] == rows, child[0] != first[0], child[2] == first[2],
-          child[1] == '   └─ First')
+          child[1] == 'First' and child[3] == '   └─ ')
     run('trail first.html')
     yield
     earlier = widget.currentWidget()

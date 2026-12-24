@@ -4028,6 +4028,7 @@ bindings.default:
       ",m": malgarin-theme
       ",s": theme dark
       ",g": glance
+      ",u": cmd-set-text -s :recently-closed
       ",t": cmd-set-text -s :trail
       ",v": tab-split
       ",V": cmd-set-text -s :tab-split

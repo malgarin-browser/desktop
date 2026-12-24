@@ -12,6 +12,7 @@ from qutebrowser.config import config, configdata
 from qutebrowser.utils import objreg, log, utils
 from qutebrowser.completion.models import completionmodel, listcategory, util
 from qutebrowser.browser import inspector
+from qutebrowser.malgarin.commands import tabs as tabpicker
 
 
 def command(*, info):
@@ -88,67 +89,34 @@ def session(*, info=None):
     return model
 
 
-def _tabs(*, win_id_filter=lambda _win_id: True, add_win_id=True, cur_win_id=None):
-    """Helper to get the completion model for tabs/other_tabs.
-
-    Args:
-        win_id_filter: A filter function for window IDs to include.
-                       Should return True for all included windows.
-        add_win_id: Whether to add the window ID to the completion items.
-        cur_win_id: Window ID to be passed from info.win_id
-    """
-    def delete_tab(data):
-        """Close the selected tab."""
-        if cur_win_id is None:
-            win_id, tab_index = data[0].split('/')
-        else:
-            win_id = cur_win_id
-            tab_index = data[0]
-
-        tabbed_browser = objreg.get('tabbed-browser', scope='window',
-                                    window=int(win_id))
-        tabbed_browser.on_tab_close_requested(int(tab_index) - 1)
-
-    model = completionmodel.CompletionModel(column_widths=(6, 40, 46, 8))
+def tab_matches(origin, *, others=False, local=False, render=False):
+    """Use the same window scope and searchable rows for completion and typed Enter."""
+    rows = tabpicker.TabRows(origin, local=local, render=render)
+    model = rows.model()
 
     tabs_are_windows = config.val.tabs.tabs_are_windows
     # list storing all single-tabbed windows when tabs_are_windows
     windows: list[tuple[str, str, str, str]] = []
 
     for win_id in objreg.window_registry:
-        if not win_id_filter(win_id):
+        if (local and win_id != origin) or (others and win_id == origin):
             continue
-
-        tabbed_browser = objreg.get('tabbed-browser', scope='window',
-                                    window=win_id)
-        if tabbed_browser.is_shutting_down:
+        tabbed_browser = tabpicker.compatible_browser(origin, win_id)
+        if tabbed_browser is None:
             continue
-        tab_entries: list[tuple[str, str, str, str]] = []
-        for idx in range(tabbed_browser.widget.count()):
-            tab = tabbed_browser.widget.widget(idx)
-            tab_str = ("{}/{}".format(win_id, idx + 1) if add_win_id
-                       else str(idx + 1))
-
-            pid = tab.renderer_process_pid()
-
-            tab_entries.append((
-                tab_str,
-                tab.url().toDisplayString(),
-                tabbed_browser.widget.page_title(idx),
-                "" if pid is None else f"PID {pid}",
-            ))
+        tab_entries = rows.entries(win_id, tabbed_browser.widget)
 
         if tabs_are_windows:
-            windows += tab_entries
+            windows.extend(tab_entries)
         else:
-            title = str(win_id) if add_win_id else "Tabs"
+            title = rows.heading(win_id)
             cat = listcategory.ListCategory(
-                title, tab_entries, delete_func=delete_tab, sort=False)
+                title, tab_entries, delete_func=rows.delete, sort=False)
             model.add_category(cat)
 
     if tabs_are_windows:
         win = listcategory.ListCategory(
-            "Windows", windows, delete_func=delete_tab, sort=False)
+            "Windows", windows, delete_func=rows.delete, sort=False)
         model.add_category(win)
 
     return model
@@ -159,8 +127,7 @@ def tabs(*, info=None):
 
     Used for the tab-select command (and others).
     """
-    utils.unused(info)
-    return _tabs()
+    return tab_matches(info.win_id if info is not None else None, render=info is not None)
 
 
 def other_tabs(*, info):
@@ -168,26 +135,12 @@ def other_tabs(*, info):
 
     Used for the tab-take command.
     """
-    return transfer_tabs(info.win_id)
-
-
-def transfer_tabs(destination):
-    """Limit both tab-take completion and typed matches to compatible sources."""
-    target = objreg.get('tabbed-browser', scope='window', window=destination)
-
-    def compatible(win_id):
-        if win_id == destination:
-            return False
-        source = objreg.get('tabbed-browser', scope='window', window=win_id)
-        return bool(source.is_private) == bool(target.is_private)
-
-    return _tabs(win_id_filter=compatible)
+    return tab_matches(info.win_id, others=True)
 
 
 def tab_focus(*, info):
     """A model to complete on open tabs in the current window."""
-    model = _tabs(win_id_filter=lambda win_id: win_id == info.win_id,
-                  add_win_id=False, cur_win_id=info.win_id)
+    model = tab_matches(info.win_id, local=True)
 
     special = [
         ("last", "Focus the last-focused tab"),
@@ -200,24 +153,8 @@ def tab_focus(*, info):
 
 
 def window(*, info):
-    """A model to complete on all open windows."""
-    model = completionmodel.CompletionModel(column_widths=(6, 30, 64))
-
-    windows = []
-
-    for win_id in objreg.window_registry:
-        if win_id == info.win_id:
-            continue
-        tabbed_browser = objreg.get('tabbed-browser', scope='window',
-                                    window=win_id)
-        tab_titles = (tab.title() for tab in tabbed_browser.widgets())
-        windows.append(("{}".format(win_id),
-                        objreg.window_registry[win_id].windowTitle(),
-                        ", ".join(tab_titles)))
-
-    model.add_category(listcategory.ListCategory("Windows", windows))
-
-    return model
+    """A model to complete on compatible destination windows."""
+    return tabpicker.destinations(info.win_id)
 
 
 def inspector_position(*, info):

@@ -37,6 +37,7 @@ _LABELS = {
     'malgarin-theme': 'Choose Malgarin theme',
     'theme dark': 'Toggle dark appearance for this website',
     'glance': 'Preview a link in Glance',
+    'cmd-set-text -s :recently-closed': 'Search recently closed tabs',
     'cmd-set-text -s :trail': 'Search this Trail',
     'tab-split': 'Split with a nearby compatible tab',
     'cmd-set-text -s :tab-split': 'Choose a tab to split with',

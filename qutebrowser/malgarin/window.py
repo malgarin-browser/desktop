@@ -154,7 +154,7 @@ class MalgarinWindow(QObject):
         cmdutils.check_exclusive((tab, spaces, commands, switch), 'tscw')
         scope = ('commands' if commands else 'spaces' if spaces else 'tabs' if switch
                  else 'quickmarks' if quickmarks else 'all')
-        self._navigate(scope, edit=edit, tab=tab)
+        self.navigate(scope, edit=edit, tab=tab)
 
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
@@ -168,11 +168,10 @@ class MalgarinWindow(QObject):
                 tray.toggle()
             tray.focus_search()
             return
-        self._navigate('tabs')
+        self.navigate('tabs')
 
     def _prepare_overlay(self) -> None:
         """Release the window's previous keyboard handler before opening another overlay."""
-        from qutebrowser.malgarin.commandpalette import CommandPalette
         from qutebrowser.malgarin.glance import Glance
         from qutebrowser.malgarin.navigation import Navigation
 
@@ -185,20 +184,19 @@ class MalgarinWindow(QObject):
         for menu in self._window.findChildren(appearance.AppearanceMenu):
             menu.close()
         self._window.findChild(Glance).cancel()
-        for previous in self._window.findChildren(CommandPalette):
-            previous.dismiss()
         for previous in self._window.findChildren(Navigation):
             previous.dismiss()
 
-    def _navigate(self, scope: str, *, edit: bool = False, tab: bool = False) -> None:
+    def navigate(self, scope: str, *, edit: bool = False, tab: bool = False) -> None:
         from qutebrowser.malgarin.navigation import Navigation
 
         if self._window._tab_area.cove is not None:
             self._window._tab_area.cove.tray.dismiss()
         self._prepare_overlay()
         if scope == 'commands':
-            from qutebrowser.malgarin.commandpalette import CommandPalette
-            CommandPalette(self._window)
+            cmd = self._window.status.cmd
+            cmd.cmd_set_text(':')
+            cmd.prompt_arguments = True
         else:
             Navigation(self._window, scope, edit=edit, tab=tab)
 
