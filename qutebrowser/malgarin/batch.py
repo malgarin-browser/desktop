@@ -18,7 +18,6 @@ class _Run:
     ordinal: int  # Number of unmoved native tabs before the run.
     previous: ref | None
     following: ref | None = None
-    between_partners: bool = False
 
 
 class Positions:
@@ -42,7 +41,6 @@ class Positions:
             elif not tab.pending_removal:
                 if run is not None:
                     run.following = ref(tab)
-                    run.between_partners = previous is not None and spaces.splits.partner(previous) is tab
                     if wanted is None:
                         break
                     run = None
@@ -75,10 +73,7 @@ class Positions:
                 gap = min(run.ordinal, len(siblings))
             if 0 < gap < len(siblings):
                 left, right = siblings[gap - 1], siblings[gap]
-                # Don't break a newer adjacent split. Native pairs need not
-                # be contiguous, though: preserve a pre-existing gap in one.
-                original = run.between_partners and previous is left and following is right
-                if not original and spaces.splits.partner(left) is right:
+                if spaces.splits.group_partner(left) is right:
                     gap += 1 if after else -1
             # If anchors crossed during a manual reorder, keep the restored
             # runs in native order. A wholly stale run must not constrain them.

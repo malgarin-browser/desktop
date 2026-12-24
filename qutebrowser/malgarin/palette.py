@@ -45,7 +45,7 @@ class Ink:
 
     """Reference surfaces and contrast pairs for Malgarin-painted controls."""
 
-    def __init__(self, raw: str, *, light: bool) -> None:
+    def __init__(self, raw: str, *, light: bool, desktop: dict[str, str] | None = None) -> None:
         self.light = light
         self.custom = raw.lower() != DEFAULT_ACCENT
         self.top, self.base, self.foot = (('#fafbfd', '#f5f7fa', '#eef2f7') if light else
@@ -57,10 +57,9 @@ class Ink:
         self.field, self.track = ('#ffffff', '#d9e3ee') if light else ('#121a24', '#364352')
         self.danger, self.gold = ('#b43835', '#915909') if light else ('#ffaaa2', '#f4cd8d')
         self.violet = '#6548a7' if light else '#c5b1fc'
+        self.native = _native(self, desktop)
 
-
-def defaults(ink: Ink, desktop: dict[str, str] | None = None) -> dict[str, str | list[str]]:
-    """Map the desktop palette to native Qt roles, never to website settings."""
+def _native(ink: Ink, desktop: dict[str, str] | None) -> dict[str, str]:
     # The bundled desktop palette is dark. Fill in missing light colors from
     # Ink instead, so partial themes never put dark text on a dark panel.
     if ink.light:
@@ -69,8 +68,12 @@ def defaults(ink: Ink, desktop: dict[str, str] | None = None) -> dict[str, str |
                   'red': ink.danger, 'yellow': ink.gold, 'green': '#28663b'}
     else:
         source = desktoptheme.BUNDLED
-    if desktop:
-        source = source | desktop
+    return source | desktop if desktop else source
+
+
+def defaults(ink: Ink) -> dict[str, str | list[str]]:
+    """Map the desktop palette to native Qt roles, never to website settings."""
+    source = ink.native
     base, panel, text = source['background'], source['lighter_background'], source['foreground']
     rule, selected = source['muted'], source['selection']
     danger, warning, success = source['red'], source['yellow'], source['green']

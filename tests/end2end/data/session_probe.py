@@ -44,7 +44,7 @@ def legacy():
     groups = window.findChild(Spaces)
     pair = groups.splits.showing
     assert pair.left is left and pair.right is right and pair.active is right
-    assert tabs.currentWidget() is right and pair.ratio == 0.37
+    assert tabs.currentWidget() is right and pair.ratio == 0.37 and not pair.coupled
     assert groups.group(left).path == 'Projects' and groups.group(right).path == 'Projects/Reading'
     assert groups.group(dormant).path == 'Projects/Reading'
     assert groups.find('Projects/Reading').folded

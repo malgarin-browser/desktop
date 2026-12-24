@@ -65,7 +65,7 @@ class Filing:
         self.partners.pop(tab, None)
 
     def undo(self, spaces):
-        if any(spaces.splits.partner(tab) is not mate or tab.pending_removal
+        if any(spaces.splits.group_partner(tab) is not mate or tab.pending_removal
                for tab, mate in self.partners.items()):
             raise cmdutils.CommandError('The filed tabs or their split partners have changed.')
         if self.old_rows is not None:
@@ -78,10 +78,13 @@ class Filing:
         spaces._apply(self.before, positions=self.positions)
 
 
-def place(tabs, pages, neighbor, after):
-    """Move only the requested pages; each move changes the next native index."""
-    if neighbor is None:
-        return
+def place(spaces, pages, neighbor, after):
+    """Move native pages to the outer edge of the destination row."""
+    tabs = spaces.tabs
+    other = spaces.splits.group_partner(neighbor)
+    if other is not None and (tabs.indexOf(other) > tabs.indexOf(neighbor)) == after:
+        neighbor = other
+    moved = False
     bar = tabs.tab_bar()
     for tab in reversed(pages) if after else pages:
         index = tabs.indexOf(tab)
@@ -89,3 +92,5 @@ def place(tabs, pages, neighbor, after):
         target = edge - (index < edge)
         if index != target:
             bar.moveTab(index, target)
+            moved = True
+    return moved

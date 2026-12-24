@@ -31,7 +31,7 @@ def test_no_toml_reader(monkeypatch, tmp_path):
     path = tmp_path / 'colors.toml'
     path.write_text('foreground = "#000000"', encoding='utf-8')
     monkeypatch.setattr(desktoptheme, 'tomllib', None)
-    roles = palette.defaults(palette.Ink('#8ae4d6', light=False), desktoptheme._overrides(path))
+    roles = palette.defaults(palette.Ink('#8ae4d6', light=False, desktop=desktoptheme._overrides(path)))
     assert roles['colors.statusbar.normal.fg'] == '#a9b1d6'
     assert roles['colors.tabs.selected.odd.bg'] == '#233e43'
 

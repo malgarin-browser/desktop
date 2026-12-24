@@ -60,7 +60,7 @@ def check_split(left, right):
     assert focus is right or right.isAncestorOf(focus)
     assert {tab for tab in all_tabs() if tab.isVisible()} == {left, right}
     handle = left.parentWidget().findChild(SplitHandle)
-    assert handle.isVisible() and left.x() < handle.x() < right.x()
+    assert handle.isVisible() and right.x() - left.geometry().right() == handle.GAP + 1
     assert abs(left.width() / (left.width() + right.width()) - 0.64) < 0.01
 
 
@@ -121,10 +121,13 @@ def save():
 
 def restore():
     assert tabs.count() == 5
-    sleeper, = [tab for tab in all_tabs() if tab.data.sleeping]
+    sleeper, = [tab for tab in all_tabs() if tab.url() == url('sleep')]
+    assert sleeper.data.sleeping
     starts = QSignalSpy(page(sleeper).loadStarted)
     first, = [tab for tab in all_tabs() if spaces.group(tab) is spaces.find('Parent/One')]
     second, = [tab for tab in all_tabs() if spaces.group(tab) is spaces.find('Two')]
+    for copy in (first, second):
+        assert copy.data.sleeping == (os.environ['MALGARIN_LAZY'] == 'true')
     assert spaces.find('Parent') and spaces.find('Empty').folded
     assert not any(spaces.group(tab) is spaces.find('Empty') for tab in all_tabs())
     right = tabs.currentWidget()

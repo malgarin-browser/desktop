@@ -50,6 +50,26 @@ class SpaceCommands(QObject):
         super().__init__(window)
         self.spaces = window.findChild(Spaces)
 
+    @cmdutils.register(instance='malgarin-spaces', scope='window')
+    def pinned_tab_focus(self, number: int):
+        """Select a pinned tab, counting a split only at its active pane.
+
+        Args:
+            number: One-based pin position, including folded and overflow pins.
+        """
+        tabs = self.spaces.tabs
+        if number < 1:
+            raise cmdutils.CommandError('Pinned tab numbers start at 1.')
+        ordinal = 0
+        for index in range(tabs.count()):
+            tab = tabs.widget(index)
+            if tab.data.pinned and self.spaces.splits.rail_visible(tab):
+                ordinal += 1
+                if ordinal == number:
+                    tabs.setCurrentIndex(index)
+                    return
+        raise cmdutils.CommandError(f'No pinned tab #{number} in this window.')
+
     @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0)
     def pin_rows(self, sizes: str = ''):
         """Show or set loose pins per row in the Sidebar.
@@ -81,7 +101,7 @@ class SpaceCommands(QObject):
                        no_cmd_split=True, no_replace_variables=True)
     @cmdutils.argument('path', completion=_complete)
     def space_add(self, path: str):
-        """Pin and file the current tab or split in a Space without renumbering tabs.
+        """Pin and file the current tab or coupled split in a Space without renumbering tabs.
 
         Args:
             path: An existing Space path.
@@ -90,7 +110,7 @@ class SpaceCommands(QObject):
 
     @cmdutils.register(instance='malgarin-spaces', scope='window')
     def space_remove(self):
-        """Remove the current tab or split from Spaces, keeping its tabs pinned."""
+        """Remove the current tab or coupled split from Spaces, keeping its tabs pinned."""
         self.spaces.file((self.spaces.tabs.currentWidget(),), None)
 
     @cmdutils.register(instance='malgarin-spaces', scope='window',
@@ -164,7 +184,8 @@ class SpaceCommands(QObject):
         """Toggle a tab mark or add a range without changing the current page.
 
         Ctrl-click toggles a mark. Shift-click extends a visible range.
-        Marking either side of a split selects both tabs.
+        Marking either side of a coupled split selects both tabs.
+        A split made from a pin and an ordinary tab keeps separate marks.
 
         Args:
             numbers: A native tab number (default: current) or list such as `2-5,8`.

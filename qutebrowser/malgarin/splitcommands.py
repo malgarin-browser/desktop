@@ -4,11 +4,14 @@
 
 import functools
 import itertools
+import re
 
-from qutebrowser.qt.core import QObject
+from qutebrowser.qt import sip
+from qutebrowser.qt.core import QObject, QUrl
 from qutebrowser.qt.widgets import QMenu
 
 from qutebrowser.api import cmdutils
+from qutebrowser.malgarin.closed import tab_title
 from qutebrowser.malgarin.splits import SplitController
 from qutebrowser.utils import message, objreg
 
@@ -20,49 +23,68 @@ def _eligible(splits, indices):
         return
     for index in indices:
         tab = tabs.widget(index)
-        if tab is not current and not tab.pending_removal and splits.partner(tab) is None:
+        if (tab is not current and not tab.pending_removal and
+                splits.partner(tab) is None and splits.compatible(current, tab)):
             yield index, tab
 
 
-def _choices(splits):
+def _choices(splits, *, menu=False):
     tabs = splits.tabs
     for index, tab in _eligible(splits, range(tabs.count())):
-        yield f'@tab/{tab.tab_id}', str(index + 1), tabs.page_title(index) or 'Untitled'
+        # Deferred sessions expose saved metadata without selecting or waking the page.
+        url = tab.url()
+        if url.isEmpty():
+            url = tab.url(requested=True)
+        title = tab_title(tabs.page_title(index), url)
+        label = f'{index + 1}  {title}'
+        if not menu:
+            group = splits.spaces.group(tab)
+            path = group.path if group else 'Loose pins' if tab.data.pinned else 'Unpinned tabs'
+            address = (url.scheme() + ':…' if url.scheme() in ('data', 'javascript')
+                       else url.toDisplayString(QUrl.UrlFormattingOption.RemoveUserInfo))
+            label += f'  ·  {path}  ·  {address}'
+        yield f'@tab/{tab.tab_id}', label
 
 
-def _complete(*, info):
+def _model(splits):
     from qutebrowser.completion.models import completionmodel, listcategory
 
-    commands = objreg.get('malgarin-splits', scope='window', window=info.win_id)
-    # The first column supplies the command argument, even after a reorder.
-    model = completionmodel.CompletionModel(column_widths=(0, 8, 92))
-    model.add_category(listcategory.ListCategory('Split with', _choices(commands.splits), sort=False))
+    # Keep all searchable terms together so words can match across fields.
+    # Only the hidden first column is inserted into the command.
+    model = completionmodel.CompletionModel(column_widths=(0, 100))
+    category = listcategory.ListCategory('Split to the right', _choices(splits), sort=False)
+    category.setFilterKeyColumn(1)
+    model.add_category(category)
     return model
 
 
-def _target(splits, number):
+def _complete(*, info):
+    commands = objreg.get('malgarin-splits', scope='window', window=info.win_id)
+    return _model(commands.splits)
+
+
+def _neighbor(splits, source):
     tabs = splits.tabs
-    if not number:
-        index = tabs.currentIndex()
-        indices = itertools.chain(range(index + 1, tabs.count()), range(index - 1, -1, -1))
-    elif number.startswith('@tab/'):
-        for index, tab in _eligible(splits, range(tabs.count())):
-            if number == f'@tab/{tab.tab_id}':
-                return tab
-        raise cmdutils.CommandError('The selected tab is no longer available to split.')
-    else:
-        if not number.isascii() or not number.isdigit():
-            raise cmdutils.CommandError('Use a tab number, e.g. :tab-split 2.')
-        try:
-            index = int(number) - 1
-        except ValueError:
-            raise cmdutils.CommandError('Tab number too large.') from None
-        if not 0 <= index < tabs.count():
-            raise cmdutils.CommandError('No such tab in this window.')
-        indices = (index,)
-    for index, tab in _eligible(splits, indices):
-        return tab
-    raise cmdutils.CommandError('Choose two different, unpaired tabs in this window.')
+    index = tabs.currentIndex()
+    indices = itertools.chain(range(index + 1, tabs.count()), range(index - 1, -1, -1))
+    fallback = None
+    for _, tab in _eligible(splits, indices):
+        if tab.data.pinned == source.data.pinned:
+            return tab
+        if fallback is None:
+            fallback = tab
+    if fallback is None:
+        raise cmdutils.CommandError('No eligible split partner. Open another tab first.')
+    return fallback
+
+
+def _by_id(source, token):
+    registry = objreg.get('tab-registry', scope='window', window=source.win_id)
+    match = re.fullmatch(r'@tab/([0-9]{1,20})', token)
+    tab = registry.get(int(match[1])) if match else None
+    if tab is None or sip.isdeleted(tab) or tab.pending_removal:
+        raise cmdutils.CommandError('That split partner is no longer in this window.')
+    return tab
 
 
 class SplitCommands(QObject):
@@ -73,16 +95,55 @@ class SplitCommands(QObject):
         super().__init__(window)
         self.splits = window.findChild(SplitController)
 
-    @cmdutils.register(instance='malgarin-splits', scope='window')
-    @cmdutils.argument('number', completion=_complete)
-    def tab_split(self, number: str = ''):
+    @cmdutils.register(instance='malgarin-splits', scope='window', maxsplit=0,
+                       no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('query', completion=_complete)
+    def tab_split(self, query: str = ''):
         """Show another open tab to the right of the current tab.
 
         Args:
-            number: One-based tab number. Defaults to the next available tab,
-                or the previous one if there is none to the right.
+            query: One-based tab number or words from a title, address or Space.
+                Choose among multiple matches with Tab. By default, look right
+                then left, preferring a tab in the same group. Two pinned tabs
+                must share a Space or both be loose pins.
         """
-        self.splits.split(_target(self.splits, number))
+        tabs = self.splits.tabs
+        source = tabs.currentWidget()
+        if source is None or source.pending_removal:
+            raise cmdutils.CommandError('No current tab to split.')
+        if self.splits.partner(source) is not None:
+            raise cmdutils.CommandError('This tab is already split. Use :split-separate first.')
+
+        query = query.strip()
+        if not query:
+            target = _neighbor(self.splits, source)
+        elif query.isascii() and query.isdigit():
+            try:
+                index = int(query) - 1
+            except ValueError:
+                raise cmdutils.CommandError('Tab number too large.') from None
+            if not 0 <= index < tabs.count():
+                raise cmdutils.CommandError('No such tab in this window.')
+            target = tabs.widget(index)
+        else:
+            if not query.startswith('@tab/'):
+                model = _model(self.splits)
+                model.set_pattern(query)
+                count = model.count()
+                if not count:
+                    raise cmdutils.CommandError('No eligible tab matches that title, address or Space.')
+                if count > 1:
+                    from qutebrowser.completion.completionwidget import CompletionView
+
+                    # Enter hides the list. Reuse the fresh results even when
+                    # the completer has cached exactly this command and pattern.
+                    window = self.parent()
+                    window.status.cmd.cmd_set_text(':tab-split ' + query)
+                    window.findChild(CompletionView).set_model(model)
+                    return
+                query = model.first_item().data()
+            target = _by_id(source, query)
+        self.splits.split(target)
 
     @cmdutils.register(instance='malgarin-splits', scope='window')
     def split_focus(self):
@@ -120,10 +181,9 @@ def show_menu(window, pos):
         menu.addAction('Focus other pane', functools.partial(run, commands.split_focus))
         menu.addAction('Separate tabs', functools.partial(run, commands.split_separate))
     else:
-        for token, number, title in _choices(splits):
-            label = f'{number}  {title}'.replace('&', '&&')
+        for token, label in _choices(splits, menu=True):
             action = functools.partial(commands.tab_split, token)
-            menu.addAction(label, functools.partial(run, action))
+            menu.addAction(label.replace('&', '&&'), functools.partial(run, action))
         if menu.isEmpty():
             menu.addAction('Open another unpaired tab to split').setEnabled(False)
     menu.popup(pos)

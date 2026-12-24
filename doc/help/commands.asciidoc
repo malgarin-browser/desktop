@@ -109,6 +109,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<orbit-import,orbit-import>>|Review a workspace import into the current named Orbit profile.
 |<<orbit-open,orbit-open>>|Open the current web page in another profile without closing this tab.
 |<<pin-rows,pin-rows>>|Show or set loose pins per row in the Sidebar.
+|<<pinned-tab-focus,pinned-tab-focus>>|Select a pinned tab, counting a split only at its active pane.
 |<<print,print>>|Print the current/[count]th tab.
 |<<process,process>>|Manage processes spawned by qutebrowser.
 |<<quickmark-add,quickmark-add>>|Add a new quickmark.
@@ -137,7 +138,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<set,set>>|Set an option.
 |<<set-mark,set-mark>>|Set a mark at the current scroll position in the current tab.
 |<<sounding-tabs,sounding-tabs>>|Mute or unmute a sounding tab in this window without switching pages.
-|<<space-add,space-add>>|Pin and file the current tab or split in a Space without renumbering tabs.
+|<<space-add,space-add>>|Pin and file the current tab or coupled split in a Space without renumbering tabs.
 |<<space-clear,space-clear>>|Clear all tab marks in this window.
 |<<space-create,space-create>>|Create a Space and any missing parents in this window.
 |<<space-delete,space-delete>>|Remove a leaf Space and keep its tabs pinned under the parent.
@@ -149,7 +150,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<space-move,space-move>>|Move a Space with its tabs and descendants.
 |<<space-mute,space-mute>>|Mute a Space and its descendants, or unmute if all are muted.
 |<<space-pin,space-pin>>|Pin marked ordinary tabs without moving existing pins out of Spaces.
-|<<space-remove,space-remove>>|Remove the current tab or split from Spaces, keeping its tabs pinned.
+|<<space-remove,space-remove>>|Remove the current tab or coupled split from Spaces, keeping its tabs pinned.
 |<<space-rename,space-rename>>|Rename a Space in place, including the path of each child.
 |<<space-toggle,space-toggle>>|Fold or unfold a Space without switching pages.
 |<<space-undo,space-undo>>|Undo this window's last Space edit, batch filing or pin drop.
@@ -1204,6 +1205,15 @@ Show or set loose pins per row in the Sidebar.
 ==== note
 * This command does not split arguments after the last argument and handles quotes literally.
 
+[[pinned-tab-focus]]
+=== pinned-tab-focus
+Syntax: +:pinned-tab-focus 'number'+
+
+Select a pinned tab, counting a split only at its active pane.
+
+==== positional arguments
+* +'number'+: One-based pin position, including folded and overflow pins.
+
 [[print]]
 === print
 Syntax: +:print [*--preview*] [*--pdf* 'file']+
@@ -1543,7 +1553,7 @@ Mute or unmute a sounding tab in this window without switching pages.
 === space-add
 Syntax: +:space-add 'path'+
 
-Pin and file the current tab or split in a Space without renumbering tabs.
+Pin and file the current tab or coupled split in a Space without renumbering tabs.
 
 ==== positional arguments
 * +'path'+: An existing Space path.
@@ -1629,7 +1639,7 @@ Syntax: +:space-mark ['numbers']+
 
 Toggle a tab mark or add a range without changing the current page.
 
-Ctrl-click toggles a mark. Shift-click extends a visible range. Marking either side of a split selects both tabs.
+Ctrl-click toggles a mark. Shift-click extends a visible range. Marking either side of a coupled split selects both tabs. A split made from a pin and an ordinary tab keeps separate marks.
 
 ==== positional arguments
 * +'numbers'+: A native tab number (default: current) or list such as `2-5,8`.
@@ -1671,7 +1681,7 @@ Pin marked ordinary tabs without moving existing pins out of Spaces.
 
 [[space-remove]]
 === space-remove
-Remove the current tab or split from Spaces, keeping its tabs pinned.
+Remove the current tab or coupled split from Spaces, keeping its tabs pinned.
 
 [[space-rename]]
 === space-rename
@@ -1911,13 +1921,20 @@ The tab index to focus, starting with 1.
 
 [[tab-split]]
 === tab-split
-Syntax: +:tab-split ['number']+
+Syntax: +:tab-split ['query']+
 
 Show another open tab to the right of the current tab.
 
 ==== positional arguments
-* +'number'+: One-based tab number. Defaults to the next available tab, or the previous one if there is none to the right.
+* +'query'+: One-based tab number or words from a title, address or Space. Choose among multiple matches with Tab. By default, look right
+ then left, preferring a tab in the same group. Two pinned tabs
+ must share a Space or both be loose pins.
 
+
+==== note
+* This command does not split arguments after the last argument and handles quotes literally.
+* With this command, +;;+ is interpreted literally instead of splitting off a second command.
+* This command does not replace variables like +\{url\}+.
 
 [[tab-take]]
 === tab-take

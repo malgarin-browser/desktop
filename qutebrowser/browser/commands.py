@@ -869,6 +869,10 @@ class CommandDispatcher:
                 msg += " (use :undo --window to reopen a closed window)"
             raise cmdutils.CommandError(msg)
 
+    def _relative_index(self, offset: int, *, moving: bool = False) -> int:
+        splits = objreg.get('malgarin-splits', scope='window', window=self._win_id).splits
+        return splits.destination(self._current_index(), offset, moving=moving)
+
     @cmdutils.register(instance='command-dispatcher', scope='window')
     @cmdutils.argument('count', value=cmdutils.Value.count)
     def tab_prev(self, count=1):
@@ -877,11 +881,9 @@ class CommandDispatcher:
         Args:
             count: How many tabs to switch back.
         """
-        newidx = self._current_index() - count
+        newidx = self._relative_index(-count)
         if newidx >= 0:
             self._set_current_index(newidx)
-        elif config.val.tabs.wrap:
-            self._set_current_index(newidx % self._count())
         else:
             log.webview.debug("First tab")
 
@@ -893,11 +895,9 @@ class CommandDispatcher:
         Args:
             count: How many tabs to switch forward.
         """
-        newidx = self._current_index() + count
+        newidx = self._relative_index(count)
         if newidx < self._count():
             self._set_current_index(newidx)
-        elif config.val.tabs.wrap:
-            self._set_current_index(newidx % self._count())
         else:
             log.webview.debug("Last tab")
 
@@ -1048,15 +1048,8 @@ class CommandDispatcher:
         """
         if index in ["+", "-"]:
             # relative moving
-            new_idx = self._current_index()
             delta = 1 if count is None else count
-            if index == "-":
-                new_idx -= delta
-            elif index == "+":  # pragma: no branch
-                new_idx += delta
-
-            if config.val.tabs.wrap:
-                new_idx %= self._count()
+            new_idx = self._relative_index(-delta if index == "-" else delta, moving=True)
         else:
             # pylint: disable=else-if-used
             # absolute moving

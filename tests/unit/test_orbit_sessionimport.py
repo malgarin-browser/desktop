@@ -32,9 +32,11 @@ def test_legacy_layout_keeps_indices_and_strips_opaque_data():
         'version': 1,
         'spaces': [{'path': ['Work'], 'tabs': [0], 'collapsed': False},
                    {'path': ['Work', 'Notes'], 'tabs': [1], 'collapsed': True}],
-        'splits': [{'left': 0, 'right': 1, 'active': 1, 'ratio': 0.37}],
+        'splits': [{'left': 0, 'right': 1, 'active': 1, 'ratio': 0.37, 'coupled': False}],
         'sleeping': [],
     }
+    copied, = normalize({'windows': [window]})['windows']
+    assert copied['malgarin-workspace'] == window['malgarin-workspace']
 
 
 def test_folder_preferences_survive_legacy_then_native_copy():
@@ -90,7 +92,8 @@ def test_bad_layout_fragments_do_not_cost_a_sleeping_navigation_stack():
     source['tabs'].append({'active': True, 'history': [{'url': 'about:blank'}]})
     source['malgarin-workspace'] = {
         'version': 1, 'sleeping': [0, True, 2], 'spaces': [{'path': [[]]}],
-        'splits': [{'left': 0, 'right': 1, 'active': 0, 'ratio': 10**500}],
+        'splits': [{'left': 0, 'right': 1, 'active': 0, 'ratio': 10**500},
+                   {'left': 0, 'right': 1, 'active': 0, 'ratio': 0.5, 'coupled': 1}],
     }
     window, = normalize(data)['windows']
     assert window['malgarin-workspace']['sleeping'] == [0]

@@ -53,17 +53,19 @@ def exercise():
 
     # An already-filed tab is marked too. It must not move or become ordinary on undo.
     run('space-mark 2,6')
-    tabs.tab_bar().moveTab(tabs.indexOf(second), 0)
+    tabs.tab_bar().moveTab(tabs.indexOf(first), 0)
+    objects.qapp.processEvents()
+    assert order() == [first, second, a, c, current, existing]
     print('Batch reorder:', spaces.marked == {first, second, existing}, batch.count.text())
     run('space-file Archive')
     print('Batch file:', all(spaces.group(t) is folder and t.data.pinned for t in (first, second, existing)),
           [t for t in order() if t not in (first, second)] == [a, c, current, existing],
           batch.isHidden(), spaces.splits.partner(first) is second)
-    # Move a bystander across the second gap. The two original runs should
-    # return before a and c respectively, not to their old absolute indices.
+    # Move a bystander across an untouched gap. The coupled run should
+    # return before a, without restoring the previous order of the others.
     tabs.tab_bar().moveTab(tabs.indexOf(current), tabs.indexOf(c))
     run('space-undo')
-    print('Batch undo:', order() == [second, a, current, first, c, existing],
+    print('Batch undo:', order() == [first, second, a, current, c, existing],
           all(not t.data.pinned and spaces.group(t) is None for t in (first, second)),
           existing.data.pinned and spaces.group(existing) is folder, tabs.currentWidget() is current)
 

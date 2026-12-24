@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Drive two live, non-adjacent WebEngine tabs through split view."""
+"""Drive two live WebEngine tabs through one movable, focusable split."""
+
+from time import monotonic
 
 from qutebrowser.qt.core import QPoint, Qt, QTimer, QUrl
 from qutebrowser.qt.test import QSignalSpy, QTest
@@ -10,7 +12,7 @@ from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.malgarin.splits import SplitHandle
 from qutebrowser.malgarin.tabstrip import TabStrip
 from qutebrowser.misc import objects, quitter
-from qutebrowser.utils import objreg
+from qutebrowser.utils import objreg, usertypes
 
 
 window, = objreg.window_registry.values()
@@ -22,6 +24,13 @@ tabs = []
 pages = {}
 reloads = []
 left = Qt.MouseButton.LeftButton
+
+
+def until(condition):
+    deadline = monotonic() + 5
+    while not condition():
+        assert monotonic() < deadline, condition
+        QTest.qWait(10)
 
 
 def focused(tab):
@@ -40,12 +49,13 @@ def pair(label, active, ratio=0.35):
     stack = a.parentWidget()
     handle = stack.findChild(SplitHandle)
     rect = stack.contentsRect()
-    cells = [strip.tab_rect(i) for i in range(3)]
-    print(label, 'Sidebar' if strip.sidebar else 'Cove', focused(active), live(tabs),
-          all(cell.isValid() for cell in cells) and not cells[0].intersects(cells[2]),
+    cells = [tab for tab in browser.widgets() if strip.tab_rect(widget.indexOf(tab)).isValid()]
+    print(label, 'Sidebar' if strip.sidebar else 'Cove', focused(active), live([a, c, b]),
+          cells == [active, b],
           a.isVisible() and c.isVisible() and not b.isVisible() and handle.isVisible(),
-          a.x() == rect.left() and a.geometry().right() < c.x() and
-          c.geometry().right() == rect.right() and a.height() == c.height() == rect.height(),
+          a.x() == rect.left() and c.x() - a.geometry().right() == 8 and
+          c.geometry().right() == rect.right() and a.y() == c.y() == rect.top() + 2 and
+          a.geometry().bottom() == c.geometry().bottom() == rect.bottom(),
           abs(a.width() / (a.width() + c.width()) - ratio) < 0.01)
     return handle
 
@@ -66,15 +76,15 @@ def exercise():
     run('tab-focus --no-last 1')
     run('tab-split 3')
     handle = pair('Split:', a, 0.5)
-    start = handle.mapTo(window, handle.rect().center())
+    start = handle.mapTo(window, QPoint(a.width() + 3, handle.height() // 2))
     end = start - QPoint(round(0.15 * handle.parentWidget().width()), 0)
     QTest.mousePress(win, left, pos=start)
     QTest.mouseMove(win, end)
     QTest.mouseRelease(win, left, pos=end)
     pair('Dragged:', a)
-    run('tab-focus --no-last 2')
-    single('Away:', b, tabs)
-    run('tab-focus --no-last 1')
+    run('tab-next')
+    single('Away:', b, [a, c, b])
+    run('tab-prev')
     pair('Back:', a)
     QTest.mouseClick(win, left, pos=c.mapTo(window, c.rect().center()))
     pair('Clicked:', c)
@@ -92,10 +102,45 @@ def exercise():
     QTest.keyClick(win, Qt.Key.Key_Escape)
     run('split-focus')
     pair('Focused:', a)
+    run('tab-move +')
+    objects.qapp.processEvents()
+    assert live([b, a, c]) and focused(a)
+    run('split-focus')
+    run('tab-move -')
+    objects.qapp.processEvents()
+    assert live([a, c, b]) and focused(c)
+    run('tab-next')
+    assert focused(b)
+    run('tab-next')
+    assert focused(c)
+    run('set -t tabs.wrap false')
+    run('tab-prev')
+    assert focused(c)
+    run('tab-next', count=2)
+    assert focused(c)
+    run('tab-focus --no-last 1')
+    assert focused(a)
+    extra = browser.tabopen(QUrl('about:blank'), background=True, idx=1)
+    objects.qapp.processEvents()
+    assert list(browser.widgets()) == [a, c, extra, b] and not extra.isVisible()
+    browser.close_tab(extra, add_undo=False)
+    pair('Moved:', a)
+    QTest.mouseDClick(win, left, pos=handle.mapTo(window, QPoint(a.width() + 3, 100)))
+    pair('Reset:', a, 0.5)
+    ready = []
+    a.run_js_async('document.querySelector("button").focus()', ready.append, world=usertypes.JsWorld.main)
+    until(lambda: ready)
+    run('fake-key <Space>')
+    until(lambda: a.data.fullscreen)
+    assert not c.isVisible() and not handle.isVisible()
+    assert a.geometry() == a.parentWidget().contentsRect() and focused(a)
+    a.run_js_async('document.exitFullscreen()', world=usertypes.JsWorld.main)
+    until(lambda: not a.data.fullscreen)
+    pair('Fullscreen exit:', a, 0.5)
     for name, command in [('Work', 'space-add'), ('Archive', 'space-file')]:
         run(f'space-create {name}')
         if command == 'space-file':
-            run('space-mark 3')
+            run('space-mark 2')
         run(f'{command} {name}')
         group = strip.spaces.find(name)
         print(name, all(strip.spaces.group(t) is group and t.data.pinned for t in (a, c)),
@@ -103,17 +148,27 @@ def exercise():
     run('space-undo')
     print('Undo pair:', all(strip.spaces.group(t) is strip.spaces.find('Work') for t in (a, c)))
     run('space-add Archive')
-    pair('Filed:', a)
+    pair('Filed:', a, 0.5)
     run('split-separate')
-    single('Separate:', a, tabs)
-    run('tab-split 3')
+    single('Separate:', a, [a, c, b])
+    run('tab-split 2')
+    QTest.keyClick(win, Qt.Key.Key_1, Qt.KeyboardModifier.AltModifier)
+    assert focused(a)
     run('tab-close --force')
-    single('Closed active:', c, [b, c])
+    single('Closed active:', c, [c, b])
     print('Survivor filed:', strip.spaces.group(c) is group and c.data.pinned)
+    run('undo')
+    reopened = widget.currentWidget()
+    until(lambda: reopened.title() == 'A')
+    assert list(browser.widgets()) == [reopened, c, b] and focused(reopened)
+    assert strip.spaces.group(reopened) is group and reopened.data.pinned
+    QTest.keyClick(win, Qt.Key.Key_2, Qt.KeyboardModifier.AltModifier)
+    assert focused(c)
+    browser.close_tab(reopened, add_undo=False)
     run('tab-split')
     objects.qapp.processEvents()
     print('Neighbor:', focused(c), b.isVisible() and c.isVisible() and c.x() < b.x())
-    run('tab-close --force', count=1)
+    run('tab-close --force', count=2)
     single('Closed inactive:', c, [c])
     c.run_js_async("document.querySelector('input').value", finish)
 
