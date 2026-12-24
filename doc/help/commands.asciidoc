@@ -158,6 +158,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<tab-select,tab-select>>|Select tab by index or url/title best match.
 |<<tab-split,tab-split>>|Show another open tab to the right of the current tab.
 |<<tab-take,tab-take>>|Take a tab from another window.
+|<<theme,theme>>|Toggle dark appearance for one website without reloading it.
 |<<trail,trail>>|Select an open trail page or reopen a previous step in a new tab.
 |<<unbind,unbind>>|Unbind a keychain.
 |<<undo,undo>>|Re-open the last closed tab(s) or window.
@@ -1824,6 +1825,23 @@ Take a tab from another window.
 
 ==== note
 * This command does not split arguments after the last argument and handles quotes literally.
+
+[[theme]]
+=== theme
+Syntax: +:theme 'mode' ['host']+
+
+Toggle dark appearance for one website without reloading it.
+
+Applies to this exact HTTP or HTTPS hostname across tabs, not its subdomains. Private choices last until the last private window closes.
+
+==== positional arguments
+* +'mode'+: `dark` toggles this site. `list` opens saved sites. `restore` removes an override and returns to the site's own colors.
+
+* +'host'+: Exact saved hostname to restore. Omit to choose from the list.
+
+==== note
+* With this command, +;;+ is interpreted literally instead of splitting off a second command.
+* This command does not replace variables like +\{url\}+.
 
 [[trail]]
 === trail

@@ -1347,7 +1347,7 @@ class WebEngineTab(browsertab.AbstractTab):
         self._permissions = _WebEnginePermissions(tab=self, parent=self)
         self._scripts = _WebEngineScripts(tab=self, parent=self)
         # We're assigning settings in _set_widget
-        self.settings = webenginesettings.WebEngineSettings(settings=None)
+        self.settings = webenginesettings.WebEngineSettings(settings=None, page=widget.page())
         self._set_widget(widget)
         self._connect_signals()
         self.backend = usertypes.Backend.QtWebEngine

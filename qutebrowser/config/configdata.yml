@@ -3465,6 +3465,10 @@ colors.webpage.darkmode.enabled:
   desc: >-
     Render all web contents using a dark theme.
 
+    To toggle just the current website without a reload, use `:theme dark`.
+    Use `:theme list` to restore a saved site. These choices are independent
+    of `malgarin.appearance`.
+
     On QtWebEngine < 6.7, this setting requires a restart and does not support
     URL patterns, only the global setting is applied.
 
@@ -3857,6 +3861,7 @@ bindings.default:
       ",b": open -t qute://bookmarks/
       ",h": open -t qute://history/
       ",m": malgarin-theme
+      ",s": theme dark
       ",g": glance
       ",t": cmd-set-text -s :trail
       ",v": tab-split

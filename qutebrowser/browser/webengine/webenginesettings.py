@@ -24,7 +24,7 @@ from qutebrowser.browser.webengine import (spell, webenginequtescheme, cookies,
                                            webenginedownloads, notification)
 from qutebrowser.config import config, websettings
 from qutebrowser.config.websettings import AttributeInfo as Attr
-from qutebrowser.malgarin import permissions
+from qutebrowser.malgarin import permissions, sitethemes
 from qutebrowser.malgarin.veto.lists import RuleLists
 from qutebrowser.misc import objects, pakjoy
 from qutebrowser.utils import (standarddir, qtutils, message, log,
@@ -220,6 +220,15 @@ class WebEngineSettings(websettings.AbstractSettings):
             QWebEngineSettings.WebAttribute.JavascriptCanPaste: False,
         },
     }
+
+    def __init__(self, settings, *, page=None):
+        super().__init__(settings)
+        self.site_theme = sitethemes.Reader(page) if page is not None else None
+
+    def update_for_url(self, url):
+        super().update_for_url(url)
+        if self.site_theme is not None:
+            self.site_theme.prepare(url)
 
     def set_unknown_url_scheme_policy(
             self, policy: Union[str, usertypes.Unset]) -> None:

@@ -543,6 +543,60 @@ def test_malgarin_theme(short_tmpdir, run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_site_theme(run_malgarin):
+    """Website appearance follows an exact host across documents and restarts."""
+    class Site(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path in ('/away', '/home'):
+                target = 'child.notes.test' if self.path == '/away' else 'notes.test'
+                self.send_response(302)
+                self.send_header('Location', f'http://{target}:{self.server.server_port}/notes')
+                self.end_headers()
+                return
+            content = b'''<!doctype html><style>body {background: #f6f8fa}</style>
+                <input><canvas></canvas><script>
+                window.chart = document.querySelector('canvas').toDataURL();
+                </script><iframe srcdoc="<body style='background:#f6f8fa'>Embedded"></iframe>'''
+            if self.path == '/native':
+                content = b'''<!doctype html>
+                    <html data-color-mode="auto" data-light-theme="light" data-dark-theme="dimmed">
+                    <style>[data-color-mode=dark][data-dark-theme=dimmed] body {color:#57ab5a}</style>
+                    <body>Native dark palette</body>'''
+            plain = self.path == '/document'
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/plain' if plain else 'text/html')
+            self.end_headers()
+            self.wfile.write(b'Plain document' if plain else content)
+
+    with ThreadingHTTPServer(('127.0.0.1', 0), Site) as server:
+        thread = threading.Thread(target=server.serve_forever, args=(0.05,))
+        thread.start()
+        try:
+            origin = f'http://notes.test:{server.server_port}'
+            env = {
+                'MALGARIN_TEST_ORIGIN': origin,
+                'QTWEBENGINE_CHROMIUM_FLAGS': (
+                    '--host-resolver-rules="MAP notes.test 127.0.0.1, MAP child.notes.test 127.0.0.1" '
+                    '--proxy-server=http://127.0.0.1:9 --proxy-bypass-list=notes.test;child.notes.test'),
+            }
+            probe = Path(__file__).resolve().parent / 'data' / 'site_theme_probe.py'
+            args = [origin + '/notes', f':config-source "{probe}"']
+            report = run_malgarin(*args, extra_env=env)
+            assert 'Navigation: draft, frame, reload, redirects and history' in report
+            assert 'Sleep: restored without waking, one reload on selection' in report
+            assert 'Private: separate and cleared on close' in report
+            assert 'Native: dark variant, document and URL rules preserved' in report
+            report = run_malgarin(*args, extra_env=env | {'MALGARIN_TEST_RESTART': '1'})
+            assert 'Restart: saved host restored from the picker' in report
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_layout(short_tmpdir, run_malgarin):
     """Reorder interleaved tabs and switch layouts without replacing live pages."""
     home = Path(str(short_tmpdir))

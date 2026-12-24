@@ -84,6 +84,7 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_private_recovery
           tests/end2end/test_invocations.py::test_malgarin_window_lifecycle
           tests/end2end/test_invocations.py::test_malgarin_theme
+          tests/end2end/test_invocations.py::test_malgarin_site_theme
           tests/end2end/test_orbit.py
           tests/unit/test_orbit_sources.py
           tests/unit/test_orbit_preferences.py

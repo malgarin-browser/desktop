@@ -593,6 +593,7 @@ Default:
 * +pass:[,g]+: +pass:[glance]+
 * +pass:[,h]+: +pass:[open -t qute://history/]+
 * +pass:[,m]+: +pass:[malgarin-theme]+
+* +pass:[,s]+: +pass:[theme dark]+
 * +pass:[,t]+: +pass:[cmd-set-text -s :trail]+
 * +pass:[,v]+: +pass:[tab-split]+
 * +pass:[,w]+: +pass:[split-focus]+
@@ -1720,6 +1721,7 @@ Default: +pass:[0.0]+
 [[colors.webpage.darkmode.enabled]]
 === colors.webpage.darkmode.enabled
 Render all web contents using a dark theme.
+To toggle just the current website without a reload, use `:theme dark`. Use `:theme list` to restore a saved site. These choices are independent of `malgarin.appearance`.
 On QtWebEngine < 6.7, this setting requires a restart and does not support URL patterns, only the global setting is applied.
 Example configurations from Chromium's `chrome://flags`:
 - "With simple HSL/CIELAB/RGB-based inversion": Set
