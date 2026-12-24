@@ -261,8 +261,7 @@ class RailHover(QObject):
                 return True
             audio = cards.folder_audio_rect(self.strip, space, rect)
             if audio.contains(pos):
-                action = 'Unmute' if self.strip.spaces.summary(space).all_muted else 'Mute'
-                tip = f'{action} this Space and its children'
+                tip = 'Manage sound in this Space and its children'
                 rect = audio
             else:
                 tip = '<qt>' + escape(space.path) + '</qt>'

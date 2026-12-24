@@ -8,16 +8,21 @@ from qutebrowser.qt.core import QEvent, QPoint, QRect, Qt, QTimer, pyqtSignal
 from qutebrowser.qt.gui import QColor, QLinearGradient, QPainter
 from qutebrowser.qt.widgets import QAbstractScrollArea, QApplication, QFrame, QToolTip
 
+from qutebrowser.api import cmdutils
 from qutebrowser.config import config
 from qutebrowser.malgarin import spacemenu, spaceview, tabpaint
-from qutebrowser.malgarin.sidebar import painting, selection
+from qutebrowser.malgarin.batch import BatchStrip
+from qutebrowser.malgarin.sidebar import cards, painting, selection
 from qutebrowser.malgarin.sidebar.drag import RailDrag
+from qutebrowser.malgarin.sidebar.focus import FolderFocus
 from qutebrowser.malgarin.sidebar.geometry import Bands
 from qutebrowser.malgarin.sidebar.hover import RailHover
 from qutebrowser.malgarin.sidebar.resize import RailResize
 from qutebrowser.malgarin.sidebar.sections import StationControls
 from qutebrowser.malgarin.sidebar.viewport import RailKeys, RailViewport
+from qutebrowser.malgarin.sound import SoundSources
 from qutebrowser.malgarin.spaces import Space, Spaces
+from qutebrowser.utils import message
 
 
 class TabStrip(QAbstractScrollArea):
@@ -30,7 +35,7 @@ class TabStrip(QAbstractScrollArea):
         super().__init__(parent)
         self.browser = browser
         self.profile = self.bands = None
-        self.right = self.collapsed = self.alt = False
+        self.right = self.alt = False
         self.follow_current = True
         self._pins = []
         self._card_ends = {}
@@ -71,6 +76,9 @@ class TabStrip(QAbstractScrollArea):
         self.drag = RailDrag(self)
         self.hover = RailHover(self)
         self.rail = RailViewport(self)
+        self.sound = SoundSources(self)
+        self.batch = BatchStrip(self)
+        self.folder_focus = FolderFocus(self)
         # Child widgets do not reliably propagate pixel-wheel events on Qt 6.
         for control in (self.grip, self.hover.close_button, veto):
             control.installEventFilter(self.rail)
@@ -139,13 +147,23 @@ class TabStrip(QAbstractScrollArea):
             self.page += step
             self.reflow(dragging=self.drag.active)
 
+    @property
+    def collapsed(self):
+        return self.spaces.section_collapsed and self.spaces.focus_root is None
+
     def toggle_section(self):
-        self.collapsed = not self.collapsed
+        focused = self.spaces.focus_root is not None
         self.follow_current = False
-        self.reflow()
-        self.rail.spring.jump(0)
+        self.spaces.toggle_section()
+        if not focused:
+            self.rail.spring.jump(0)
 
     def scroll_to_space(self, space):
+        if space is None and self.spaces.focus_root is not None:
+            self.spaces.leave_focus()
+            return
+        if space is not None and space not in self._headers:
+            return
         self.follow_current = False
         self.rail.glide(self._headers[space].top() - self.body_rect().top() if space else 0)
 
@@ -188,6 +206,7 @@ class TabStrip(QAbstractScrollArea):
     def hideEvent(self, event):
         self.reset_gesture()
         if self.profile is not None:
+            cards.dismiss(self)
             QApplication.instance().removeEventFilter(self.rail_keys)
             self.rail.hide()
             self.alt = False
@@ -219,7 +238,7 @@ class TabStrip(QAbstractScrollArea):
 
     def reflow(self, *_, dragging=False):
         """Invalidate hits on native changes, but preserve intentional spring-open."""
-        if self.profile is None:
+        if self.profile is None or self.spaces._filing:
             return
         if dragging:
             self.clear_hover()
@@ -344,7 +363,7 @@ class TabStrip(QAbstractScrollArea):
                     painting.draw_header(painter, self, root, rect.translated(-offset))
             for item, rect in self.bands.visible(region):
                 if isinstance(item, Space):
-                    if item.parent is not None:
+                    if item not in self._card_ends:
                         painting.draw_header(painter, self, item, rect.translated(-offset))
                 else:
                     self._draw_row(painter, item, rect.translated(-offset))
@@ -382,8 +401,7 @@ class TabStrip(QAbstractScrollArea):
             if isinstance(index, Space):
                 rect = self.header_rect(index)
                 if spaceview.audio_rect(rect).contains(event.pos()):
-                    action = 'Unmute' if self.spaces.summary(index).all_muted else 'Mute'
-                    title = f'{action} this Space and its children'
+                    title = 'Manage sound in this Space and its children'
                 else:
                     title = 'Expand' if index.folded else 'Fold'
                 text = f'<p>{title}: {html.escape(index.path)}</p>'
@@ -424,12 +442,25 @@ class TabStrip(QAbstractScrollArea):
 
     def _heading_press(self, event, space):
         if event.button() == Qt.MouseButton.RightButton:
-            spacemenu.show(self.window(), self.spaces, event.globalPosition().toPoint(), folder=space)
+            pos = event.globalPosition().toPoint()
+            if self.sidebar and not event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+                cards.customize(self, space, pos)
+            else:
+                spacemenu.show(self.window(), self.spaces, pos, folder=space)
         elif event.button() == Qt.MouseButton.LeftButton:
             if self.folder_audio_rect(space).contains(event.pos()):
-                self.spaces.mute(space)
+                self.sound.open_menu(space, event.globalPosition().toPoint())
             else:
                 self.spaces.toggle(space)
+
+    def _mark(self, index, *, extend=False):
+        try:
+            if extend:
+                self._mark_range(index)
+            else:
+                self.spaces.mark(self._tabs.widget(index))
+        except cmdutils.CommandError as exc:
+            message.error(str(exc))
 
     def _mark_range(self, index):
         anchor = self.spaces.anchor or self._tabs.currentWidget()
@@ -453,9 +484,9 @@ class TabStrip(QAbstractScrollArea):
         elif index < 0:
             self.spaces.clear()
         elif event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
-            self._mark_range(index)
+            self._mark(index, extend=True)
         elif event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            self.spaces.mark(self._tabs.widget(index))
+            self._mark(index)
         else:
             # Don't change the active page when dragging a background selection.
             if self._tabs.widget(index) not in self.spaces.marked:
@@ -485,7 +516,8 @@ class TabStrip(QAbstractScrollArea):
         self._start = event.pos()
         mods = event.modifiers()
         if isinstance(index, Space):
-            self._click = index, 'mute' if sound.contains(event.pos()) else 'fold'
+            if not mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier):
+                self._click = index, 'sound' if sound.contains(event.pos()) else 'fold'
             return
         tab = self._tabs.widget(index)
         if mods & Qt.KeyboardModifier.ShiftModifier:
@@ -511,13 +543,14 @@ class TabStrip(QAbstractScrollArea):
         if index == -1 or (pos - self._start).manhattanLength() >= QApplication.startDragDistance():
             return
         if isinstance(index, Space):
-            if item is index and (action == 'mute') == self._sound_hit.contains(pos):
-                (self.spaces.mute if action == 'mute' else self.spaces.toggle)(index)
+            if item is index and (action == 'sound') == self._sound_hit.contains(pos):
+                if action == 'sound':
+                    self.sound.open_menu(index, event.globalPosition().toPoint())
+                else:
+                    self.spaces.toggle(index)
         elif self._tabs.widget(index) is item:
-            if action == 'mark':
-                self.spaces.mark(item)
-            elif action == 'range':
-                self._mark_range(index)
+            if action in ('mark', 'range'):
+                self._mark(index, extend=action == 'range')
             elif action == 'audio':
                 if self._sound_hit.contains(pos):
                     item.audio.set_muted(not item.audio.is_muted(), override=True)

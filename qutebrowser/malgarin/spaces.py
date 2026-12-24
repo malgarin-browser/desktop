@@ -4,11 +4,14 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, field
+import re
 from typing import TYPE_CHECKING, Optional
 
+from qutebrowser.qt import sip
 from qutebrowser.qt.core import QObject, pyqtSignal
 
 from qutebrowser.api import cmdutils
+from qutebrowser.malgarin import filing
 
 if TYPE_CHECKING:
     from qutebrowser.browser.browsertab import AbstractTab
@@ -21,8 +24,18 @@ class Space:
 
     label: str
     parent: Optional['Space']
-    folded: bool = False
+    collapsed: bool = False
+    icon: str = ''
+    color: str = ''
+    focus_fold: bool | None = None
+    focused: bool = False
     children: list['Space'] = field(default_factory=list)
+
+    @property
+    def folded(self):
+        if self.focused:
+            return False
+        return self.collapsed if self.focus_fold is None else self.focus_fold
 
     def ancestors(self):
         node = self
@@ -32,7 +45,8 @@ class Space:
 
     @property
     def path(self) -> str:
-        return '/'.join(reversed([node.label for node in self.ancestors()]))
+        return '/'.join(reversed([node.label.replace('%', '%25').replace('/', '%2F')
+                                  for node in self.ancestors()]))
 
     @property
     def depth(self) -> int:
@@ -58,6 +72,8 @@ class Spaces(QObject):
     changed = pyqtSignal()
     marks_changed = pyqtSignal()
     audio_changed = pyqtSignal()
+    focus_changed = pyqtSignal()
+    receipt_changed = pyqtSignal(str)
 
     def __init__(self, browser, parent, splits):
         super().__init__(parent)
@@ -68,13 +84,19 @@ class Spaces(QObject):
         self._membership: dict[AbstractTab, Space] = {}
         self.marked: set[AbstractTab] = set()
         self.anchor = None
-        self._last: dict[AbstractTab, tuple[bool, Optional[Space]]] = {}
+        self.pin_rows = ()
+        self.section_collapsed = False
+        self.focus_root: Space | None = None
+        self._last: filing.BranchEdit | filing.Filing | None = None
         self._filing = False
         self._summary: Optional[dict[Space, Summary]] = None
         browser.new_tab.connect(self._added)
         self.tabs.tab_bar().tabMoved.connect(self._order_changed)
 
-    def _order_changed(self):
+    def _order_changed(self, old, new):
+        if not self._filing and isinstance(self._last, filing.Filing):
+            if self.tabs.widget(new) in self._last.before:
+                self._receipt(None)  # A later explicit move supersedes this placement.
         self._summary = None
 
     def _added(self, tab, index):
@@ -87,7 +109,7 @@ class Spaces(QObject):
     def _closing(self):
         tab = self.sender()
         self._membership.pop(tab, None)
-        self._last.pop(tab, None)
+        self._forget(tab)
         self._summary = None
         if self.anchor is tab:
             self.anchor = None
@@ -102,15 +124,21 @@ class Spaces(QObject):
         tab = self.sender()
         if not pinned:
             self._membership.pop(tab, None)
-        self._last.pop(tab, None)
+        self._forget(tab)
         self._summary = None
         self.changed.emit()
+
+    def _forget(self, tab):
+        if isinstance(self._last, filing.Filing) and tab in self._last.before:
+            self._last.discard(tab)
+            if not self._last.before or tab in self._last.partners.values():
+                self._receipt(None)
 
     def group(self, tab) -> Optional[Space]:
         return self._membership.get(tab)
 
     def walk(self, *, visible=False, preview=()):
-        stack = list(reversed(self._roots))
+        stack = [self.focus_root] if visible and self.focus_root else list(reversed(self._roots))
         while stack:
             node = stack.pop()
             yield node
@@ -122,7 +150,9 @@ class Spaces(QObject):
         parts = [part.strip() for part in path.split('/')]
         if not all(part and part.isprintable() for part in parts):
             raise cmdutils.CommandError('Use a Space name or a path such as Work/Research.')
-        return parts
+        if re.search(r'%(?!25|2[Ff])', path):
+            raise cmdutils.CommandError('Use %2F for a literal slash and %25 for a literal percent.')
+        return [part.replace('%2f', '/').replace('%2F', '/').replace('%25', '%') for part in parts]
 
     def find(self, path: str, *, create=False) -> Space:
         return self._find(self._parts(path), create=create)
@@ -141,15 +171,37 @@ class Spaces(QObject):
         assert parent is not None
         return parent
 
-    def restore(self, groups):
+    def restore(self, groups, *, pin_rows=(), section_collapsed=False):
         """Replay the tree as a single edit without replacing the user's move undo."""
         changes = {}
-        for path, folded, members in groups:
+        self.pin_rows = pin_rows
+        self.section_collapsed = section_collapsed
+        for path, folded, members, icon, color in groups:
             space = self._find(path, create=True)
-            space.folded = folded
+            space.collapsed = folded
+            space.icon, space.color = icon, color
             for tab in members:
                 changes.setdefault(tab, (True, space))
         self._apply(changes)
+
+    def set_pin_rows(self, text):
+        sizes = text.split()
+        if sizes == ['auto']:
+            rows = ()
+        elif sizes and all(size in ('1', '2', '3', '4') for size in sizes):
+            rows = tuple(map(int, sizes))
+        else:
+            raise cmdutils.CommandError('Use 1–4 pins per row, e.g. :pin-rows 4 2 3 or :pin-rows auto.')
+        if self.pin_rows != rows:
+            if isinstance(self._last, filing.Filing) and self._last.old_rows is not None:
+                self._receipt(None)
+            self.pin_rows = rows
+            self.changed.emit()
+
+    def style_folder(self, space, icon, color):
+        if (space.icon, space.color) != (icon, color) and space in self.walk():
+            space.icon, space.color = icon, color
+            self.changed.emit()
 
     def receive(self, tab, origin: Space) -> None:
         """Import the path, never the other window's tree or filing undo."""
@@ -175,20 +227,70 @@ class Spaces(QObject):
         parts = self._parts(label)
         if len(parts) != 1:
             raise cmdutils.CommandError('Use a single name, not a path.')
-        if any(other is not space and other.label == parts[0] for other in self._siblings(space)):
-            raise cmdutils.CommandError('A Space with that name already exists here.')
-        space.label = parts[0]
+        self._edit(space, space.parent, parts[0])
+
+    def move(self, space, parent):
+        self._edit(space, parent, space.label)
+
+    def _edit(self, space, parent, label):
+        before = filing.BranchEdit(space, space.parent, space.label, self._siblings(space).index(space))
+        original = space.path
+        filing.relocate(self, space, parent, label)
+        verb = 'Renamed' if before.parent is parent else 'Moved'
+        self._receipt(before, f'{verb} “{original}” to “{space.path}”.')
+        self._sync_marks()
         self.changed.emit()
 
     def delete(self, space):
         if space.children:
             raise cmdutils.CommandError('Remove the nested Spaces first.')
+        if self._last and not self._last.deleting(self, space):
+            self._receipt(None)
+        if space is self.focus_root:
+            self.leave_focus()
         self._siblings(space).remove(space)
-        self._last.clear()
+        if not self._roots:
+            self.section_collapsed = False
         self._apply({tab: (True, space.parent) for tab, node in self._membership.items() if node is space})
 
+    def focus_folder(self, space):
+        if self.focus_root is space:
+            return
+        self.clear()
+        if self.focus_root is not None:
+            self.focus_root.focused = False
+        self.focus_root = space
+        space.focused = True
+        self.focus_changed.emit()
+
+    def leave_focus(self):
+        if self.focus_root is None:
+            return
+        self.clear()
+        self.focus_root.focused = False
+        self.focus_root = None
+        for node in self.walk():
+            node.focus_fold = None
+        if isinstance(self._last, filing.Filing) and self._last.temporary:
+            self._last.opened.clear()
+        self.focus_changed.emit()
+
+    def toggle_section(self):
+        if self._roots:
+            self.section_collapsed = self.focus_root is not None or not self.section_collapsed
+            self.leave_focus()
+            self.changed.emit()
+
     def toggle(self, space):
-        space.folded = not space.folded
+        if space is self.focus_root:
+            return
+        temporary = self.focus_root is not None
+        if temporary:
+            space.focus_fold = not space.folded
+        else:
+            space.collapsed = not space.collapsed
+        if isinstance(self._last, filing.Filing) and self._last.temporary == temporary:
+            self._last.opened.discard(space)
         self.changed.emit()
 
     def projection(self, *, preview=()):
@@ -200,6 +302,8 @@ class Spaces(QObject):
             space = self.group(tab)
             if space is not None:
                 groups[space].append(i)
+            elif self.focus_root is not None:
+                continue
             elif tab.data.pinned:
                 pins.append(i)
             else:
@@ -210,7 +314,20 @@ class Spaces(QObject):
 
     def _paired(self, left, right):
         if left in self.marked or right in self.marked:
-            self.mark_many((left, right))
+            if self.eligible(left) and self.eligible(right):
+                self.mark_many((left, right))
+            else:
+                self.clear()
+
+    def eligible(self, tab):
+        if tab is None or sip.isdeleted(tab) or tab.pending_removal or self.tabs.indexOf(tab) < 0:
+            return False
+        group = self.group(tab)
+        return self.focus_root is None or (group is not None and self.focus_root in group.ancestors())
+
+    def _sync_marks(self):
+        if self.focus_root is not None and any(not self.eligible(tab) for tab in self.marked):
+            self.clear()
 
     def _with_partners(self, tabs):
         for tab in tabs:
@@ -219,13 +336,20 @@ class Spaces(QObject):
             if other is not None:
                 yield other
 
+    def _selection(self, tabs):
+        selected = set(self._with_partners(tabs))
+        if not all(self.eligible(tab) for tab in selected):
+            raise cmdutils.CommandError('Choose live tabs in this window’s current folder view.')
+        return selected
+
     def mark(self, tab):
-        self.anchor = tab
-        self.marked.symmetric_difference_update(self._with_partners((tab,)))
+        selected = self._selection((tab,))
+        self.marked.symmetric_difference_update(selected)
+        self.anchor = tab if self.marked else None
         self.marks_changed.emit()
 
     def mark_many(self, tabs):
-        self.marked.update(self._with_partners(tabs))
+        self.marked.update(self._selection(tabs))
         self.marks_changed.emit()
 
     def clear(self):
@@ -240,15 +364,81 @@ class Spaces(QObject):
             self._apply({tab: (True, self.group(source))})
 
     def file(self, tabs, destination: Optional[Space]):
-        # Native order, not click order, determines placement even across groups.
-        before = {tab: (tab.data.pinned, self.group(tab)) for tab in self._with_partners(tabs)
-                  if self.group(tab) is not destination}
-        if before:
-            self._last = before
-            self._apply({tab: (True, destination) for tab in before})
-        self.clear()
+        if tabs is self.marked:
+            return self.batch('file' if destination is not None else 'unfile', destination)
+        pages = tuple(tab for tab in self._with_partners(tabs) if self.group(tab) is not destination)
+        return self._move(pages, True, destination)
 
-    def _apply(self, changes):
+    def batch(self, action, destination=None):
+        """Append only eligible marks to the projected lane, in native order."""
+        selected = self._selection(self.marked)
+        if not selected:
+            raise cmdutils.CommandError('Ctrl-click tabs or use :space-mark first.')
+        pinned = action != 'unpin'
+        pages = []
+        neighbor = None
+        for index in range(self.tabs.count()):
+            tab = self.tabs.widget(index)
+            group = self.group(tab)
+            if tab in selected and (
+                    (action == 'file' and group is not destination) or
+                    (action == 'pin' and not tab.data.pinned) or
+                    (action == 'unpin' and tab.data.pinned) or
+                    (action == 'unfile' and group is not None)):
+                pages.append(tab)
+            elif (group is destination and tab.data.pinned == pinned and not tab.pending_removal
+                  and (pinned or neighbor is None)):
+                neighbor = tab
+        if not pages:
+            if action == 'file':
+                self.clear()
+            return False
+        verb = {'file': 'Filed', 'pin': 'Pinned', 'unfile': 'Unfiled', 'unpin': 'Unpinned'}[action]
+        return self._move(tuple(pages), pinned, destination, neighbor, pinned, verb=verb)
+
+    def drop(self, tab, destination, neighbor=None, after=False, rows=None):
+        if self.focus_root is not None and (destination is None or self.focus_root not in destination.ancestors()):
+            return False
+        pages = tuple(sorted(self._selection((tab,)), key=self.tabs.indexOf))
+        if neighbor in pages:
+            neighbor = None  # Splitting a row at its own edge doesn't reorder tabs.
+        if neighbor is None and destination is self.group(tab) and rows in (None, self.pin_rows):
+            return False
+        return self._move(pages, True, destination, neighbor, after, rows, verb='Moved')
+
+    def _move(self, pages, pinned, destination, neighbor=None, after=False, rows=None, *, verb=''):
+        if not pages:
+            return False
+        from qutebrowser.malgarin.batch import Positions
+
+        before = {tab: (tab.data.pinned, self.group(tab)) for tab in pages}
+        inverse = filing.Filing(before, {tab: self.splits.partner(tab) for tab in before})
+        if neighbor is not None:
+            inverse.positions = Positions(self, pages)
+        if rows is not None and rows != self.pin_rows:
+            inverse.old_rows, self.pin_rows = self.pin_rows, rows
+        self.clear()
+        self._apply(dict.fromkeys(before, (pinned, destination)), neighbor=neighbor, after=after)
+        count = len(before)
+        text = f'{verb} {count} tab' + ('s' if count != 1 else '') if verb else ''
+        if text and destination:
+            text += f' in “{destination.path}”'
+        self._receipt(inverse, text)
+        return True
+
+    def accept_preview(self, opened):
+        """Only a committed drop may make a drag preview persistent."""
+        receipt = self._last
+        receipt.temporary = self.focus_root is not None
+        receipt.opened.update(opened)
+        for node in opened:
+            if receipt.temporary:
+                node.focus_fold = False
+            else:
+                node.collapsed = False
+        self.changed.emit()
+
+    def _apply(self, changes, *, neighbor=None, after=False, positions=None):
         self._filing = True
         try:
             for tab, (pinned, group) in changes.items():
@@ -258,20 +448,33 @@ class Spaces(QObject):
                     self._membership[tab] = group
                 if tab.data.pinned != pinned:
                     tab.set_pinned(pinned)
+            if positions is not None:
+                positions.restore(self, changes)
+            elif neighbor is not None:
+                filing.place(self.tabs, changes, neighbor, after)
         finally:
             self._filing = False
         self._summary = None
+        self._sync_marks()
         self.changed.emit()
 
     @property
     def can_undo(self):
-        return bool(self._last)
+        return self._last is not None
+
+    def _receipt(self, inverse, text=''):
+        self._last = inverse
+        self.receipt_changed.emit(text)
 
     def undo(self):
-        if not self._last:
+        inverse = self._last
+        if inverse is None:
             raise cmdutils.CommandError('No Space move to undo in this window.')
-        changes, self._last = self._last, {}
-        self._apply(changes)
+        self._receipt(None)
+        inverse.undo(self)
+        if isinstance(inverse, filing.BranchEdit):
+            self._sync_marks()
+            self.changed.emit()
 
     def _audio_changed(self):
         if self._membership:
@@ -303,5 +506,5 @@ class Spaces(QObject):
         """Apply a single audio action to direct members and all descendants."""
         muted = not self.summary(space).all_muted
         for tab, node in self._membership.items():
-            if space in node.ancestors() and tab.audio.is_muted() != muted:
+            if not tab.pending_removal and space in node.ancestors() and tab.audio.is_muted() != muted:
                 tab.audio.set_muted(muted, override=True)

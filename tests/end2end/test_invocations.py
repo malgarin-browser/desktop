@@ -786,6 +786,52 @@ def test_malgarin_spaces(short_tmpdir, run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_space_controls(run_malgarin):
+    """Edit nested cards and cancel a spring-open drag without losing either viewport."""
+    probe = Path(__file__).resolve().parent / 'data' / 'space_controls_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', '--set', 'tabs.position', 'left',
+                          '--set', 'tabs.width', '220', 'about:blank', f':config-source "{probe}"')
+    assert 'Spaces: manual rows, drag break, undo and paging' in report
+    assert 'Spaces: nested edit, appearance, branch undo and collision' in report
+    assert 'Spaces: focused drag, cancel, fold recovery, scope and scroll' in report
+    assert 'Spaces: durable rows and styles, transient scope and folds' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_space_batch(run_malgarin):
+    """Keep split marks and inverse slots across native reorders of duplicate URLs."""
+    probe = Path(__file__).resolve().parent / 'data' / 'space_batch_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', 'about:blank', f':config-source "{probe}"')
+    assert 'Batch selection: 6 1 True True True 2 marked' in report
+    assert 'Batch escape: True True' in report
+    assert 'Batch reorder: True 3 marked' in report
+    assert 'Batch file: True True True True' in report
+    assert 'Batch undo: True True True True' in report
+    assert 'Batch pin: True True' in report
+    assert 'Batch unfile: True True True' in report
+    assert 'Batch unpin: True True True True' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_space_sound(run_malgarin):
+    """An open sound menu must never act on a replacement tab."""
+    probe = Path(__file__).resolve().parent / 'data' / 'space_sound_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', 'about:blank', f':config-source "{probe}"')
+    assert 'Sound: keyboard, live mute changes and held reorder' in report
+    assert 'Sound: close, rename, subtree move and refile' in report
+    assert 'Sound: folded branch, duplicate name and silence' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_navigation(short_tmpdir, server, run_malgarin):
     """Route keyboard searches and address edits through the active window."""
     home = Path(str(short_tmpdir))
