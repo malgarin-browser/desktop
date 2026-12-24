@@ -63,6 +63,7 @@ def init(parent=None):
     global session_manager
     session_manager = SessionManager(str(base_path), parent)
     config.instance.changed.connect(session_manager.on_geometry_changed)
+    config.instance.changed.connect(session_manager.on_recovery_changed)
     session_manager.on_geometry_changed()
 
 
@@ -71,7 +72,9 @@ def shutdown(session: Optional[ArgType], last_window: bool) -> None:
     if session_manager is None:
         return  # type: ignore[unreachable]
     session_manager.stop_autosave()
-    if not session_manager.has_regular_window(last_window):
+    # :quit can run in a private window after the last regular one closed.
+    last_window = last_window or not session_manager.has_regular_window()
+    if last_window and not session_manager.has_regular_window(last_window=True):
         # A private-only process never owned either of the regular session files.
         return
 
@@ -147,6 +150,8 @@ class SessionManager(QObject):
         self._base_path = base_path
         self._last_window_session = None
         self.did_load = False
+        self._starting = True
+        self._startup_recovery = False
         self._restoring = False
         self._stopped = False
         # Leading-edge writes can snapshot a half-attached split or undo. Queue
@@ -155,6 +160,23 @@ class SessionManager(QObject):
         self._autosave.setSingleShot(True)
         self._autosave.setInterval(750)
         self._autosave.timeout.connect(self._save_autosave)
+
+    def finish_startup(self):
+        """Keep the previous snapshot intact through replay and startup commands."""
+        self._starting = False
+        self.on_recovery_changed()
+
+    @config.change_filter('malgarin.crash_recovery')
+    def on_recovery_changed(self):
+        """Apply recovery changes without touching a private-only launch's files."""
+        if self._starting or self._stopped:
+            return
+        if not (self.has_regular_window() or self.has_regular_window(last_window=True)):
+            return
+        if config.val.malgarin.crash_recovery:
+            self.save_autosave()
+        else:
+            self.delete_autosave()
 
     @config.change_filter('malgarin.remember_window_geometry')
     def on_geometry_changed(self):
@@ -389,10 +411,12 @@ class SessionManager(QObject):
     def has_regular_window(self, last_window=False):
         if last_window:
             return bool(self._last_window_session and self._last_window_session['windows'])
-        return any(not window.is_private for window in objreg.window_registry.values())
+        return any(not window.is_private and not window.tabbed_browser.is_shutting_down
+                   for window in objreg.window_registry.values())
 
     def save_autosave(self):
-        if not self._stopped and not self._autosave.isActive():
+        if (not self._starting and not self._stopped and not self._autosave.isActive()
+                and config.val.malgarin.crash_recovery):
             self._autosave.start()
 
     def stop_autosave(self):
@@ -401,7 +425,8 @@ class SessionManager(QObject):
 
     def _save_autosave(self):
         """Save the autosave session."""
-        if self._restoring:
+        if self._restoring or any(window.tabbed_browser.is_shutting_down
+                                  for window in objreg.window_registry.values()):
             self.save_autosave()
             return False
         try:
@@ -412,11 +437,11 @@ class SessionManager(QObject):
 
     def checkpoint(self):
         """Before the crash dialog closes windows, flush the latest regular workspace."""
-        if self._stopped or not self.has_regular_window():
+        if self._stopped or not config.val.malgarin.crash_recovery or not self.has_regular_window():
             return False
         self.stop_autosave()
-        if self._restoring:
-            return self.exists('_autosave')
+        if self._starting:
+            return self._startup_recovery and self.exists('_autosave')
         return self._save_autosave() or self.exists('_autosave')
 
     def delete_autosave(self):
@@ -598,6 +623,8 @@ class SessionManager(QObject):
                 raise SessionError("Can't load a session with private windows "
                                    "in single process mode.")
 
+        if self._starting:
+            self._startup_recovery = name == '_autosave'
         self._restoring = True
         try:
             for win in data['windows']:
@@ -746,15 +773,15 @@ def load_default(name):
     Args:
         name: The name of the session to load, or None to read state file.
     """
-    if name is None and session_manager.exists('_autosave'):
-        name = '_autosave'
-    elif name is None:
-        try:
-            name = configfiles.state['general']['session']
-        except KeyError:
-            # No session given as argument and none in the session file ->
-            # start without loading a session
-            return
+    if name is None:
+        if config.val.malgarin.crash_recovery and session_manager.exists('_autosave'):
+            name = '_autosave'
+        else:
+            # An opt-out must work even if removing a stale file fails. Keep
+            # the normal next-session marker and explicit --restore independent.
+            name = configfiles.state['general'].get('session')
+            if name is None or name == '_autosave':
+                return
 
     try:
         session_manager.load(name)

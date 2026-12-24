@@ -29,11 +29,6 @@ def empty_shelf(strip, tab):
     return QRect(heading.left(), heading.top(), heading.width(), min(15, heading.height()))
 
 
-def _same_lane(spaces, first, second):
-    return (first.data.pinned == second.data.pinned and
-            spaces.group(first) is spaces.group(second))
-
-
 def _tile_at(bands, pos):
     """Drag gutters are wider than click targets, including the outer edges."""
     grid = bands.grid
@@ -75,14 +70,11 @@ def drop_slot(strip, tab, source, pos, previewed):
         return Drop(hit, hit, 'dwell' if dwell else 'folder', strip.header_rect(hit))
     if marked:
         return None  # A batch can be filed, never accidentally reordered.
-    partner = strip._splits.partner(tab)
-    if partner is not None and not _same_lane(spaces, tab, partner):
-        return None  # Mixed splits can still be filed together on a heading.
     if hit < 0:
         shelf = empty_shelf(strip, tab)
         return Drop(-1, None, 'shelf', shelf) if shelf.contains(pos) else None
     neighbor = strip._tabs.widget(hit)
-    if neighbor.pending_removal or neighbor is partner or tab.data.pinned != neighbor.data.pinned:
+    if neighbor.pending_removal or tab.data.pinned != neighbor.data.pinned:
         return None
     group = spaces.group(neighbor)
     origin = spaces.group(tab)
@@ -95,14 +87,6 @@ def drop_slot(strip, tab, source, pos, previewed):
     center = row.center()
     delta = pos.x() - center.x() if tile else pos.y() - center.y()
     after = delta > 0 or (delta == 0 and hit > source)
-    # A split can have two painted cells. Never insert between its two panes.
-    other = strip._splits.partner(neighbor)
-    if other is not None and hit != source and _same_lane(spaces, neighbor, other):
-        edge = max if after else min
-        hit = edge(hit, strip._tabs.indexOf(other))
-        row = strip.tab_rect(hit)
-        if row.isEmpty():
-            return None
     return Drop(hit, group, 'tile' if tile else 'row', row, after)
 
 
@@ -166,8 +150,7 @@ def preview(strip, tab, source, slot):
         return slot.mark, slot.rect, {}
     if slot.new_row:
         return 'row', slot.rect, {}
-    if (slot.group is strip.spaces.group(tab) and source in strip._cells and
-            strip._splits.partner(tab) is None):
+    if slot.group is strip.spaces.group(tab) and source in strip._cells:
         if slot.mark == 'tile':
             projected = _tile_preview(strip, source, slot)
             if projected is not None:
@@ -204,35 +187,16 @@ def commit(strip, tab, slot):
     neighbor = None if heading else tabs.widget(slot.target)
     if neighbor is tab and not slot.new_row:
         return False
-    partner = strip._splits.partner(tab)
     if tab.data.pinned:
-        sources = (tabs.indexOf(tab),)
-        if partner is not None:
-            sources += (tabs.indexOf(partner),)
-        rows = strip.bands.loose.drop_rows(sources, -1 if heading else slot.target,
+        # PinRows counts visible slots, not the number of native pages moving.
+        rows = strip.bands.loose.drop_rows((tabs.indexOf(tab),), -1 if heading else slot.target,
                                           slot.after, slot.new_row)
         if neighbor is tab and rows is None:
             return False
         return spaces.drop(tab, slot.group, neighbor=neighbor, after=slot.after, rows=rows)
-    if partner is None:
-        source = tabs.indexOf(tab)
-        if slot.after != (source < slot.target):
-            # Dropping back into the original visual gap must not jump over
-            # interleaved native tabs belonging to another lane.
-            low, high = sorted((source, slot.target))
-            if not any(_same_lane(spaces, tab, tabs.widget(i)) for i in range(low + 1, high)):
-                return False
-    # Keep both panes in native order even when they started apart. Re-resolve
-    # the neighbor after each signal: QTabBar.moveTab shifts all intervening ids.
-    pages = (tab,)
-    if partner is not None:
-        pages = sorted((tab, partner), key=tabs.indexOf, reverse=slot.after)
-    moved = False
-    for page in pages:
-        source = tabs.indexOf(page)
-        edge = tabs.indexOf(neighbor) + slot.after
-        dest = edge - (source < edge)
-        if dest != source:
-            strip._bar.moveTab(source, dest)
-            moved = True
-    return moved
+    source = tabs.indexOf(tab)
+    if slot.after != (source < slot.target):
+        # A drop in the original visual gap must not jump over hidden pages.
+        if abs(strip._cells[source].top() - strip._cells[slot.target].top()) == strip.bands.pitch:
+            return False
+    return spaces.reorder(tab, neighbor, slot.after)

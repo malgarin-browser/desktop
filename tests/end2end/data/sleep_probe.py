@@ -146,6 +146,11 @@ def exercise():
     run('split-focus')
     run('tab-pin')
     assert right.data.pinned
+    assert not left.isVisible()  # A direct pin change breaks a coupled pair.
+    tabs.setCurrentWidget(left)
+    run(f'tab-split {tabs.indexOf(right) + 1}')
+    run('split-focus')
+    visible_pair(left, right)
     tabs.setCurrentWidget(home)
     assert all(timer(tab).isActive() and not tab.isVisible() for tab in (left, right))
     expired = QSignalSpy(idle.timeout)

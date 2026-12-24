@@ -158,6 +158,7 @@ def init(*, args: argparse.Namespace) -> None:
     objects.qapp.focusChanged.connect(on_focus_changed)
 
     _process_args(args)
+    sessions.session_manager.finish_startup()
 
     for scheme in ['http', 'https', 'qute']:
         QDesktopServices.setUrlHandler(scheme, objects.qapp.open_desktopservices_url)

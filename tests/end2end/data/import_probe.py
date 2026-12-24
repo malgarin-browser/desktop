@@ -43,7 +43,7 @@ def workspace():
     groups = restored.findChild(Spaces)
     assert groups.group(first).path == 'Work' and groups.group(second).path == 'Work/Notes'
     assert tabs.widget.currentWidget() is second
-    assert groups.splits.showing.ratio == 0.4
+    assert not groups.splits.showing.coupled and groups.splits.showing.ratio == 0.4
     until(lambda: first.title() == 'Project' and second.title() == 'Notes')
 
 

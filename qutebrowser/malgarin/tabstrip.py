@@ -61,7 +61,7 @@ class TabStrip(QAbstractScrollArea):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.viewport().setAutoFillBackground(False)
 
-        splits.changed.connect(self.viewport().update)
+        splits.changed.connect(self.reflow)
         self.spaces.changed.connect(self.reflow)
         self.spaces.marks_changed.connect(self.viewport().update)
         self.spaces.audio_changed.connect(self.viewport().update)
@@ -466,6 +466,10 @@ class TabStrip(QAbstractScrollArea):
         anchor = self.spaces.anchor or self._tabs.currentWidget()
         start = self._tabs.indexOf(anchor)
         if start not in self._cells:
+            partner = self._splits.group_partner(anchor)
+            if partner is not None:
+                start = self._tabs.indexOf(partner)
+        if start not in self._cells:
             start = index
         # The projection's insertion order is visual order, omitting folded pins.
         visible = list(self._cells)
@@ -634,5 +638,5 @@ class TabStrip(QAbstractScrollArea):
         elif isinstance(target, Space):
             self.spaces.file(self.spaces.marked or (self._tabs.widget(source),), target)
         elif target >= 0:
-            self._bar.moveTab(source, target)
+            self.spaces.reorder(self._tabs.widget(source), self._tabs.widget(target), source < target)
         self.viewport().update()

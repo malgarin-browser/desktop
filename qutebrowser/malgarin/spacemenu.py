@@ -24,11 +24,12 @@ def show(window, spaces, pos, *, folder=None):
     menu = _SpaceMenu(window)
     # A background close or another folder edit must not retarget an open action.
     spaces.changed.connect(menu.close)
+    spaces.splits.changed.connect(menu.close)
     spaces.marks_changed.connect(menu.close)
     spaces.tabs.tab_removed.connect(menu.close)
     edit = window.status.cmd.cmd_set_text
     current = spaces.tabs.currentWidget()
-    partner = spaces.splits.partner(current)
+    partner = spaces.splits.group_partner(current)
     tabs = spaces.marked or ((current, partner) if partner is not None else (current,))
     subject = 'split' if partner is not None else 'tab'
     if folder is None:

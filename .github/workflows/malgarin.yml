@@ -77,6 +77,7 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_space_batch
           tests/end2end/test_invocations.py::test_malgarin_space_sound
           tests/end2end/test_invocations.py::test_malgarin_split
+          tests/end2end/test_invocations.py::test_malgarin_split_picker
           tests/end2end/test_invocations.py::test_malgarin_navigation
           tests/end2end/test_invocations.py::test_malgarin_pages
           tests/end2end/test_invocations.py::test_malgarin_permissions
@@ -88,6 +89,8 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_startup_restore
           tests/end2end/test_invocations.py::test_malgarin_workspace_recovery
           tests/end2end/test_invocations.py::test_malgarin_legacy_workspace
+          tests/end2end/test_invocations.py::test_malgarin_pair_workspace
+          tests/end2end/test_invocations.py::test_malgarin_recovery_choice
           tests/end2end/test_invocations.py::test_malgarin_private_recovery
           tests/end2end/test_invocations.py::test_malgarin_window_lifecycle
           tests/end2end/test_invocations.py::test_malgarin_theme

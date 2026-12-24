@@ -78,12 +78,12 @@ class Profile(QObject):
             return
         self._palette_key = key
         light = self.system_light if appearance == 'system' else appearance == 'light'
-        self.ink = palette.Ink(accent, light=light)
+        self.ink = palette.Ink(accent, light=light, desktop=desktop)
 
         # Publish all defaults before notifying QSS observers. A user override
         # stays in force until :config-unset, even if it matched the old default.
         changed = []
-        for name, value in palette.defaults(self.ink, desktop).items():
+        for name, value in palette.defaults(self.ink).items():
             option = config.instance.get_opt(name)
             if option.default != value:
                 option.default = value

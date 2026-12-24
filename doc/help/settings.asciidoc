@@ -290,6 +290,7 @@
 |<<malgarin.animations,malgarin.animations>>|Motion in the browser interface. Website motion is controlled separately.
 |<<malgarin.appearance,malgarin.appearance>>|Color scheme for the browser interface. This does not change website colors. Use `:malgarin-theme` to choose a palette or return to System.
 |<<malgarin.close_notification,malgarin.close_notification>>|Show a short Undo action after closing one or more tabs. Turning this off leaves `:undo` and its history available.
+|<<malgarin.crash_recovery,malgarin.crash_recovery>>|Recover regular windows, tab histories, pinned tabs, Spaces and splits after an unexpected exit. Private windows are excluded.
 |<<malgarin.density,malgarin.density>>|Spacing in the tab strip, search results and appearance menu. Text size and website zoom are independent.
 |<<malgarin.duplicate_tabs,malgarin.duplicate_tabs>>|How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected. Selecting a saved page from Home or the Library switches to its open tab.
 |<<malgarin.hide_delay,malgarin.hide_delay>>|Milliseconds to keep Sidebar or Cove open after the pointer leaves.
@@ -415,7 +416,7 @@ Default: +pass:[15000]+
 [[auto_save.session]]
 === auto_save.session
 Restore regular windows, tab histories, Spaces and splits on startup. Private windows are excluded. Starting in private mode leaves the saved session and any crash recovery file untouched.
-Without this option set, `:wq` (`:quit --save`) needs to be used to save open tabs (and restore them), while quitting qutebrowser in any other way will not save/restore the session.
+If disabled, use `:wq` (`:quit --save`) to save open tabs and restore them on the next launch. Recovery after an unexpected exit is controlled separately by `malgarin.crash_recovery`.
 By default, this will save to the session which was last loaded. This behavior can be customized via the `session.default_name` setting.
 
 Type: <<types,Bool>>
@@ -631,15 +632,16 @@ Default:
 * +pass:[;r]+: +pass:[hint --rapid links tab-bg]+
 * +pass:[;t]+: +pass:[hint inputs]+
 * +pass:[;y]+: +pass:[hint links yank]+
-* +pass:[&lt;Alt-1&gt;]+: +pass:[tab-focus 1]+
-* +pass:[&lt;Alt-2&gt;]+: +pass:[tab-focus 2]+
-* +pass:[&lt;Alt-3&gt;]+: +pass:[tab-focus 3]+
-* +pass:[&lt;Alt-4&gt;]+: +pass:[tab-focus 4]+
-* +pass:[&lt;Alt-5&gt;]+: +pass:[tab-focus 5]+
-* +pass:[&lt;Alt-6&gt;]+: +pass:[tab-focus 6]+
-* +pass:[&lt;Alt-7&gt;]+: +pass:[tab-focus 7]+
-* +pass:[&lt;Alt-8&gt;]+: +pass:[tab-focus 8]+
-* +pass:[&lt;Alt-9&gt;]+: +pass:[tab-focus -1]+
+* +pass:[&lt;Alt-0&gt;]+: +pass:[pinned-tab-focus 10]+
+* +pass:[&lt;Alt-1&gt;]+: +pass:[pinned-tab-focus 1]+
+* +pass:[&lt;Alt-2&gt;]+: +pass:[pinned-tab-focus 2]+
+* +pass:[&lt;Alt-3&gt;]+: +pass:[pinned-tab-focus 3]+
+* +pass:[&lt;Alt-4&gt;]+: +pass:[pinned-tab-focus 4]+
+* +pass:[&lt;Alt-5&gt;]+: +pass:[pinned-tab-focus 5]+
+* +pass:[&lt;Alt-6&gt;]+: +pass:[pinned-tab-focus 6]+
+* +pass:[&lt;Alt-7&gt;]+: +pass:[pinned-tab-focus 7]+
+* +pass:[&lt;Alt-8&gt;]+: +pass:[pinned-tab-focus 8]+
+* +pass:[&lt;Alt-9&gt;]+: +pass:[pinned-tab-focus 9]+
 * +pass:[&lt;Alt-m&gt;]+: +pass:[tab-mute]+
 * +pass:[&lt;Ctrl-,&gt;]+: +pass:[open -t qute://settings/]+
 * +pass:[&lt;Ctrl-A&gt;]+: +pass:[navigate increment]+
@@ -3867,6 +3869,15 @@ Type: <<types,Bool>>
 
 Default: +pass:[true]+
 
+[[malgarin.crash_recovery]]
+=== malgarin.crash_recovery
+Recover regular windows, tab histories, pinned tabs, Spaces and splits after an unexpected exit. Private windows are excluded.
+Turning this off removes the crash snapshot, not named sessions. It does not change `auto_save.session`, which controls saving on a normal quit.
+
+Type: <<types,Bool>>
+
+Default: +pass:[true]+
+
 [[malgarin.density]]
 === malgarin.density
 Spacing in the tab strip, search results and appearance menu. Text size and website zoom are independent.
@@ -4413,7 +4424,7 @@ Wait to load background tabs until selected. Both visible panes of a split load 
 
 Type: <<types,Bool>>
 
-Default: +pass:[false]+
+Default: +pass:[true]+
 
 [[spellcheck.languages]]
 === spellcheck.languages

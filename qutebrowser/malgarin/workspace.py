@@ -13,14 +13,18 @@ _KEY = 'malgarin-workspace'
 _VERSION = 1
 
 
+def _current_entry(record):
+    history = record['history']
+    return next((entry for entry in history if entry.get('active')), history[-1])
+
+
 class PendingSession:
 
     """Keep the saved stack until the first navigation commits, including while asleep."""
 
     def __init__(self, record):
         self.record = record
-        history = record['history']
-        self.current = next((entry for entry in history if entry.get('active')), history[-1])
+        self.current = _current_entry(record)
         self.url = QUrl.fromEncoded(self.current['url'].encode('ascii'))
         self.title = self.current['title']
 
@@ -70,7 +74,7 @@ def save(window, tabs, record):
         positions = {tab: i for i, tab in enumerate(tabs)}
         for pair in spaces.splits.pairs():
             pairs.append({'left': positions[pair.left], 'right': positions[pair.right],
-                          'active': positions[pair.active], 'ratio': pair.ratio})
+                          'active': positions[pair.active], 'ratio': pair.ratio, 'coupled': pair.coupled})
     _store_layout(record, list(groups.values()), pairs, sleeping,
                   pin_rows=spaces.pin_rows, section_collapsed=spaces.section_collapsed)
 
@@ -135,11 +139,10 @@ def _groups(records, tabs, legacy):
     return groups, pin_rows, section_collapsed
 
 
-def _pairs(records, tabs, legacy):
+def _pairs(records, count, legacy):
+    """Validate the on-disk indices without resolving them against a moving tab bar."""
     for entry in records:
         if legacy:
-            # Legacy optional fifth field distinguished independent pairs. The
-            # native split controller accepts arbitrary tabs, including these.
             if (not isinstance(entry, list) or len(entry) not in (4, 5) or
                     (len(entry) == 5 and entry[4] != 'independent')):
                 continue
@@ -148,15 +151,22 @@ def _pairs(records, tabs, legacy):
                     type(width) is not int or not 100 <= width <= 900):
                 continue
             active, ratio = (a, b)[side], width / 1000
+            coupled = len(entry) == 4
         elif isinstance(entry, dict):
             a, b, active, ratio = (entry.get(k) for k in ('left', 'right', 'active', 'ratio'))
+            coupled = entry.get('coupled')
+            if 'coupled' in entry and not isinstance(coupled, bool):
+                continue
         else:
             continue
-        if (type(a) is not int or type(b) is not int or not 0 <= a < len(tabs) or
-                not 0 <= b < len(tabs) or a == b or type(active) is not int or active not in (a, b) or
+        if (type(a) is not int or type(b) is not int or not 0 <= a < count or
+                not 0 <= b < count or a == b or type(active) is not int or active not in (a, b) or
                 type(ratio) not in (float, int) or not 0.1 <= ratio <= 0.9):
             continue
-        yield Pair(tabs[a], tabs[b], tabs[active], ratio)
+        pair = {'left': a, 'right': b, 'active': active, 'ratio': ratio}
+        if coupled is not None:
+            pair['coupled'] = coupled
+        yield pair
 
 
 def _layout(record, tabs):
@@ -167,7 +177,7 @@ def _layout(record, tabs):
     if not legacy and (type(data.get('version')) is not int or data['version'] != _VERSION):
         return None, None, ()
     groups = _groups(data['spaces'], tabs, legacy) if isinstance(data.get('spaces'), list) else None
-    pairs = _pairs(data['splits'], tabs, legacy) if isinstance(data.get('splits'), list) else None
+    pairs = _pairs(data['splits'], len(tabs), legacy) if isinstance(data.get('splits'), list) else None
     return groups, pairs, _indices(data.get('sleeping'), len(tabs))
 
 
@@ -177,10 +187,26 @@ def copy_layout(source, target):
     groups, pin_rows, section_collapsed = folders or ((), (), False)
     spaces = [_group_record(path, collapsed, list(members), icon, color)
               for path, collapsed, members, icon, color in groups]
-    splits = [{'left': pair.left, 'right': pair.right, 'active': pair.active, 'ratio': pair.ratio}
-              for pair in pairs or ()]
-    _store_layout(target, spaces, splits, list(sleeping),
+    _store_layout(target, spaces, list(pairs or ()), list(sleeping),
                   pin_rows=pin_rows, section_collapsed=section_collapsed)
+
+
+def _live_pairs(splits, pairs, tabs, records):
+    for entry in pairs:
+        a, b = entry['left'], entry['right']
+        left, right = tabs[a], tabs[b]
+        # The controller must know about loose pins before it aligns the pair.
+        # History replay runs later so it can defer every non-visible page.
+        for i in (a, b):
+            if (not tabs[i].data.pinned and records[i]['history'] and
+                    _current_entry(records[i]).get('pinned')):
+                tabs[i].set_pinned(True)
+        same = left.data.pinned == right.data.pinned and splits.compatible(left, right)
+        # Early desktop v1 had no pair type. Infer only when absent: independent
+        # panes can later be filed in the same Space and must remain independent.
+        coupled = entry.get('coupled', same)
+        if not coupled or same:
+            yield Pair(left, right, tabs[entry['active']], entry['ratio'], coupled)
 
 
 def restore(window, record, tabs):
@@ -192,5 +218,5 @@ def restore(window, record, tabs):
             groups, pin_rows, section_collapsed = folders
             spaces.restore(groups, pin_rows=pin_rows, section_collapsed=section_collapsed)
         if pairs is not None:
-            spaces.splits.restore(pairs)
+            spaces.splits.restore(_live_pairs(spaces.splits, pairs, tabs, record['tabs']))
     return {tabs[i] for i in sleeping}

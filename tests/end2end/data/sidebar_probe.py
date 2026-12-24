@@ -135,9 +135,10 @@ def exercise():
     QTest.mouseClick(view, left, pos=sound.center())
     assert not other.audio.is_muted() and tabs.currentWidget() is current
     run('tab-split 2')
-    paired = view.grab(rect(other)).toImage()
+    assert not rect(other).isValid()
+    paired = view.grab(rect(current)).toImage()
     run('split-separate')
-    assert paired != view.grab(rect(other)).toImage()
+    assert rect(other).isValid() and paired != view.grab(rect(current)).toImage()
     tabs.setCurrentWidget(current)
     hidden = parked('https://reader:secret@notes.test/report')
     long = parked('Field notes ' * 60)

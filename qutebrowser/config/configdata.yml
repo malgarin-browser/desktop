@@ -127,7 +127,7 @@ session.default_name:
 
 session.lazy_restore:
   type: Bool
-  default: false
+  default: true
   desc: >-
     Wait to load background tabs until selected. Both visible panes of a split
     load immediately. Sleeping tabs stay asleep on restore even if this is off.
@@ -456,9 +456,9 @@ auto_save.session:
     Private windows are excluded. Starting in private mode leaves the saved
     session and any crash recovery file untouched.
 
-    Without this option set, `:wq` (`:quit --save`) needs to be used to save
-    open tabs (and restore them), while quitting qutebrowser in any other way
-    will not save/restore the session.
+    If disabled, use `:wq` (`:quit --save`) to save open tabs and restore
+    them on the next launch. Recovery after an unexpected exit is controlled
+    separately by `malgarin.crash_recovery`.
 
     By default, this will save to the session which was last loaded. This
     behavior can be customized via the `session.default_name` setting.
@@ -2097,6 +2097,16 @@ malgarin.close_notification:
   desc: >-
     Show a short Undo action after closing one or more tabs.
     Turning this off leaves `:undo` and its history available.
+
+malgarin.crash_recovery:
+  type: Bool
+  default: true
+  desc: >-
+    Recover regular windows, tab histories, pinned tabs, Spaces and splits
+    after an unexpected exit. Private windows are excluded.
+
+    Turning this off removes the crash snapshot, not named sessions. It does
+    not change `auto_save.session`, which controls saving on a normal quit.
 
 malgarin.density:
   type:
@@ -4069,17 +4079,18 @@ bindings.default:
       <Ctrl-B>: scroll-page 0 -1
       <Ctrl-D>: scroll-page 0 0.5
       <Ctrl-U>: scroll-page 0 -0.5
-      <Alt-1>: tab-focus 1
+      <Alt-1>: pinned-tab-focus 1
       g0: tab-focus 1
       g^: tab-focus 1
-      <Alt-2>: tab-focus 2
-      <Alt-3>: tab-focus 3
-      <Alt-4>: tab-focus 4
-      <Alt-5>: tab-focus 5
-      <Alt-6>: tab-focus 6
-      <Alt-7>: tab-focus 7
-      <Alt-8>: tab-focus 8
-      <Alt-9>: tab-focus -1
+      <Alt-2>: pinned-tab-focus 2
+      <Alt-3>: pinned-tab-focus 3
+      <Alt-4>: pinned-tab-focus 4
+      <Alt-5>: pinned-tab-focus 5
+      <Alt-6>: pinned-tab-focus 6
+      <Alt-7>: pinned-tab-focus 7
+      <Alt-8>: pinned-tab-focus 8
+      <Alt-9>: pinned-tab-focus 9
+      <Alt-0>: pinned-tab-focus 10
       g$: tab-focus -1
       <Ctrl-h>: home
       <Ctrl-s>: stop

@@ -405,7 +405,8 @@ def test_malgarin_startup_restore(short_tmpdir, run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
-def test_malgarin_workspace_recovery(short_tmpdir, run_malgarin):
+@pytest.mark.parametrize('lazy', ['true', 'false'])
+def test_malgarin_workspace_recovery(short_tmpdir, run_malgarin, lazy):
     """Recover an actual crash autosave without touching the sleeping document."""
     probe = Path(__file__).resolve().parent / 'data' / 'workspace_probe.py'
     folder = Path(str(short_tmpdir)) / 'profile' / 'data' / 'sessions'
@@ -432,8 +433,8 @@ def test_malgarin_workspace_recovery(short_tmpdir, run_malgarin):
             assert 'Workspace saved: 5 tabs, sleeping first, right focused' in report
             assert ('/sleep', False) in requests
             requests.clear()
-            report = run_malgarin(command, extra_env={
-                'MALGARIN_STAGE': 'restore', 'MALGARIN_BASE': base})
+            report = run_malgarin('-s', 'session.lazy_restore', lazy, command, extra_env={
+                'MALGARIN_STAGE': 'restore', 'MALGARIN_BASE': base, 'MALGARIN_LAZY': lazy})
         finally:
             server.shutdown()
             thread.join()
@@ -488,7 +489,54 @@ def test_malgarin_legacy_workspace(short_tmpdir, run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
-@pytest.mark.parametrize('args', [('--target', 'private-window'), ('-s', 'content.private_browsing', 'true')])
+def test_malgarin_pair_workspace(run_malgarin):
+    """Replay duplicate histories and both kinds of split without waking hidden tabs."""
+    probe = Path(__file__).resolve().parent / 'data' / 'pair_workspace_probe.py'
+    report = run_malgarin('about:blank', f':config-source "{probe}"')
+    assert 'Pair workspace: legacy, native v1 and inferred coupling passed' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_recovery_choice(short_tmpdir, run_malgarin):
+    """Crash checkpoints are optional, distinct from saved sessions and never private."""
+    probe = Path(__file__).resolve().parent / 'data' / 'recovery_choice_probe.py'
+    folder = Path(str(short_tmpdir)) / 'profile' / 'data' / 'sessions'
+    checkpoint = folder / '_autosave.yml'
+    disabled = ('-s', 'malgarin.crash_recovery', 'false')
+
+    def launch(stage, *args):
+        report = run_malgarin('-s', 'auto_save.session', 'false', *args, f':config-source "{probe}"',
+                              extra_env={'MALGARIN_STAGE': stage})
+        assert f'Recovery: {stage}' in report
+
+    launch('mixed', 'about:blank#regular')
+    saved = checkpoint.read_bytes()
+    kept = (folder / 'kept.yml').read_bytes()
+    for data in (saved, kept):
+        assert b'#regular' in data and b'#secret' not in data
+    assert b'Pending' in saved and not (folder / 'default.yml').exists()
+    launch('interrupted')
+    assert checkpoint.read_bytes() == saved
+    launch('off', *disabled, 'about:blank#fresh')
+    explicit = (folder / 'next.yml').read_bytes()
+    assert b'#fresh' in explicit and b'#secret' not in explicit and not checkpoint.exists()
+    checkpoint.write_bytes(kept)
+    launch('next', *disabled)
+    assert not checkpoint.exists()
+    launch('toggle', *disabled, '--restore', 'kept')
+    assert {file.name: file.read_bytes() for file in folder.glob('*.yml')} == {
+        'next.yml': explicit, 'kept.yml': kept}
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+@pytest.mark.parametrize('args', [('--target', 'private-window'), ('-s', 'content.private_browsing', 'true'),
+                                  ('--target', 'private-window', '-s', 'malgarin.crash_recovery', 'false')])
 def test_malgarin_private_recovery(short_tmpdir, run_malgarin, args):
     """A private-only launch cannot consume the session or erase the crash checkpoint."""
     home = Path(str(short_tmpdir))
@@ -732,13 +780,16 @@ def test_malgarin_split(short_tmpdir, run_malgarin):
     home = Path(str(short_tmpdir))
     for name in 'ABC':
         (home / f'{name}.html').write_text(
-            f'<title>{name}</title><input style="position:fixed;inset:0;width:100%;height:100%" '
+            f'<title>{name}</title><button onclick="document.body.requestFullscreen()">Fullscreen</button>'
+            '<input style="position:fixed;inset:0;width:100%;height:100%" '
             f'oninput="document.title = \'{name}\' + this.value">', encoding='utf-8')
     probe = Path(__file__).resolve().parent / 'data' / 'split_probe.py'
     report = run_malgarin('--set', 'tabs.position', 'left', '--set', 'tabs.show', 'always',
                           '--set', 'input.insert_mode.auto_enter', 'false',
+                          '--set', 'content.fullscreen.window', 'true',
                           (home / 'A.html').as_uri(), f':config-source "{probe}"')
-    for label in ('Split', 'Dragged', 'Back', 'Clicked', 'Top', 'Side', 'Focused', 'Filed'):
+    for label in ('Split', 'Dragged', 'Back', 'Clicked', 'Top', 'Side', 'Focused',
+                  'Moved', 'Reset', 'Fullscreen exit', 'Filed'):
         layout = 'Cove' if label == 'Top' else 'Sidebar'
         assert f'{label}: {layout} True True True True True True' in report
     assert 'Top: A B Cx' in report
@@ -752,6 +803,20 @@ def test_malgarin_split(short_tmpdir, run_malgarin):
     assert 'Neighbor: True True' in report
     assert 'Surviving input: xy' in report
     assert 'Reloads: 0' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_split_picker(run_malgarin):
+    """Resolve split choices by live identity across reorders, closure and ambiguous names."""
+    probe = Path(__file__).resolve().parent / 'data' / 'split_picker_probe.py'
+    report = run_malgarin('--set', 'tabs.position', 'top', '--set', 'tabs.show', 'always',
+                          'about:blank', f':config-source "{probe}"')
+    assert 'Picker: same Space preferred, ambiguous titles resolved by ID after reorder' in report
+    assert 'Targets: address and number selected, cancellation, incompatible and stale choices safe' in report
+    assert 'Mixed: both directions and menu controls preserved order, parked page never loaded' in report
 
 
 @pytest.mark.linux

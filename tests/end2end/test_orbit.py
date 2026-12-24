@@ -247,7 +247,7 @@ def test_workspace_import(profiles, tmp_path):
         tabs.append({'history': [{'url': page.as_uri(), 'title': title, 'active': True}]})
     tabs[0]['malgarin-workspace'] = {
         'spaces': [{'name': 'Work', 'tabs': [0]}, {'path': ['Work', 'Notes'], 'tabs': [1]}],
-        'splits': [[0, 1, 1, 400]],
+        'splits': [[0, 1, 1, 400, 'independent']],
     }
     tabs[1]['active'] = True
     (data / 'sessions/research.yml').write_text(json.dumps({'windows': [{'tabs': tabs}]}), encoding='utf-8')

@@ -79,6 +79,7 @@ class Spaces(QObject):
         super().__init__(parent)
         self.tabs = browser.widget
         self.splits = splits
+        splits.spaces = self
         splits.paired.connect(self._paired)
         self._roots: list[Space] = []
         self._membership: dict[AbstractTab, Space] = {}
@@ -299,6 +300,8 @@ class Spaces(QObject):
         groups = defaultdict(list)
         for i in range(self.tabs.count()):
             tab = self.tabs.widget(i)
+            if not self.splits.rail_visible(tab):
+                continue
             space = self.group(tab)
             if space is not None:
                 groups[space].append(i)
@@ -313,11 +316,8 @@ class Spaces(QObject):
         return pins, ordinary, visible
 
     def _paired(self, left, right):
-        if left in self.marked or right in self.marked:
-            if self.eligible(left) and self.eligible(right):
-                self.mark_many((left, right))
-            else:
-                self.clear()
+        if self.splits.group_partner(left) is right and (left in self.marked or right in self.marked):
+            self.mark_many((left, right))
 
     def eligible(self, tab):
         if tab is None or sip.isdeleted(tab) or tab.pending_removal or self.tabs.indexOf(tab) < 0:
@@ -332,7 +332,7 @@ class Spaces(QObject):
     def _with_partners(self, tabs):
         for tab in tabs:
             yield tab
-            other = self.splits.partner(tab)
+            other = self.splits.group_partner(tab)
             if other is not None:
                 yield other
 
@@ -396,6 +396,14 @@ class Spaces(QObject):
         verb = {'file': 'Filed', 'pin': 'Pinned', 'unfile': 'Unfiled', 'unpin': 'Unpinned'}[action]
         return self._move(tuple(pages), pinned, destination, neighbor, pinned, verb=verb)
 
+    def reorder(self, tab, neighbor, after):
+        """Move one projected row without changing pin or folder membership."""
+        pages = (tab,)
+        if self.splits.group_partner(tab) is not None:
+            pair = self.splits.pair(tab)
+            pages = (pair.left, pair.right)
+        return filing.place(self, pages, neighbor, after)
+
     def drop(self, tab, destination, neighbor=None, after=False, rows=None):
         if self.focus_root is not None and (destination is None or self.focus_root not in destination.ancestors()):
             return False
@@ -412,7 +420,7 @@ class Spaces(QObject):
         from qutebrowser.malgarin.batch import Positions
 
         before = {tab: (tab.data.pinned, self.group(tab)) for tab in pages}
-        inverse = filing.Filing(before, {tab: self.splits.partner(tab) for tab in before})
+        inverse = filing.Filing(before, {tab: self.splits.group_partner(tab) for tab in before})
         if neighbor is not None:
             inverse.positions = Positions(self, pages)
         if rows is not None and rows != self.pin_rows:
@@ -451,7 +459,7 @@ class Spaces(QObject):
             if positions is not None:
                 positions.restore(self, changes)
             elif neighbor is not None:
-                filing.place(self.tabs, changes, neighbor, after)
+                filing.place(self, changes, neighbor, after)
         finally:
             self._filing = False
         self._summary = None
