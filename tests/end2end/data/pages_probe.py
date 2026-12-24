@@ -82,10 +82,14 @@ def check_shortcut(target):
     objects.qapp.processEvents()
     assert target.isAncestorOf(objects.qapp.focusWidget())
 
-    for url in ('qute://bindings/', 'qute://help/index.html'):
-        text = js(open_tab(host, url), editor + '.textContent')
-        assert 'ctrl+shift+y' in text.lower().replace('-', '+'), (url, text)
-        print('Shortcut:', url)
+    url = 'qute://bindings/'
+    text = js(open_tab(host, url), editor + '.textContent')
+    assert 'ctrl+shift+y' in text.lower().replace('-', '+'), (url, text)
+    print('Shortcut:', url)
+
+    guide = open_tab(host, 'qute://help/tabs-and-spaces.html#sidebar')
+    assert 'alt="Ctrl+Shift+Y"' in guide.focusProxy().reader.toHtml()
+    print('Shortcut:', guide.url().toString())
 
 
 def check_bookmark(target):
@@ -96,7 +100,13 @@ def check_bookmark(target):
         created = QSignalSpy(browser.new_tab)
         reloads = QSignalSpy(target.load_started)
         href = target.url().toString()
-        js(page, f'''document.querySelector('a[href="{href}"]').click()''')
+        if url == 'qute://start/':
+            js(page, f'''document.querySelector('a[href="{href}"]').click()''')
+        else:
+            library = page.focusProxy()
+            library.select(next(i for i, item in enumerate(library.rows.items) if item.address == href))
+            library.results.setFocus()
+            QTest.keyClick(host.windowHandle(), Qt.Key.Key_Return)
         until(lambda: tabs.currentWidget() is target, f'{url} did not select the saved tab')
         assert not created and not reloads and page.url() == QUrl(url)
         print('Reused:', url)
@@ -118,13 +128,14 @@ def check_privacy(target):
     assert secret.findChild(QWebEngineView).page().profile().isOffTheRecord()
     assert secret.title() == 'Hidden orchard'
     history = open_tab(private, 'qute://history/')
+    assert not history.focusProxy().rows.items
     entries = history_data(private)
     assert entries == [], entries
     assert 'regular-history-sentinel' not in js(history, 'document.documentElement.outerHTML')
     print('Private history:', entries)
 
     objects.qapp.setActiveWindow(host)
-    run('message-info ' + secret.title())
+    run(f'message-info "{secret.title()}"')
     for url, marker in (('qute://tabs/', 'regular-history-sentinel'),
                         ('qute://log/', 'Log unavailable until restart'),
                         ('qute://version/', 'Upstream base: qutebrowser')):

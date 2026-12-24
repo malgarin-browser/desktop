@@ -26,7 +26,9 @@ from qutebrowser.qt.core import QUrlQuery, QUrl
 import qutebrowser
 from qutebrowser.browser import pdfjs, downloads, history
 from qutebrowser.config import config, configdata, configexc
-from qutebrowser.malgarin import pages, shortcuts
+from qutebrowser.malgarin import shortcuts
+from qutebrowser.malgarin.pages import documents
+from qutebrowser.malgarin.pages.addresses import BROWSER_PAGES, native_kind
 from qutebrowser.utils import (version, utils, jinja, log, message, docutils,
                                resources, objreg, standarddir)
 from qutebrowser.misc import guiprocess, quitter
@@ -112,12 +114,20 @@ class add_handler:  # noqa: N801,N806 pylint: disable=invalid-name
 
 def _dispatch(url: QUrl, site_data: Optional['SiteData']) -> _HandlerRet:
     host = url.host()
+    kind = native_kind(url)
+    if kind is not None:
+        # Only the top-level tab mounts Qt controls. Never put profile data or
+        # an action bridge into the document WebEngine uses for navigation.
+        return 'text/html', (
+            "<!doctype html><meta http-equiv='Content-Security-Policy' "
+            "content=\"default-src 'none'; base-uri 'none'; form-action 'none'\">"
+            f'<title>{BROWSER_PAGES[kind].title}</title>')
     # Do not read regular history or diagnostics on behalf of a private profile.
     if (site_data is not None and site_data.private and
             host in ('history', 'log', 'tabs', 'process', 'pyeval', 'configdiff')):
         if host == 'history' and url.path() == '/data':
-            return 'text/html', b'[]'
-        return 'text/html', pages.private_notice(host)
+            return 'application/json', b'[]'
+        return 'text/html', documents.private_notice(host)
     if host == 'settings':
         return qute_settings(url, site_data=site_data)
     try:
@@ -179,13 +189,6 @@ def data_for_url(url: QUrl, *, site_data: Optional['SiteData'] = None) -> tuple[
     return mimetype, data
 
 
-@add_handler('library')
-@add_handler('bookmarks')
-def qute_bookmarks(_url: QUrl) -> _HandlerRet:
-    """Handler for qute://bookmarks. Display all quickmarks / bookmarks."""
-    return 'text/html', pages.library()
-
-
 @add_handler('tabs')
 def qute_tabs(_url: QUrl) -> _HandlerRet:
     """Handler for qute://tabs. Display information about all open tabs."""
@@ -234,7 +237,7 @@ def history_data(
 
 @add_handler('history')
 def qute_history(url: QUrl) -> _HandlerRet:
-    """Handler for qute://history. Display and serve history."""
+    """Serve history data, never executable markup from visited page titles."""
     if url.path() == '/data':
         q_offset = QUrlQuery(url).queryItemValue("offset")
         try:
@@ -249,12 +252,8 @@ def qute_history(url: QUrl) -> _HandlerRet:
         except ValueError:
             raise UrlInvalidError("Query parameter start_time is invalid")
 
-        return 'text/html', json.dumps(history_data(start_time, offset))
-    else:
-        return 'text/html', pages.render(
-            'history.html', 'History', 'Library',
-            gap_interval=config.val.history_gap_interval
-        )
+        return 'application/json', json.dumps(history_data(start_time, offset)).encode('utf-8')
+    raise RequestDeniedError('Use the root of the History page.')
 
 
 @add_handler('javascript')
@@ -303,7 +302,7 @@ def qute_process(url: QUrl) -> _HandlerRet:
 @add_handler('verizon')
 def qute_version(_url: QUrl) -> _HandlerRet:
     """Handler for qute://version."""
-    src = pages.render('version.html', 'Version info', 'About',
+    src = documents.render('version.html', 'Version info', 'About',
                        version=version.version_info(),
                        copyright=qutebrowser.__copyright__)
     return 'text/html', src
@@ -371,7 +370,7 @@ def qute_help(url: QUrl) -> _HandlerRet:
     """Handler for qute://help."""
     urlpath = url.path().lstrip('/')
     if urlpath in ('', 'index.html'):
-        return 'text/html', pages.help_page()
+        raise RequestDeniedError('Use the root of the Help page.')
     if not docutils.docs_up_to_date(urlpath):
         message.error("Your documentation is outdated! Please re-run "
                       "scripts/asciidoc2html.py.")
@@ -389,7 +388,7 @@ def qute_help(url: QUrl) -> _HandlerRet:
         data = resources.read_file(path)
     except OSError:
         if urlpath in ('quickstart.html', 'commands.html', 'settings.html'):
-            return 'text/html', pages.reference(urlpath)
+            return 'text/html', documents.reference(urlpath)
         asciidoc = _asciidoc_fallback_path(path)
 
         if asciidoc is None:
@@ -491,7 +490,7 @@ def qute_settings(url: QUrl, *, site_data: Optional['SiteData'] = None) -> _Hand
     if csrf_token is None:
         csrf_token = secrets.token_urlsafe()
 
-    return 'text/html', pages.render(
+    return 'text/html', documents.render(
         'settings.html', 'Settings', 'Settings', actions=shortcuts.actions(),
         site_data=site_data,
         configdata=configdata, confget=config.instance.get_str, csrf_token=csrf_token)
@@ -510,7 +509,7 @@ def qute_bindings(_url: QUrl) -> _HandlerRet:
     for mode in modes:
         bindings[mode] = config.key_instance.get_bindings_for(mode)
 
-    return 'text/html', pages.render(
+    return 'text/html', documents.render(
         'bindings.html', 'Keyboard shortcuts', 'Shortcuts',
         bindings=bindings, actions=shortcuts.actions())
 
@@ -636,4 +635,4 @@ def qute_resource(url: QUrl) -> _HandlerRet:
 @add_handler('start')
 def qute_start(_url: QUrl) -> _HandlerRet:
     """Handler for qute://start."""
-    return 'text/html', pages.home()
+    return 'text/html', documents.home()

@@ -14,6 +14,7 @@ from qutebrowser.malgarin import closed, desktoptheme, loading, motion, palette,
 from qutebrowser.malgarin.commands.palette import CommandPalette
 from qutebrowser.malgarin.glance import Glance
 from qutebrowser.malgarin.orbit.registry import Registry
+from qutebrowser.malgarin.pages.router import PageRouter
 from qutebrowser.malgarin.search.sources import Library
 from qutebrowser.malgarin.spacecommands import SpaceCommands
 from qutebrowser.malgarin.splitcommands import SplitCommands
@@ -116,4 +117,5 @@ class Profile(QObject):
         if objects.backend == usertypes.Backend.QtWebEngine:
             from qutebrowser.malgarin.sleep import Hibernation
             Hibernation(window)
+            PageRouter(window)
             loading.LoadingOverlay(window, self.motion)

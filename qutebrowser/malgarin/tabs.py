@@ -9,6 +9,7 @@ from qutebrowser.qt import sip
 from qutebrowser.qt.core import QTimer, QUrl
 
 from qutebrowser.config import config
+from qutebrowser.malgarin.pages.addresses import BROWSER_PAGES, PAGE_ALIASES
 from qutebrowser.misc import objects
 from qutebrowser.utils import message, objreg, usertypes
 
@@ -28,9 +29,12 @@ def destination_allowed(url: QUrl) -> bool:
     if url.isLocalFile():
         return not url.host() and url.path().startswith('/')
     if url.scheme() == 'qute':
-        pages = ('start', 'history', 'bookmarks', 'library', 'settings', 'tabs',
-                 'bindings', 'version', 'gpl', 'log', 'configdiff')
-        return url.host() == 'help' or (url.host() in pages and url.path() in ('', '/'))
+        if url.authority() != url.host() or url.hasQuery():
+            return False
+        host = PAGE_ALIASES.get(url.host(), url.host())
+        if host == 'help' and url.path().endswith('.html'):
+            return True
+        return (host in BROWSER_PAGES or host == 'gpl') and url.path() in ('', '/')
     return url.scheme() == 'about' and url.path() == 'blank'
 
 
@@ -114,9 +118,13 @@ def activate_saved(tab: 'AbstractTab', navigation: usertypes.NavigationRequest) 
     if not navigation.is_main_frame or navigation.navigation_type != navigation.Type.link_clicked:
         return False
     source = tab.url()
-    if source.scheme() != 'qute' or source.host() not in ('start', 'bookmarks', 'library'):
+    if source.scheme() != 'qute' or source.host() != 'start':
         return False
-    url = navigation.url
+    return activate_saved_url(tab, navigation.url)
+
+
+def activate_saved_url(tab: 'AbstractTab', url: QUrl) -> bool:
+    """Select a saved destination in this window without reloading it."""
     address = url if url.isLocalFile() else _address(url)
     if address is None:
         return False

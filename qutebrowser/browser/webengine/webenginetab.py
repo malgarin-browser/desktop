@@ -27,7 +27,8 @@ from qutebrowser.browser.webengine import (webview, webengineelem, tabhistory,
 from qutebrowser.utils import (usertypes, qtutils, log, javascript, utils,
                                resources, message, jinja, debug, version, urlutils)
 from qutebrowser.qt import sip, machinery
-from qutebrowser.malgarin import pages, permissions, tabicons, tabs
+from qutebrowser.malgarin import permissions, tabicons, tabs
+from qutebrowser.malgarin.pages import documents
 from qutebrowser.misc import objects, miscwidgets
 
 
@@ -1696,7 +1697,7 @@ class WebEngineTab(browsertab.AbstractTab):
             navigation.navigation_type == navigation.Type.form_submitted and
             navigation.url.matches(self.url(), urlutils.FormatOption.REMOVE_QUERY)
         ):
-            destination = pages.search(navigation.url)
+            destination = documents.search(navigation.url)
             navigation.accepted = False
             # Using QTimer.singleShot as WORKAROUND for this crashing otherwise
             # with QtWebEngine 6.10: https://bugreports.qt.io/browse/QTBUG-140543
