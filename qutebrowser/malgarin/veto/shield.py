@@ -100,6 +100,6 @@ class Shield(QObject):
         menu.addAction('Reload page', reload_page)
         if not self._window.is_private:
             menu.addSeparator()
-            menu.addAction('Settings', lambda: browser.tabopen(QUrl('qute://settings/'), background=False))
+            menu.addAction('Settings', lambda: browser.tabopen(QUrl('qute://settings/#ad-blocking'), background=False))
             menu.addAction('Update lists', update).setEnabled(not protection.updating)
         menu.popup(self._button.mapToGlobal(self._button.rect().bottomLeft()))

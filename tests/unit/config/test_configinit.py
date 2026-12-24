@@ -192,6 +192,45 @@ class TestEarlyInit:
 
         assert dump == '\n'.join(expected)
 
+    def test_managed_global_sources(self, init_patch, config_tmpdir, args):
+        """Settings must not mistake a matching value for an editable one."""
+        (config_tmpdir / 'autoconfig.yml').write_text('\n'.join([
+            'config_version: 2',
+            'settings:',
+            '  tabs.position: {global: right}',
+            '  tabs.show: {global: always}',
+        ]), 'utf-8', ensure=True)
+        (config_tmpdir / 'config.py').write_text('\n'.join([
+            'c.tabs.position = "left"',
+            'config.load_autoconfig()',
+            'c.tabs.show = "always"',
+            'config.set("content.javascript.enabled", False, "example.org")',
+            'config.bind("zz", "reload")',
+            'c.url.searchengines["test"] = "https://example.org/?q={}"',
+        ]), 'utf-8', ensure=True)
+        args.temp_settings = [('tabs.wrap', 'false')]
+        configinit.early_init(args)
+
+        assert configinit._init_errors is None
+        assert config.instance.is_managed('tabs.show')
+        assert config.instance.is_managed('bindings.commands')
+        assert config.instance.is_managed('url.searchengines')
+        assert not config.instance.is_managed('tabs.position')
+        assert not config.instance.is_managed('content.javascript.enabled')
+        assert not config.instance.is_managed('tabs.wrap')
+
+    def test_managed_disabled_autoconfig(self, init_patch, config_tmpdir, args):
+        (config_tmpdir / 'config.py').write_text(
+            'config.load_autoconfig(False)', 'utf-8', ensure=True)
+        configinit.early_init(args)
+        assert config.instance.is_managed('tabs.position')
+
+    def test_managed_unreadable_autoconfig(self, init_patch, config_tmpdir, args, caplog):
+        (config_tmpdir / 'autoconfig.yml').write_text('[]', 'utf-8', ensure=True)
+        with caplog.at_level(logging.ERROR):
+            configinit.early_init(args)
+        assert config.instance.is_managed('tabs.position')
+
     def test_autoconfig_warning(self, init_patch, args, config_tmpdir, caplog):
         """Test the warning shown for missing autoconfig loading."""
         config_py_file = config_tmpdir / 'config.py'

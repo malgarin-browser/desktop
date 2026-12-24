@@ -61,6 +61,17 @@ class Protection(QObject):
     def paused(self, host):
         return host in self._paused
 
+    def paused_sites(self):
+        return sorted(self._paused)
+
+    def replace_paused(self, sites):
+        """Apply a complete Settings draft with one notification to tabs and shields."""
+        if self._paused == sites:
+            return False
+        self._paused = sites
+        self.changed.emit()
+        return True
+
     def set_paused(self, host, paused):
         if paused:
             self._paused.add(host)

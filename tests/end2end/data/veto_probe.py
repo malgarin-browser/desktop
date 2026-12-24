@@ -5,13 +5,14 @@
 import os
 from time import monotonic
 
-from qutebrowser.qt.core import QPoint, QTimer, QUrl
+from qutebrowser.qt.core import QPoint, Qt, QTimer, QUrl
 from qutebrowser.qt.test import QSignalSpy, QTest
-from qutebrowser.qt.widgets import QToolButton
+from qutebrowser.qt.widgets import QPushButton, QToolButton
 
 from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.mainwindow.mainwindow import MainWindow
 from qutebrowser.malgarin import veto
+from qutebrowser.malgarin.pages.settings import blocking
 from qutebrowser.misc import objects, quitter
 from qutebrowser.utils import objreg, usertypes
 
@@ -36,6 +37,20 @@ def open_tab(window, url):
     loaded = QSignalSpy(tab.load_finished)
     assert loaded.wait(5000) and loaded[0][0] and tab.url() == QUrl(url), url
     return tab
+
+
+def settings(window):
+    tab = open_tab(window, 'qute://settings/#ad-blocking')
+    until(lambda: tab.focusProxy().objectName() == 'malgarin-settings' and tab.focusProxy().isVisible(),
+          'Native Settings did not appear')
+    return tab.focusProxy()
+
+
+def activate(view, key):
+    row, = (i for i, item in enumerate(view.rows.items) if item.key == key)
+    view.results.setCurrentIndex(view.rows.index(row))
+    view.results.setFocus()
+    QTest.keyClick(view.host.windowHandle(), Qt.Key.Key_Return)
 
 
 def js(tab, code):
@@ -88,7 +103,10 @@ def private_session(protection):
     toggle(private)
     page(private, second, 'private-paused', blocked=False)
     assert veto.for_window(private).count('localhost') == 0
-    assert not js(open_tab(private, 'qute://settings/'), '!!document.querySelector("#veto-update")')
+    view = settings(private)
+    assert not any(item.key in blocking.VETO_ONLY for item in view.rows.items)
+    chooser, = (item for item in view.rows.items if item.key == blocking.ENABLED)
+    assert view.inactive(chooser)
     private.close()
     until(lambda: len(objreg.window_registry) == 1, 'Private window still open')
     fresh = MainWindow(private=True)
@@ -103,13 +121,22 @@ def private_session(protection):
 def exercise():
     protection = veto.for_window(regular)
     if phase == 'install':
-        tab = open_tab(regular, 'qute://settings/')
-        js(tab, 'document.querySelector("#veto-update button").click()')
+        view = settings(regular)
+        activate(view, blocking.LISTS)
+        until(lambda: view.dialog is not None, 'Veto list controls did not open')
+        install = view.dialog.findChild(QPushButton, 'veto-update')
+        assert install.isVisible() and install.isEnabled()
+        install.click()
         until(lambda: protection.lists.result, 'List installation did not finish')
         assert protection.lists.ready, protection.lists.result
         assert not protection.lists.active
-        js(tab, '''const method = document.getElementById('input-content.blocking.method');
-                   method.value = 'veto'; method.form.requestSubmit();''')
+        view.dialog.cancel.click()
+        activate(view, blocking.ENABLED)
+        until(objects.qapp.activePopupWidget, 'Ad blocker menu did not open')
+        menu = objects.qapp.activePopupWidget()
+        action, = (action for action in menu.actions() if action.text() == 'Veto')
+        assert QTest.qWaitForWindowExposed(menu)
+        QTest.mouseClick(menu.windowHandle(), Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
         until(lambda: protection.lists.active, 'Settings did not enable Veto')
         page(regular, first, 'protected', blocked=True)
         toggle(regular)

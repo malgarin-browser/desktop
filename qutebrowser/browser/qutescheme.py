@@ -17,7 +17,6 @@ import time
 import textwrap
 import urllib
 import collections
-import secrets
 from typing import TYPE_CHECKING, TypeVar, Optional, Union
 from collections.abc import Sequence, Callable
 
@@ -25,13 +24,13 @@ from qutebrowser.qt.core import QUrlQuery, QUrl
 
 import qutebrowser
 from qutebrowser.browser import pdfjs, downloads, history
-from qutebrowser.config import config, configdata, configexc
+from qutebrowser.config import config
 from qutebrowser.malgarin import shortcuts
 from qutebrowser.malgarin.pages import documents
 from qutebrowser.malgarin.pages.addresses import BROWSER_PAGES, native_kind
 from qutebrowser.utils import (version, utils, jinja, log, message, docutils,
                                resources, objreg, standarddir)
-from qutebrowser.misc import guiprocess, quitter
+from qutebrowser.misc import guiprocess
 from qutebrowser.qt import sip
 
 if TYPE_CHECKING:
@@ -39,7 +38,6 @@ if TYPE_CHECKING:
 
 
 pyeval_output = ":pyeval was never called"
-csrf_token: Optional[str] = None
 
 
 _HANDLERS: dict[str, "_HandlerCallable"] = {}
@@ -128,8 +126,6 @@ def _dispatch(url: QUrl, site_data: Optional['SiteData']) -> _HandlerRet:
         if host == 'history' and url.path() == '/data':
             return 'application/json', b'[]'
         return 'text/html', documents.private_notice(host)
-    if host == 'settings':
-        return qute_settings(url, site_data=site_data)
     try:
         handler = _HANDLERS[host]
     except KeyError:
@@ -413,87 +409,6 @@ def qute_help(url: QUrl) -> _HandlerRet:
         return 'text/plain', (preamble + asciidoc).encode('utf-8')
     else:
         return 'text/html', data
-
-
-def _settings_action(action: str, query: QUrlQuery, site_data: Optional['SiteData']) -> None:
-    decoded = QUrl.ComponentFormattingOption.FullyDecoded
-    if action == 'shortcut':
-        shortcuts.rebind(query.queryItemValue('command', decoded),
-                         query.queryItemValue('old', decoded),
-                         query.queryItemValue('new', decoded))
-    elif action == 'forget' and site_data is not None:
-        site_data.forget(query.queryItemValue('origin', decoded),
-                         query.queryItemValue('permission', decoded))
-    elif action == 'clear' and site_data is not None:
-        site_data.clear(query.queryItemValue('selection', decoded))
-    elif action == 'veto-update' and site_data is not None:
-        site_data.protection.update()
-    else:
-        raise ValueError('Unknown settings action.')
-
-
-def _qute_settings_set(url: QUrl, site_data: Optional['SiteData']) -> _HandlerRet:
-    """Handler for qute://settings/set."""
-    query = QUrlQuery(url)
-    decoded = QUrl.ComponentFormattingOption.FullyDecoded
-    action = query.queryItemValue('action')
-    if action:
-        try:
-            _settings_action(action, query, site_data)
-        except (ValueError, configexc.Error) as e:
-            return 'text/html', 'error: ' + str(e)
-        return 'text/html', b'ok'
-
-    option = query.queryItemValue('option', decoded)
-    value = query.queryItemValue('value', decoded)
-    if option == 'malgarin.site_permissions':
-        return 'text/html', b'error: Manage individual site permissions in Settings.'
-    if option == 'content.blocking.method' and value == 'veto':
-        if site_data is None or site_data.private:
-            return 'text/html', b'error: Choose Veto in a regular WebEngine window.'
-        lists = site_data.protection.lists
-        lists.restore()
-        if not lists.ready:
-            return 'text/html', b'error: Install Veto lists before selecting Veto.'
-
-    # https://github.com/qutebrowser/qutebrowser/issues/727
-    if option == 'content.javascript.enabled' and value == 'false':
-        msg = ("Refusing to disable javascript via qute://settings "
-               "as it needs javascript support.")
-        message.error(msg)
-        return 'text/html', b'error: ' + msg.encode('utf-8')
-
-    try:
-        config.instance.set_str(option, value, save_yaml=True)
-        return 'text/html', b'ok'
-    except configexc.Error as e:
-        message.error(str(e))
-        return 'text/html', b'error: ' + str(e).encode('utf-8')
-
-
-def qute_settings(url: QUrl, *, site_data: Optional['SiteData'] = None) -> _HandlerRet:
-    """Handler for qute://settings. View/change qute configuration."""
-    global csrf_token
-
-    if url.path() == '/set':
-        if url.password() != csrf_token:
-            message.error("Invalid CSRF token for qute://settings!")
-            raise RequestDeniedError("Invalid CSRF token!")
-        if quitter.instance.is_shutting_down:
-            log.config.debug("Ignoring /set request during shutdown")
-            return 'text/html', b'error: ignored'
-        return _qute_settings_set(url, site_data)
-
-    # Requests to qute://settings/set should only be allowed from
-    # qute://settings. As an additional security precaution, we generate a CSRF
-    # token to use here.
-    if csrf_token is None:
-        csrf_token = secrets.token_urlsafe()
-
-    return 'text/html', documents.render(
-        'settings.html', 'Settings', 'Settings', actions=shortcuts.actions(),
-        site_data=site_data,
-        configdata=configdata, confget=config.instance.get_str, csrf_token=csrf_token)
 
 
 @add_handler('bindings')

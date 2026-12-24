@@ -31,9 +31,23 @@ def _saved_width(base):
     return None
 
 
+def reset_sidebar_width():
+    """Settings supersedes every window's drag, even with the same tabs.width."""
+    if configfiles.state.remove_option('geometry', _WIDTH_KEY):
+        objreg.get('save-manager').saveables['state-config'].mark_dirty()
+    for window in tuple(objreg.window_registry.values()):
+        grip = window._tab_area._strip.grip
+        if grip.saved_width is not None:
+            grip._saved = None
+            grip._restore()
+            grip.resized.emit()
+            grip.width_changed.emit()
+
+
 class RailResize(QWidget):
     """Drag this window's inner edge, leaving the configured width as the reset point."""
     resized = pyqtSignal()
+    width_changed = pyqtSignal()
 
     def __init__(self, strip):
         super().__init__(strip.viewport())
@@ -55,6 +69,20 @@ class RailResize(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
         self.hide()
 
+    @property
+    def saved_width(self):
+        """This window's last completed drag, excluding transient previews."""
+        return self._saved
+
+    def preview_width(self, width):
+        self._snap.stop()
+        self._set_width(width)
+        self.strip.area._edge.preview_sidebar(True)
+
+    def restore_width(self):
+        self.strip.area._edge.preview_sidebar(False)
+        self._restore()
+
     def _remember(self, width):
         self._saved = width
         if width is None:
@@ -62,6 +90,7 @@ class RailResize(QWidget):
         else:
             configfiles.state['geometry'][_WIDTH_KEY] = f'{self._base}:{width}'
         objreg.get('save-manager').saveables['state-config'].mark_dirty()
+        self.width_changed.emit()
 
     def width_for(self, available, overlay):
         if self._preview is not None:

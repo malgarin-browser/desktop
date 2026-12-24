@@ -21,6 +21,7 @@ from qutebrowser.browser import shared
 from qutebrowser.browser.webengine import webenginesettings, certificateerror
 from qutebrowser.config import config
 from qutebrowser.malgarin import veto
+from qutebrowser.malgarin.pages.settings import tracking
 from qutebrowser.utils import log, debug, usertypes, qtutils
 
 
@@ -246,6 +247,7 @@ class WebEnginePage(QWebEnginePage):
         self._is_shutting_down = False
         self._protection = profile.findChild(veto.Protection)
         self._veto_script = None
+        self._privacy = tracking.PageSignals(self)
         self._theme_color = theme_color
         self._set_bg_color()
         config.instance.changed.connect(self._set_bg_color)
@@ -315,13 +317,18 @@ class WebEnginePage(QWebEnginePage):
                                 typ: QWebEnginePage.NavigationType,
                                 is_main_frame: bool) -> bool:
         """Override acceptNavigationRequest to forward it to the tab API."""
+        if self._is_shutting_down:
+            return False
         navigation = usertypes.NavigationRequest(
             url=url,
             navigation_type=self._NAVIGATION_TYPE_MAPPING.get(
                 typ, usertypes.NavigationRequest.Type.other),
             is_main_frame=is_main_frame)
         self.navigation_request.emit(navigation)
-        if is_main_frame and navigation.accepted and self._protection is not None:
+        if not is_main_frame or not navigation.accepted:
+            return navigation.accepted
+        self._privacy.navigate(url)
+        if self._protection is not None:
             script = self._protection.page_script(url)
             if script is not self._veto_script:
                 if self._veto_script is not None:

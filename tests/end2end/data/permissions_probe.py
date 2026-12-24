@@ -12,6 +12,7 @@ from qutebrowser.qt.webenginewidgets import QWebEngineView
 from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.mainwindow import prompt
 from qutebrowser.mainwindow.mainwindow import MainWindow
+from qutebrowser.malgarin.pages.settings import browsing_data, permissions
 from qutebrowser.misc import objects, quitter
 from qutebrowser.utils import objreg, usertypes
 
@@ -19,7 +20,6 @@ from qutebrowser.utils import objreg, usertypes
 regular, = objreg.window_registry.values()
 first, second = os.environ['MALGARIN_TEST_ORIGINS'].split()
 settings = 'qute://settings/'
-rows = 'document.querySelectorAll("#permissions [data-origin]")'
 
 
 def until(done, message):
@@ -69,6 +69,36 @@ def camera(window, origin, expected, *, answer=None, remember=False):
         assert not questions
 
 
+def details(page, key):
+    from qutebrowser.malgarin.pages.settings.index import options
+
+    item = options()[key]
+    page.choose(item.category)
+    assert item in page.rows.items
+    page.details(item)
+    assert page.dialog.isVisible()
+    return page.dialog
+
+
+def saved(window):
+    tab = open_tab(window, settings)
+    until(lambda: tab.focusProxy().objectName() == 'malgarin-settings' and tab.focusProxy().isVisible(),
+          'Settings did not open natively')
+    return details(tab.focusProxy(), permissions.SAVED)
+
+
+def answers(sheet):
+    return {(row.site, row.key): row.answer for row in sheet.rows.items}
+
+
+def review(sheet, site, key):
+    index, = (i for i, row in enumerate(sheet.rows.items) if (row.site, row.key) == (site, key))
+    sheet.listing.setCurrentIndex(sheet.rows.index(index))
+    sheet.submit.click()
+    assert sheet.site.isVisible() and sheet.site.accessibleName() == site
+    assert sheet.target.key == key and sheet.submit.text() == 'Forget'
+
+
 def check_frame_reset():
     # Qt can remember notifications in a live frame even with AskEveryTime.
     tab = open_tab(regular, first + '/data/title.html')
@@ -78,35 +108,50 @@ def check_frame_reset():
         js(tab, '''window.result = '';
                    Notification.requestPermission().then(value => window.result = value); void 0''')
         until(lambda: questions, 'Notification permission was cached in the frame')
-        command = 'prompt-accept --save yes' if answer == 'yes' else 'prompt-accept no'
-        CommandRunner(regular.win_id).run(command)
+        CommandRunner(regular.win_id).run(f'prompt-accept --save {answer}')
         until(lambda: js(tab, 'window.result') == expected, 'Unexpected notification response')
         if answer == 'yes':
-            page = open_tab(regular, settings)
-            refreshed = QSignalSpy(page.load_finished)
-            js(page, '''document.querySelector('[data-permission="content.notifications.enabled"] button').click()''')
-            until(lambda: refreshed, 'Notification permission was not forgotten')
-            assert refreshed[0][0]
+            stale = saved(regular)
+            review(stale, first, permissions.CAMERA)
+            stale.all_site.click()
+            assert stale.submit.text() == 'Forget all'
+            sheet = saved(regular)
+            review(sheet, first, permissions.NOTIFICATIONS)
+            sheet.submit.click()
+            expected_rows = {(first, permissions.CAMERA): 'Allow', (second, permissions.CAMERA): 'Block'}
+            assert answers(sheet) == expected_rows
+            # A change to the reviewed origin in another tab cancels the old confirmation.
+            assert stale.target is None and answers(stale) == expected_rows
 
 
 def check_private():
     private = MainWindow(private=True)
     private.show()
-    tab = open_tab(private, settings)
-    assert not js(tab, f'{rows}.length')
-    assert not js(tab, 'document.querySelector("#selection option[value=history]") !== null')
-    assert first not in js(tab, 'document.documentElement.outerHTML')
+    sheet = saved(private)
+    assert not answers(sheet) and sheet.empty.isVisible()
+    page = sheet.page
+    assert first not in js(page.tab, 'document.documentElement.outerHTML')
+    sheet.cancel.click()
+    clear = details(page, browsing_data.CLEAR)
+    assert set(clear.checks) == {'cookies', 'cache'}
+    clear.cancel.click()
     assert second not in js(open_tab(private, 'qute://configdiff/'), 'document.body.innerText')
     camera(private, second, 'allowed', answer='yes', remember=True)
     camera(private, second, 'allowed')
-    tab = open_tab(private, settings)
-    assert js(tab, f'Array.from({rows}, row => row.dataset.origin)') == [second]
+    sheet = saved(private)
+    assert answers(sheet) == {(second, permissions.CAMERA): 'Allow'}
+    review(sheet, second, permissions.CAMERA)
+    assert not sheet.all_site.isVisible()
+    sheet.submit.click()
+    assert not answers(sheet)
+    camera(private, second, 'allowed', answer='yes', remember=True)
+    assert answers(sheet) == {(second, permissions.CAMERA): 'Allow'}
     private.close()
     until(lambda: len(objreg.window_registry) == 1, 'Private window still open')
     fresh = MainWindow(private=True)
     fresh.show()
     camera(fresh, second, 'denied', answer='no')
-    assert not js(open_tab(fresh, settings), f'{rows}.length')
+    assert not answers(saved(fresh))
     fresh.close()
     print('Private: separate camera choice expired with the last window')
 
@@ -115,9 +160,7 @@ def exercise():
     if os.environ.get('MALGARIN_TEST_RESTART'):
         camera(regular, first, 'denied', answer='no')
         camera(regular, second, 'denied')
-        tab = open_tab(regular, settings)
-        assert js(tab, f'Array.from({rows}, row => row.dataset.origin)') == [second]
-        assert js(tab, f'{rows}[0].querySelector("span").textContent') == 'Blocked'
+        assert answers(saved(regular)) == {(second, permissions.CAMERA): 'Block'}
         print('Restart: only the second site is blocked')
     else:
         camera(regular, first, 'allowed', answer='yes', remember=True)
@@ -125,24 +168,33 @@ def exercise():
         camera(regular, first, 'allowed')
         check_private()
         check_frame_reset()
-        tab = open_tab(regular, settings)
-        assert js(tab, f'{rows}.length') == 2
-        refreshed = QSignalSpy(tab.load_finished)
-        js(tab, f'''document.querySelector('[data-origin="{first}"] button').click()''')
-        until(lambda: refreshed, 'Settings did not refresh after Forget')
-        assert refreshed[0][0]
-        assert js(tab, f'Array.from({rows}, row => row.dataset.origin)') == [second]
+        sheet = saved(regular)
+        assert answers(sheet) == {(first, permissions.CAMERA): 'Allow',
+                                  (first, permissions.NOTIFICATIONS): 'Block',
+                                  (second, permissions.CAMERA): 'Block'}
+        sheet.search.setText('camera allow')
+        assert answers(sheet) == {(first, permissions.CAMERA): 'Allow'}
+        review(sheet, first, permissions.CAMERA)
+        # Forget all includes the other decision hidden by the filter, not the other port.
+        assert sheet.all_site.isVisible()
+        sheet.all_site.click()
+        sheet.submit.click()
+        sheet.search.clear()
+        assert answers(sheet) == {(second, permissions.CAMERA): 'Block'}
         camera(regular, second, 'denied')
         camera(regular, first, 'allowed', answer='yes')
-        tab = open_tab(regular, settings)
-        assert js(tab, f'Array.from({rows}, row => row.dataset.origin)') == [second]
+        sheet = saved(regular)
+        assert answers(sheet) == {(second, permissions.CAMERA): 'Block'}
         print('Camera: forget one origin, keep the other blocked')
-        profile = tab.findChild(QWebEngineView).page().profile()
+        page = sheet.page
+        profile = page.tab.findChild(QWebEngineView).page().profile()
         if hasattr(profile, 'clearHttpCacheCompleted'):
             finished = QSignalSpy(profile.clearHttpCacheCompleted)
-            js(tab, '''document.querySelector('#selection').value = 'cache';
-                       document.querySelector('#review').click();
-                       document.querySelector('#confirmation [type=submit]').click()''')
+            sheet.cancel.click()
+            clear = details(page, browsing_data.CLEAR)
+            clear.checks['cache'].click()
+            assert [name for name, check in clear.checks.items() if check.isChecked()] == ['cache']
+            clear.submit.click()
             until(lambda: finished, 'HTTP cache did not clear')
     quitter.quit_()
 

@@ -220,6 +220,7 @@ def process_pos_args(args, via_ipc=False, cwd=None, target_arg=None):
         command_target = 'tab-silent'
 
     window: Optional[mainwindow.MainWindow] = None
+    reuse_current = via_ipc and command_target == 'current'
 
     if via_ipc and (not args or args == ['']):
         # A bare launch activates this profile. An explicit window request or
@@ -251,6 +252,8 @@ def process_pos_args(args, via_ipc=False, cwd=None, target_arg=None):
         else:
             if via_ipc and target_arg and target_arg != 'auto':
                 open_target = target_arg
+            elif command_target == 'current':
+                open_target = 'current' if reuse_current else 'tab'
             else:
                 open_target = None
             if not cwd:  # could also be an empty string due to the PyQt signal
@@ -262,6 +265,7 @@ def process_pos_args(args, via_ipc=False, cwd=None, target_arg=None):
                     cmd, e))
             else:
                 window = open_url(url, target=open_target, via_ipc=via_ipc)
+                reuse_current = False
 
 
 def open_url(url, target=None, no_raise=False, via_ipc=True):
@@ -280,7 +284,14 @@ def open_url(url, target=None, no_raise=False, via_ipc=True):
     background = target in {'tab-bg', 'tab-bg-silent'}
     window = mainwindow.get_window(via_ipc=via_ipc, target=target, no_raise=no_raise)
     log.init.debug("About to open URL: {}".format(url.toDisplayString()))
-    window.tabbed_browser.tabopen(url, background=background, related=False)
+    browser = window.tabbed_browser
+    # Reuse only the first external address, never a script in an existing document.
+    tab = browser.widget.currentWidget() if via_ipc and target == 'current' else None
+    if (tab is not None and not tab.navigation_blocked()
+            and url.scheme() in ('http', 'https', 'file', 'about', 'qute')):
+        tab.load_url(url)
+    else:
+        browser.tabopen(url, background=background, related=False)
     window.show()
     window.maybe_raise()
     return window

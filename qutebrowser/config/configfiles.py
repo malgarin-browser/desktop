@@ -977,24 +977,25 @@ def read_config_py(
                                          traceback=traceback.format_exc())
         raise configexc.ConfigFileErrors(basename, [desc])
 
-    try:
-        # Save and restore sys variables
-        with saved_sys_properties():
-            # Add config directory to python path, so config.py can import
-            # other files in logical places
-            config_dir = os.path.dirname(filename)
-            if config_dir not in sys.path:
-                sys.path.insert(0, config_dir)
+    with config.instance.sourcing():
+        try:
+            # Save and restore sys variables
+            with saved_sys_properties():
+                # Add config directory to python path, so config.py can import
+                # other files in logical places
+                config_dir = os.path.dirname(filename)
+                if config_dir not in sys.path:
+                    sys.path.insert(0, config_dir)
 
-            exec(code, module.__dict__)
-    except Exception as e:
-        if raising:
-            raise
-        api.errors.append(configexc.ConfigErrorDesc(
-            "Unhandled exception",
-            exception=e, traceback=traceback.format_exc()))
+                exec(code, module.__dict__)
+        except Exception as e:
+            if raising:
+                raise
+            api.errors.append(configexc.ConfigErrorDesc(
+                "Unhandled exception",
+                exception=e, traceback=traceback.format_exc()))
 
-    api.finalize()
+        api.finalize()
     config.instance.config_py_loaded = True
 
     if api.errors:

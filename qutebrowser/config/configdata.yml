@@ -92,6 +92,7 @@ new_instance_open_target:
   type:
     name: String
     valid_values:
+      - current: Reuse the active tab for the first address unless pinned navigation is locked.
       - tab: Open a new tab in the existing window and activate the window.
       - tab-bg: Open a new background tab in the existing window and activate
           the window.
@@ -2119,12 +2120,44 @@ malgarin.background:
     Background for Malgarin Home and built-in pages.
     Use Customize on Home to choose a wallpaper or import an image.
 
+malgarin.clean_links:
+  type: Bool
+  default: true
+  desc: Remove tracking parameters when copying links, without changing the page you open.
+
+malgarin.clear_on_exit:
+  type:
+    name: List
+    none_ok: true
+    valtype:
+      name: String
+      valid_values: [history, searches, cookies, cache]
+  default: []
+  desc: >-
+    Browsing data to clear on normal quit after using a regular window.
+    Does not run on restart or crash. Clearing the cache on exit requires
+    Qt WebEngine 6.7 or newer.
+
 malgarin.close_notification:
   type: Bool
   default: true
   desc: >-
     Show a short Undo action after closing one or more tabs.
     Turning this off leaves `:undo` and its history available.
+
+malgarin.cookie_exceptions:
+  type:
+    name: Dict
+    none_ok: true
+    keytype: String
+    valtype:
+      name: String
+      valid_values: [all, no-3rdparty, never]
+  default: {}
+  desc: >-
+    Cookie policies for first-party HTTP and HTTPS sites, including their
+    subdomains. Use the registrable domain, localhost or an IP address.
+    Explicit URL patterns for `content.cookies.accept` take precedence.
 
 malgarin.crash_recovery:
   type: Bool
@@ -2165,6 +2198,21 @@ malgarin.duplicate_tabs:
     explicit copies, transfers, session restore and undo always get their
     own tabs. This setting has no effect with `tabs.tabs_are_windows`.
 
+malgarin.find_clear_on_cancel:
+  type: Bool
+  default: false
+  desc: Clear Find highlights when dismissing the search without accepting it.
+
+malgarin.find_keep_open:
+  type: Bool
+  default: false
+  desc: Keep Find open on Enter and advance to the next match.
+
+malgarin.global_privacy_control:
+  type: Bool
+  default: true
+  desc: Send the Global Privacy Control signal to websites on new page loads.
+
 malgarin.hide_delay:
   type:
     name: Int
@@ -2187,7 +2235,7 @@ malgarin.online_suggestions:
   desc: >-
     Send typed searches from the Malgarin address editor to DuckDuckGo
     or Google for suggestions when it is the default search engine.
-    Requests start after three characters and a short pause. Private
+    By default, requests start after three characters and a short pause. Private
     windows, tab searches, Spaces and commands never request suggestions.
 
 malgarin.preview_delay:
@@ -2238,6 +2286,14 @@ malgarin.reveal_on_hover:
     Reveal the compact tab bar at the window edge. Turning this off does not
     prevent a brief reveal when switching tabs.
 
+malgarin.saved_start_pages:
+  type:
+    name: List
+    valtype: FuzzyUrl
+    none_ok: true
+  default: []
+  desc: Ordered startup pages kept while Home or Continue is selected.
+
 malgarin.search_destination:
   type:
     name: String
@@ -2247,6 +2303,20 @@ malgarin.search_destination:
       - bg: Background tab.
   default: here
   desc: Where to open addresses and searches unless a destination is selected.
+
+malgarin.search_engines:
+  type:
+    name: Dict
+    none_ok: true
+    keytype: String
+    valtype:
+      name: Dict
+      keytype: String
+      valtype: String
+  default: {}
+  desc: >-
+    Names, shortcut edits and disabled search engines in the Settings manager.
+    Active search URLs come from `url.searchengines`.
 
 malgarin.site_permissions:
   type:
@@ -2262,6 +2332,20 @@ malgarin.site_permissions:
     Site permissions remembered in this profile, grouped by origin.
     Manage individual decisions in `qute://settings/`. Private decisions
     last only until the last private window closes.
+
+malgarin.site_search:
+  type:
+    none_ok: true
+    name: Dict
+    keytype: String
+    valtype:
+      name: Dict
+      keytype: String
+      valtype: String
+  default: {}
+  desc: >-
+    Names, shortcut edits and disabled site searches in the Settings manager.
+    Active site search URLs come from `url.searchengines`.
 
 malgarin.sleep_indicator:
   type: Bool
@@ -2330,6 +2414,30 @@ malgarin.suggest_tabs:
   type: Bool
   default: true
   desc: Include open tabs and Spaces in All.
+
+malgarin.suggestion_delay:
+  type:
+    name: Int
+    minval: 150
+    maxval: 1000
+  default: 300
+  desc: Milliseconds to wait after typing before requesting online suggestions.
+
+malgarin.suggestion_limit:
+  type:
+    name: Int
+    minval: 1
+    maxval: 8
+  default: 5
+  desc: Maximum number of online suggestions per request.
+
+malgarin.suggestion_minimum:
+  type:
+    name: Int
+    minval: 3
+    maxval: 8
+  default: 3
+  desc: Minimum search length for online suggestions.
 
 malgarin.tab_bar:
   type:
