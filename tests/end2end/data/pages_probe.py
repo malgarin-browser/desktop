@@ -101,7 +101,9 @@ def check_bookmark(target):
         reloads = QSignalSpy(target.load_started)
         href = target.url().toString()
         if url == 'qute://start/':
-            js(page, f'''document.querySelector('a[href="{href}"]').click()''')
+            home = page.focusProxy()
+            home.save_favorite('Saved page', target.url())
+            next(button for button in home.favorites if button.link[1] == href).click()
         else:
             library = page.focusProxy()
             library.select(next(i for i, item in enumerate(library.rows.items) if item.address == href))

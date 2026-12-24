@@ -4,14 +4,16 @@
 
 from typing import TYPE_CHECKING
 
-from qutebrowser.qt.core import QObject
+from qutebrowser.qt.core import QObject, QUrl
 
 from qutebrowser.api import cmdutils
 from qutebrowser.config import config
 from qutebrowser.keyinput import modeman
 from qutebrowser.malgarin import appearance
 from qutebrowser.malgarin.orbit import launcher
-from qutebrowser.utils import message
+from qutebrowser.malgarin.pages.addresses import HOME_URL, native_kind
+from qutebrowser.malgarin.sidebar.labels import tab_url
+from qutebrowser.utils import message, objreg
 from qutebrowser.utils.usertypes import Backend, KeyMode
 
 if TYPE_CHECKING:
@@ -127,8 +129,40 @@ class MalgarinWindow(QObject):
             raise cmdutils.CommandError('This window is closing.')
         if self._modes.mode != KeyMode.normal:
             self._modes.mode_leave()
-        self._tabs.tabopen(self.profile.settings.url.default_page,
-                           background=False, related=False)
+        self._open_tab(self.profile.settings.url.default_page)
+
+    def _open_tab(self, url: QUrl) -> None:
+        tab = self._tabs.tabopen(url, background=False, related=False)
+        if tab is not None and self.profile.settings.malgarin.auto_search:
+            # tabs.tabs_are_windows can give the new tab a different controller.
+            target = objreg.get('malgarin-window', scope='window', window=tab.win_id)
+            target.navigate('all', home=native_kind(url) == 'start')
+
+    def launch_home(self, *, relaunch: bool = False) -> None:
+        """Focus Home on a bare launch, never on session replay or a URL batch."""
+        url = QUrl(HOME_URL)
+        if (self.profile.settings.url.start_pages != [url] or self._modes.mode != KeyMode.normal
+                or self._modes.overlay_handler is not None):
+            return
+        if relaunch:
+            tabs = self._tabs.widget
+            current = tabs.currentWidget()
+            if getattr(current.focusProxy(), 'dialog', None):
+                return
+
+            def available(tab, index):
+                # Inspect lazy session URLs without waking hidden or pinned tabs.
+                return (not tab.data.pinned and tabs.tab_bar().isTabVisible(index)
+                        and tab_url(tab) == url)
+
+            if not available(current, tabs.currentIndex()):
+                match = next((t for i, t in enumerate(self._tabs.widgets()) if available(t, i)), None)
+                if match is None:
+                    self._open_tab(url)
+                    return
+                tabs.setCurrentWidget(match)
+        if self.profile.settings.malgarin.auto_search:
+            self.navigate('all', home=True)
 
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
@@ -187,7 +221,7 @@ class MalgarinWindow(QObject):
         for previous in self._window.findChildren(Navigation):
             previous.dismiss()
 
-    def navigate(self, scope: str, *, edit: bool = False, tab: bool = False) -> None:
+    def navigate(self, scope: str, *, edit: bool = False, tab: bool = False, home: bool = False) -> None:
         from qutebrowser.malgarin.navigation import Navigation
 
         if self._window._tab_area.cove is not None:
@@ -198,7 +232,7 @@ class MalgarinWindow(QObject):
             cmd.cmd_set_text(':')
             cmd.prompt_arguments = True
         else:
-            Navigation(self._window, scope, edit=edit, tab=tab)
+            Navigation(self._window, scope, edit=edit, tab=tab, home=home)
 
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])

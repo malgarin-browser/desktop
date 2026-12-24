@@ -10,8 +10,17 @@ from qutebrowser.utils import usertypes
 from .addresses import native_kind
 
 
+def home_page(tab):
+    """Return only a mounted Home, never an uncommitted WebEngine URL."""
+    page = tab.focusProxy() if tab is not None else None
+    return page if getattr(page, 'kind', None) == 'start' else None
+
+
 def _create(kind, tab, window):
     # Do not import or initialize the page widgets for ordinary web tabs.
+    if kind == 'start':
+        from .home.page import StartPage
+        return StartPage(tab, window)
     if kind == 'history':
         from .history.page import HistoryPage
         return HistoryPage(tab, window)
@@ -84,6 +93,11 @@ class _Surface(QObject):
         page.show()
         page.raise_()
         modes = modeman.instance(self.window.win_id)
+        if kind == 'start' and modes.overlay_handler is not None:
+            # Ctrl+T can own the first keystroke before WebEngine commits Home.
+            from qutebrowser.malgarin.navigation import Navigation
+            for panel in self.window.findChildren(Navigation):
+                panel.mount_home(page)
         if (self.tab is self.window.tabbed_browser.widget.currentWidget()
                 and self.window.isActiveWindow() and not QApplication.activePopupWidget()
                 and modes.mode == usertypes.KeyMode.normal and modes.overlay_handler is None):

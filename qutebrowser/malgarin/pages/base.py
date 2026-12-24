@@ -56,9 +56,13 @@ class _HeaderButton(QAbstractButton):
         return cls(page, destination.title, destination.glyph, kind)
 
     def activate(self):
-        if self.destination is not None:
+        if self.destination == self.page.kind == 'start':
+            self.page.navigation_menu()
+        elif self.destination is not None:
             if self.destination != self.page.kind:
                 self.page.navigate(f'qute://{self.destination}/')
+        elif self.page.kind == 'start':
+            self.page.customize(self)
         else:
             self.page.appearance()
 
@@ -66,7 +70,7 @@ class _HeaderButton(QAbstractButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         ink = self.page.ink
-        active = self.destination == self.page.kind
+        active = self.destination == self.page.kind and self.destination != 'start'
         if active or self.underMouse() or self.hasFocus():
             p.setPen(QPen(QColor(ink.accent)) if self.hasFocus() else Qt.PenStyle.NoPen)
             p.setBrush(QColor(ink.selected if active else ink.hover))
@@ -77,8 +81,10 @@ class _HeaderButton(QAbstractButton):
             if self.width() > 65:
                 p.setPen(QColor(ink.strong))
                 p.drawText(self.rect().adjusted(47, 0, 0, 0), _ALIGN, _WORDMARK)
+            if self.page.kind == 'start':
+                icon('caret-down', ink.label).paint(p, QRect(self.width() - 23, mid - 7, 14, 14))
         else:
-            tone = ink.accent if active else ink.label
+            tone = ink.accent if active else ink.text if self.page.kind == 'start' else ink.label
             size = 20 if self.destination else 22
             x = 23 if self.width() > 46 else self.width() // 2
             icon(self.glyph, tone).paint(p, QRect(x - size // 2, mid - size // 2, size, size))
@@ -94,17 +100,22 @@ class Page(QWidget):
         super().__init__(tab)
         self.tab, self.host = tab, window
         self.dialog = None
-        self.profile = objreg.get('malgarin-window', scope='window', window=window.win_id).profile
+        self.controller = objreg.get('malgarin-window', scope='window', window=window.win_id)
+        self.profile = self.controller.profile
         if not window.is_private:
             site_icons.changed.connect(self.icons_changed)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         self.setObjectName('malgarin-' + self.kind)
         self._palette()
-        self.home = _HeaderButton(self, HOME_TITLE, None, 'start')
+        title = 'Malgarin menu' if self.kind == 'start' else HOME_TITLE
+        self.home = _HeaderButton(self, title, None, 'start')
         self.history_button = _HeaderButton.link(self, 'history')
         self.bookmarks_button = _HeaderButton.link(self, 'bookmarks')
-        self.options = _HeaderButton(self, 'Malgarin appearance', 'circle-half')
+        if self.kind == 'start':
+            self.options = _HeaderButton(self, f'Customize {HOME_TITLE}', 'sliders-horizontal')
+        else:
+            self.options = _HeaderButton(self, 'Malgarin appearance', 'circle-half')
 
     def _palette(self):
         c = copy(self.profile.ink)
@@ -134,8 +145,9 @@ class Page(QWidget):
         face = font(21, 600)
         face.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, -.65)
         self.home.setFont(face)
-        full = 47 + self.home.fontMetrics().horizontalAdvance(_WORDMARK) + 12
-        self.home.setGeometry(x, y, full if available >= full else 47, 38)
+        caret = 18 if self.kind == 'start' else 0
+        full = 47 + self.home.fontMetrics().horizontalAdvance(_WORDMARK) + 12 + caret
+        self.home.setGeometry(x, y, full if available >= full else 47 + caret, 38)
 
     def favicon(self, url):
         if isinstance(url, str):
@@ -151,7 +163,8 @@ class Page(QWidget):
         except ValueError as error:
             message.error(str(error))
             return
-        if self.kind == 'bookmarks' and not (new or background) and tabs.activate_saved_url(self.tab, url):
+        if (self.kind in ('start', 'bookmarks') and not (new or background)
+                and tabs.activate_saved_url(self.tab, url)):
             return
         if new or background or self.tab.navigation_blocked():
             self.host.tabbed_browser.tabopen(url, background=background)

@@ -68,6 +68,32 @@ def actions() -> list[Action]:
     return list(rows.values())
 
 
+_KEY_NAMES = {'Return': 'Enter', 'Escape': 'Esc', 'PgUp': 'Page Up', 'PgDown': 'Page Down', 'Ins': 'Insert'}
+
+
+def _chord(info):
+    label = str(info)
+    if not info.is_special():
+        return ('Shift', label) if label.isascii() and label.isupper() else (label,)
+    # A literal plus (e.g. Ctrl++) is a key, not another separator.
+    body = label[1:-1]
+    if body.endswith('++'):
+        return (*body[:-2].split('+'), '+')
+    *mods, key = body.split('+')
+    return (*mods, key.upper() if len(key) == 1 else _KEY_NAMES.get(key, key))
+
+
+def chords(mode: str, command: str) -> tuple[str, ...]:
+    """Prefer a still-active default, then a user shortcut for the same action."""
+    custom = config.val.bindings.commands[mode]
+    for seq, action in config.val.bindings.default[mode].items():
+        if action == command and seq not in custom:
+            break
+    else:
+        seq = next((key for key, action in custom.items() if action == command), None)
+    return tuple('+'.join(_chord(info)) for info in seq) if seq else ()
+
+
 def _parse(text: str) -> keyutils.KeySequence:
     if not text.strip() or not text.isprintable():
         raise ValueError('Enter a shortcut. Use <Space> for the space bar.')

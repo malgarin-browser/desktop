@@ -6,6 +6,8 @@ from typing import NamedTuple
 
 from qutebrowser.config import config
 from qutebrowser.malgarin import icons, typography
+from qutebrowser.malgarin.pages.addresses import HOME_TITLE
+from qutebrowser.malgarin.pages.router import home_page
 from qutebrowser.malgarin.sidebar.section_widgets import _draw_keycap
 from qutebrowser.malgarin.tabicons import site_icons
 from qutebrowser.qt.core import QRect, QRectF, QSize, QUrl, Qt
@@ -74,8 +76,10 @@ class SearchView(Palette):
     def __init__(self, window):
         super().__init__(window)
         self.shield_button = None
-        if self.topbar:
-            self._pressed_header = None
+        self._pressed_header = None
+        if self.on_home:
+            self._enable_home()
+        elif self.topbar:
             self.setMouseTracking(True)
         self.field = QLineEdit(self.surface)
         self.field.setObjectName('navigation-input')
@@ -110,6 +114,15 @@ class SearchView(Palette):
         self.results.verticalScrollBar().valueChanged.connect(self.place_actions)
         self.results.verticalScrollBar().rangeChanged.connect(self.place_actions)
         self.retheme()
+
+    def _enable_home(self):
+        self.on_home = True
+        self.setMouseTracking(True)
+        self.escape_button = self._button(f'Show {HOME_TITLE}', 'Esc')
+        self.escape_button.setObjectName('home-escape')
+        self.escape_button.setText('Esc')
+        self.escape_button.clicked.connect(self.dismiss)
+        self.escape_button.hide()
 
     def retheme(self):
         self.mono = typography.font(13, mono=True)
@@ -151,6 +164,8 @@ class SearchView(Palette):
         self._layout_key = key
         self.surface.setGeometry((self.width() - w) // 2, top, w, 155 + height)
         self.scope_button.hide()
+        if self.on_home:
+            self.escape_button.hide()
         self.engine_button.hide()
         self.field.setFont(typography.font(16))
         self.field.setGeometry(52, 54, max(1, w - 78), 37)
@@ -220,7 +235,7 @@ class SearchView(Palette):
 
     def _trailing(self):
         shield = self.shield_button is not None and not self.shield_button.isHidden()
-        return self.engine, self.destination, shield
+        return self.engine, self.destination, self.on_home and not self.model.items, shield
 
     def _place_controls(self, end, small):
         # Only an unedited address can represent the current protected site.
@@ -358,21 +373,28 @@ class SearchView(Palette):
 
     def _header_at(self, event):
         # Only known browser controls remain actionable through the backdrop.
-        if self.topbar.isVisible():
-            target = self.topbar.childAt(self.topbar.mapFromGlobal(event.globalPosition().toPoint()))
+        point = event.globalPosition().toPoint()
+        if self.topbar and self.topbar.isVisible():
+            target = self.topbar.childAt(self.topbar.mapFromGlobal(point))
             if isinstance(target, QToolButton):
                 return target
+        if self.on_home:
+            page = home_page(self._source_tab)
+            if page is not None and page.isVisible():
+                target = page.childAt(page.mapFromGlobal(point))
+                if target in (page.home, page.history_button, page.bookmarks_button, page.options):
+                    return target
         return None
 
     def mouseMoveEvent(self, event):
-        if self.topbar and not self.quick:
+        if (self.on_home or self.topbar) and not self.quick:
             if self._header_at(event):
                 self.setCursor(Qt.CursorShape.PointingHandCursor)
             else:
                 self.unsetCursor()
 
     def mousePressEvent(self, event):
-        if self.topbar and event.button() == Qt.MouseButton.LeftButton:
+        if (self.on_home or self.topbar) and event.button() == Qt.MouseButton.LeftButton:
             self._pressed_header = self._header_at(event)
 
     def mouseReleaseEvent(self, event):
@@ -382,7 +404,7 @@ class SearchView(Palette):
                 self._back()
                 return
             button = None
-            if self.topbar and event.button() == Qt.MouseButton.LeftButton:
+            if (self.on_home or self.topbar) and event.button() == Qt.MouseButton.LeftButton:
                 if self._pressed_header is not None and self._pressed_header is self._header_at(event):
                     button = self._pressed_header
             self.dismiss()
