@@ -5,7 +5,7 @@
 import os
 from time import monotonic
 
-from qutebrowser.qt.core import QTimer, QUrl
+from qutebrowser.qt.core import QPoint, QTimer, QUrl
 from qutebrowser.qt.test import QSignalSpy, QTest
 from qutebrowser.qt.widgets import QToolButton
 
@@ -52,12 +52,20 @@ def page(window, origin, name, *, blocked):
 
 
 def shield(window):
-    return window.findChild(QToolButton, 'veto-shield')
+    button = window.findChild(QToolButton, 'veto-shield')
+    # Check the shield itself, not whether its auto-hiding rail has timed out.
+    QTest.mouseMove(window.windowHandle(), QPoint(1, window.height() // 2))
+    until(button.parentWidget().isVisible, 'Sidebar did not appear')
+    return button
 
 
 def toggle(window):
     button = shield(window)
     assert button.isVisible()
+    rail = button.parentWidget()
+    assert rail.width() == 178
+    assert all(rail.rect().contains(tool.geometry()) for tool in rail.findChildren(QToolButton)
+               if tool.isVisible())
     button.click()
     menu = objects.qapp.activePopupWidget()
     items = [action.text() for action in menu.actions()]

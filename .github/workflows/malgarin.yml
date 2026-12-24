@@ -75,6 +75,7 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_trails
           tests/end2end/test_invocations.py::test_malgarin_sleep
           tests/end2end/test_invocations.py::test_malgarin_sleep_protection
+          tests/end2end/test_invocations.py::test_malgarin_foundations
           tests/end2end/test_invocations.py::test_malgarin_startup_restore
           tests/end2end/test_invocations.py::test_malgarin_workspace_recovery
           tests/end2end/test_invocations.py::test_malgarin_legacy_workspace

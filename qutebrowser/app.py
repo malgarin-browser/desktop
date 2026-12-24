@@ -160,8 +160,7 @@ def init(*, args: argparse.Namespace) -> None:
     _process_args(args)
 
     for scheme in ['http', 'https', 'qute']:
-        QDesktopServices.setUrlHandler(
-            scheme, open_desktopservices_url)
+        QDesktopServices.setUrlHandler(scheme, objects.qapp.open_desktopservices_url)
 
     log.init.debug("Init done!")
     crashsignal.crash_handler.raise_crashdlg()
@@ -299,8 +298,7 @@ def _open_startpage(window: Optional[mainwindow.MainWindow] = None) -> None:
     for cur_window in list(windows):  # Copying as the dict could change
         if cur_window.tabbed_browser.widget.count() == 0:
             log.init.debug("Opening start pages")
-            for url in config.val.url.start_pages:
-                cur_window.tabbed_browser.tabopen(url)
+            cur_window.tabbed_browser.open_start_pages()
 
 
 def _open_special_pages(args):
@@ -357,7 +355,12 @@ def _open_special_pages(args):
 
     for state, condition, url in pages:
         if general_sect.get(state) != '1' and condition:
-            tabbed_browser.tabopen(QUrl(url), background=False)
+            if state == 'quickstart-done':
+                # Help must not displace the first start page or a restored pane.
+                tabbed_browser.tabopen(QUrl(url), idx=tabbed_browser.widget.count(),
+                                       background=True)
+            else:
+                tabbed_browser.tabopen(QUrl(url), background=False)
             general_sect[state] = '1'
 
     # Show changelog on new releases
@@ -403,15 +406,6 @@ def on_focus_changed(_old, new):
         # A focused window must also be visible, and in this case we should
         # consider it as the most recently looked-at window
         objreg.register('last-visible-main-window', window, update=True)
-
-
-def open_desktopservices_url(url):
-    """Handler to open a URL via QDesktopServices."""
-    target = config.val.new_instance_open_target
-    window = mainwindow.get_window(via_ipc=True, target=target)
-    window.tabbed_browser.tabopen(url)
-    window.show()
-    window.maybe_raise()
 
 
 # This is effectively a @config.change_filter
@@ -546,6 +540,11 @@ class Application(QApplication):
             self.setAttribute(Qt.ApplicationAttribute.AA_UseHighDpiPixmaps, True)
 
         self.new_window.connect(self._on_new_window)
+
+    @pyqtSlot(QUrl)
+    def open_desktopservices_url(self, url: QUrl) -> None:
+        """Qt invokes the registered receiver by its QUrl slot signature."""
+        open_url(url)
 
     @pyqtSlot(mainwindow.MainWindow)
     def _on_new_window(self, window):

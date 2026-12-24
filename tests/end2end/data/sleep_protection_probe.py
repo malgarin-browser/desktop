@@ -139,11 +139,14 @@ def exercise():
 
     run(f'set -t downloads.location.directory {directory.name}')
     run('set -t downloads.location.prompt false')
-    source = open_tab('Transfer')
+    # Use a real same-origin download; a file: initiator can be denied network access.
+    source = browser.tabopen(QUrl(os.environ['MALGARIN_TEST_DOWNLOAD']), background=True)
+    loaded = QSignalSpy(source.load_finished)
+    assert loaded.wait(5000) and loaded[0][0]
     other = open_tab('Independent')
     requests = []
     page(source).profile().downloadRequested.connect(requests.append)
-    page(source).download(QUrl(os.environ['MALGARIN_TEST_DOWNLOAD']), 'sample.bin')
+    js(source, 'document.querySelector("a").click(); true')
     until(lambda: requests, 'Download was not requested')
     request, = requests
     state = QWebEngineDownloadRequest.DownloadState
@@ -152,6 +155,31 @@ def exercise():
     expire(source, protected=True)
     expire(other)
     assert request.state() == state.DownloadInProgress
+    # All windows share this download. Closing another window must not ask;
+    # cancelling a quit with the transfer in progress must not interrupt it.
+    run('set -t confirm_quit [downloads]')
+    run('open -w about:blank')
+    other_window, = (w for w in objreg.window_registry.values() if w is not window)
+    closed_id = other_window.win_id
+    other_window.close()
+    until(lambda: closed_id not in objreg.window_registry,
+          'Second window did not close')
+    run('open -w about:blank')
+    remaining, = (w for w in objreg.window_registry.values() if w is not window)
+    observed = []
+
+    def cancel_quit():
+        question = window._prompt_container._prompt.question
+        observed.append((question.title, question.text))
+        run('prompt-accept no')
+
+    QTimer.singleShot(0, cancel_quit)
+    run('quit')
+    (title, text), = observed
+    assert title == 'Quit Malgarin?' and '1 download will stop.' in text
+    assert not quitter.instance.is_shutting_down
+    assert remaining.isVisible() and window.isVisible()
+    assert request.state() == state.DownloadInProgress
     states = []
     request.stateChanged.connect(states.append)
     run('download-cancel')
@@ -159,7 +187,7 @@ def exercise():
     expire(source)
     print('Download: only source protected until cancellation')
     directory.cleanup()
-    quitter.quit_()
+    run('quit')
 
 
 QTimer.singleShot(0, exercise)

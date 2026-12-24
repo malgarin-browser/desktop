@@ -290,6 +290,7 @@
 |<<malgarin.appearance,malgarin.appearance>>|Color scheme for the browser interface. This does not change website colors.
 |<<malgarin.duplicate_tabs,malgarin.duplicate_tabs>>|How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected. Selecting a saved page from Home or the Library switches to its open tab.
 |<<malgarin.online_suggestions,malgarin.online_suggestions>>|Send typed searches from the Malgarin address editor to DuckDuckGo or Google for suggestions when it is the default search engine. Requests start after three characters and a short pause. Private windows, tab searches, Spaces and commands never request suggestions.
+|<<malgarin.remember_window_geometry,malgarin.remember_window_geometry>>|Remember window size and position across launches and session restores. Turning this off clears the last saved window placement.
 |<<malgarin.site_permissions,malgarin.site_permissions>>|Site permissions remembered in this profile, grouped by origin. Manage individual decisions in `qute://settings/`. Private decisions last only until the last private window closes.
 |<<malgarin.sleep_indicator,malgarin.sleep_indicator>>|Mark sleeping tabs with a dashed ring in Sidebar and Cove.
 |<<malgarin.sleep_keep_audio,malgarin.sleep_keep_audio>>|Keep audio playing in background tabs. Calls and sharing stay protected.
@@ -410,7 +411,7 @@ By default, this will save to the session which was last loaded. This behavior c
 
 Type: <<types,Bool>>
 
-Default: +pass:[false]+
+Default: +pass:[true]+
 
 [[backend]]
 === backend
@@ -1849,7 +1850,7 @@ Height (in pixels or as percentage of the window) of the completion.
 
 Type: <<types,PercOrInt>>
 
-Default: +pass:[50%]+
+Default: +pass:[35%]+
 
 [[completion.min_chars]]
 === completion.min_chars
@@ -1925,7 +1926,7 @@ Shrink the completion to be smaller than the configured size if there are no scr
 
 Type: <<types,Bool>>
 
-Default: +pass:[false]+
+Default: +pass:[true]+
 
 [[completion.timestamp_format]]
 === completion.timestamp_format
@@ -3846,6 +3847,14 @@ Type: <<types,Bool>>
 
 Default: +pass:[false]+
 
+[[malgarin.remember_window_geometry]]
+=== malgarin.remember_window_geometry
+Remember window size and position across launches and session restores. Turning this off clears the last saved window placement.
+
+Type: <<types,Bool>>
+
+Default: +pass:[true]+
+
 [[malgarin.site_permissions]]
 === malgarin.site_permissions
 Site permissions remembered in this profile, grouped by origin. Manage individual decisions in `qute://settings/`. Private decisions last only until the last private window closes.
@@ -3924,7 +3933,7 @@ Set to 0 to never clear messages.
 
 Type: <<types,Int>>
 
-Default: +pass:[3000]+
+Default: +pass:[6000]+
 
 [[new_instance_open_target]]
 === new_instance_open_target
@@ -4360,10 +4369,10 @@ Type: <<types,Padding>>
 
 Default: 
 
-- +pass:[bottom]+: +pass:[5]+
+- +pass:[bottom]+: +pass:[6]+
 - +pass:[left]+: +pass:[10]+
 - +pass:[right]+: +pass:[10]+
-- +pass:[top]+: +pass:[5]+
+- +pass:[top]+: +pass:[6]+
 
 [[statusbar.position]]
 === statusbar.position
@@ -4376,7 +4385,7 @@ Valid values:
  * +top+
  * +bottom+
 
-Default: +pass:[bottom]+
+Default: +pass:[top]+
 
 [[statusbar.show]]
 === statusbar.show
@@ -4390,7 +4399,7 @@ Valid values:
  * +never+: Always hide the statusbar.
  * +in-mode+: Show the statusbar when in modes other than normal mode.
 
-Default: +pass:[always]+
+Default: +pass:[in-mode]+
 
 [[statusbar.widgets]]
 === statusbar.widgets
@@ -4416,9 +4425,6 @@ Default:
 - +pass:[keypress]+
 - +pass:[search_match]+
 - +pass:[url]+
-- +pass:[scroll]+
-- +pass:[history]+
-- +pass:[tabs]+
 - +pass:[progress]+
 
 [[tabs.background]]
@@ -4465,7 +4471,7 @@ The tab size is unchanged, so big favicons also require extra `tabs.padding`.
 
 Type: <<types,Float>>
 
-Default: +pass:[1.0]+
+Default: +pass:[0.95]+
 
 [[tabs.favicons.show]]
 === tabs.favicons.show
@@ -4498,10 +4504,10 @@ Type: <<types,Padding>>
 
 Default: 
 
-- +pass:[bottom]+: +pass:[2]+
+- +pass:[bottom]+: +pass:[8]+
 - +pass:[left]+: +pass:[0]+
-- +pass:[right]+: +pass:[4]+
-- +pass:[top]+: +pass:[2]+
+- +pass:[right]+: +pass:[6]+
+- +pass:[top]+: +pass:[8]+
 
 [[tabs.indicator.width]]
 === tabs.indicator.width
@@ -4509,7 +4515,7 @@ Width (in pixels) of the progress indicator (0 to disable).
 
 Type: <<types,Int>>
 
-Default: +pass:[3]+
+Default: +pass:[2]+
 
 [[tabs.last_close]]
 === tabs.last_close
@@ -4569,7 +4575,7 @@ Switch between tabs using the mouse wheel.
 
 Type: <<types,Bool>>
 
-Default: +pass:[true]+
+Default: +pass:[false]+
 
 [[tabs.new_position.related]]
 === tabs.new_position.related
@@ -4585,7 +4591,7 @@ Valid values:
  * +first+: At the beginning.
  * +last+: At the end.
 
-Default: +pass:[next]+
+Default: +pass:[first]+
 
 [[tabs.new_position.stacking]]
 === tabs.new_position.stacking
@@ -4610,7 +4616,7 @@ Valid values:
  * +first+: At the beginning.
  * +last+: At the end.
 
-Default: +pass:[last]+
+Default: +pass:[first]+
 
 [[tabs.padding]]
 === tabs.padding
@@ -4620,10 +4626,10 @@ Type: <<types,Padding>>
 
 Default: 
 
-- +pass:[bottom]+: +pass:[0]+
-- +pass:[left]+: +pass:[5]+
-- +pass:[right]+: +pass:[5]+
-- +pass:[top]+: +pass:[0]+
+- +pass:[bottom]+: +pass:[8]+
+- +pass:[left]+: +pass:[10]+
+- +pass:[right]+: +pass:[10]+
+- +pass:[top]+: +pass:[8]+
 
 [[tabs.pinned.frozen]]
 === tabs.pinned.frozen
@@ -4639,7 +4645,7 @@ Shrink pinned tabs down to their contents.
 
 Type: <<types,Bool>>
 
-Default: +pass:[true]+
+Default: +pass:[false]+
 
 [[tabs.position]]
 === tabs.position
@@ -4654,7 +4660,7 @@ Valid values:
  * +left+
  * +right+
 
-Default: +pass:[top]+
+Default: +pass:[left]+
 
 [[tabs.select_on_remove]]
 === tabs.select_on_remove
@@ -4683,7 +4689,7 @@ Valid values:
  * +multiple+: Hide the tab bar if only one tab is open.
  * +switching+: Show briefly when switching tabs. Hover at the sidebar or top edge to reveal Sidebar or Cove.
 
-Default: +pass:[always]+
+Default: +pass:[switching]+
 
 [[tabs.show_switching_delay]]
 === tabs.show_switching_delay
@@ -4691,7 +4697,7 @@ Duration (in milliseconds) to show the tab bar before hiding it when tabs.show i
 
 Type: <<types,Int>>
 
-Default: +pass:[800]+
+Default: +pass:[1200]+
 
 [[tabs.tabs_are_windows]]
 === tabs.tabs_are_windows
@@ -4755,7 +4761,7 @@ The following placeholders are defined:
 
 Type: <<types,FormatString>>
 
-Default: +pass:[{audio}{index}: {current_title}]+
+Default: +pass:[{audio}{current_title}]+
 
 [[tabs.title.format_pinned]]
 === tabs.title.format_pinned
@@ -4763,7 +4769,7 @@ Format to use for the tab title for pinned tabs. The same placeholders like for 
 
 Type: <<types,FormatString>>
 
-Default: +pass:[{index}]+
+Default: +pass:[{audio}{current_title}]+
 
 [[tabs.tooltips]]
 === tabs.tooltips
@@ -4788,7 +4794,7 @@ Width (in pixels or as percentage of the window) of the tab bar if it's vertical
 
 Type: <<types,PercOrInt>>
 
-Default: +pass:[232]+
+Default: +pass:[178]+
 
 [[tabs.wrap]]
 === tabs.wrap
@@ -4941,7 +4947,7 @@ Note this setting only affects windows opened after setting it.
 
 Type: <<types,Bool>>
 
-Default: +pass:[false]+
+Default: +pass:[true]+
 
 [[zoom.default]]
 === zoom.default

@@ -198,6 +198,9 @@ def test_veto(profiles):
                 '--profile', profile, *testutils.SOFTWARE_RENDERING_ARGS,
                 '--set', 'url.start_pages', 'about:blank', '--set', 'malgarin.duplicate_tabs', 'allow',
                 'about:blank', f':config-source "{PROBE.with_name("veto_probe.py")}"']
+        if phase == 'restart':
+            # Replaying the install pages would issue extra sponsor requests.
+            args.insert(1, '--override-restore')
         result = subprocess.run(args, check=True, text=True, stdout=subprocess.PIPE, timeout=30,
                                 env=os.environ | {'VETO_PHASE': phase, 'VETO_ORIGIN': origin})
         assert f'Veto: {phase}' in result.stdout.splitlines()
@@ -262,6 +265,9 @@ def test_workspace_import(profiles, tmp_path):
         args = [LAUNCHER, '--no-err-windows', '--profile', 'work', '--backend', 'webengine',
                 '--qt-wrapper', 'PyQt6', *testutils.SOFTWARE_RENDERING_ARGS,
                 '--set', 'url.start_pages', 'about:blank', 'about:blank', f':config-source "{probe}"']
+        if phase == 'retry':
+            # The probe explicitly reopens research after retrying the import.
+            args.insert(1, '--override-restore')
         env = os.environ | {'IMPORT_ROOT': str(root), 'IMPORT_PHASE': phase}
         result = subprocess.run(args, check=True, text=True, stdout=subprocess.PIPE, timeout=25, env=env)
         assert f'Import: {phase}' in result.stdout.splitlines()

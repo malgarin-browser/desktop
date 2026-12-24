@@ -341,8 +341,25 @@ def test_malgarin_tabs(server, run_malgarin):
     assert 'Switch: first tab, 0 created' in report
     assert 'Yes: first tab, 0 created' in report
     assert 'No: third tab, 1 created' in report
-    assert 'Restored: 2 tabs, pin at 2, original history intact' in report
+    assert 'Restored: 2 tabs, pin at 1, original history intact' in report
     assert 'Back: two' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_foundations(short_tmpdir, run_malgarin):
+    """Exercise a fresh profile, then restart with explicit Preview 1 preferences."""
+    probe = Path(__file__).resolve().parent / 'data' / 'foundations_probe.py'
+    command = f':config-source "{probe}"'
+    for n in (1, 2, 3):
+        (Path(str(short_tmpdir)) / f'{n}.html').write_text(f'<title>{n}</title>', encoding='utf-8')
+    report = run_malgarin(command)
+    assert 'Compact: ordered pages, full-width page, timed left overlay and top command' in report
+    assert 'Desktop link: first tab in regular window' in report
+    report = run_malgarin('--override-restore', command, extra_env={'MALGARIN_UPGRADE': '1'})
+    assert 'Saved profile: fixed right rail, bottom status and opaque window' in report
 
 
 @pytest.mark.linux
@@ -466,8 +483,7 @@ def test_malgarin_private_recovery(short_tmpdir, run_malgarin, args):
     page = home / 'not-for-session.html'
     page.write_text('<title>Private document</title>', encoding='utf-8')
     probe = Path(__file__).resolve().parent / 'data' / 'session_probe.py'
-    report = run_malgarin(*args, '-s', 'auto_save.session', 'true', page.as_uri(),
-                          f':config-source "{probe}"')
+    report = run_malgarin(*args, page.as_uri(), f':config-source "{probe}"')
     assert 'Private: only the requested page, no recovery URLs' in report
     assert {file.name: file.read_bytes() for file in folder.glob('*.yml')} == {
         '_autosave.yml': original, 'default.yml': original}
@@ -760,6 +776,11 @@ def test_malgarin_sleep_protection(run_malgarin, short_tmpdir):
     class Transfer(BaseHTTPRequestHandler):
         def do_GET(self):
             self.send_response(200)
+            if self.path != '/sample.bin':
+                self.send_header('Content-Type', 'text/html')
+                self.end_headers()
+                self.wfile.write(b'<a href="/sample.bin" download>Download</a>')
+                return
             self.send_header('Content-Type', 'application/octet-stream')
             self.send_header('Content-Length', '131072')
             self.end_headers()
@@ -778,7 +799,7 @@ def test_malgarin_sleep_protection(run_malgarin, short_tmpdir):
                      'use-fake-device-for-media-stream']
             report = run_malgarin('-s', 'qt.args', json.dumps(flags),
                                   'about:blank', f':config-source "{probe}"', extra_env={
-                'MALGARIN_TEST_DOWNLOAD': f'http://127.0.0.1:{server.server_port}/sample.bin',
+                'MALGARIN_TEST_DOWNLOAD': f'http://127.0.0.1:{server.server_port}/',
                 'ALSA_CONFIG_PATH': str(sound),
                 'PULSE_SERVER': f'unix:{home}/pulse',
                 'PIPEWIRE_REMOTE': str(home / 'pipewire'),

@@ -62,6 +62,8 @@ def init(parent=None):
 
     global session_manager
     session_manager = SessionManager(str(base_path), parent)
+    config.instance.changed.connect(session_manager.on_geometry_changed)
+    session_manager.on_geometry_changed()
 
 
 def shutdown(session: Optional[ArgType], last_window: bool) -> None:
@@ -153,6 +155,17 @@ class SessionManager(QObject):
         self._autosave.setSingleShot(True)
         self._autosave.setInterval(750)
         self._autosave.timeout.connect(self._save_autosave)
+
+    @config.change_filter('malgarin.remember_window_geometry')
+    def on_geometry_changed(self):
+        """Forget old placement even if the last regular window already closed."""
+        if not config.val.malgarin.remember_window_geometry:
+            configfiles.state['geometry'].pop('mainwindow', None)
+            if self._last_window_session:
+                for window in self._last_window_session['windows']:
+                    window['geometry'] = None
+        if self.has_regular_window():
+            self.save_autosave()
 
     def _get_session_path(self, name, check_exists=False):
         """Get the session path based on a session name or absolute path.
@@ -296,7 +309,8 @@ class SessionManager(QObject):
             active_window = objects.qapp.activeWindow()
             if getattr(active_window, 'win_id', None) == win_id:
                 win_data['active'] = True
-            win_data['geometry'] = bytes(main_window.saveGeometry())
+            win_data['geometry'] = (bytes(main_window.saveGeometry())
+                                    if main_window.remember_geometry else None)
             win_data['tabs'] = []
             if tabbed_browser.is_private:
                 win_data['private'] = True

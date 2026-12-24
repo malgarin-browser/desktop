@@ -137,7 +137,7 @@ def loaded(ok):
         QTimer.singleShot(0, exercise)
     else:
         url = tab.url().resolved(QUrl('ABC'[len(tabs)] + '.html'))
-        QTimer.singleShot(0, lambda: run('open -t ' + url.toString()))
+        QTimer.singleShot(0, lambda: browser.tabopen(url, background=False, idx=len(tabs)))
 
 
 browser.cur_load_finished.connect(loaded)

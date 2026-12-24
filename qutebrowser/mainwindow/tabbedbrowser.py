@@ -488,12 +488,16 @@ class TabbedBrowser(QWidget):
             if last_close == 'blank':
                 self.load_url(QUrl('about:blank'), newtab=True)
             elif last_close == 'startpage':
-                for url in config.val.url.start_pages:
-                    self.load_url(url, newtab=True)
+                self.open_start_pages()
             elif last_close == 'default-page':
                 self.load_url(config.val.url.default_page, newtab=True)
             if self.widget.count() == 1:
                 self._replacement_tab_id = self._current_tab().tab_id
+
+    def open_start_pages(self) -> None:
+        """Keep the configured order and focus, independent of link placement."""
+        for index, url in enumerate(config.val.url.start_pages):
+            self.tabopen(url, idx=index, background=index > 0, related=False, force_new=True)
 
     def _remove_tab(self, tab, *, add_undo=True, new_undo=True, crashed=False):
         """Remove a tab from the tab list and delete it properly.
@@ -650,12 +654,7 @@ class TabbedBrowser(QWidget):
             background: Whether to open the tab in the background.
                         if None, the `tabs.background` setting decides.
             related: Whether the tab was opened from another existing tab.
-                     If this is set, the new position might be different. With
-                     the default settings we handle it like Chromium does:
-                         - Tabs from clicked links etc. are to the right of
-                           the current (related=True).
-                         - Explicitly opened tabs are at the very right
-                           (related=False)
+                     Selects which tabs.new_position setting applies without idx.
             idx: The index where the new tab should be opened.
             force_new: Allocate a distinct tab for explicit copies and transfers.
             opener: Actual source of a link, independent of tab placement.

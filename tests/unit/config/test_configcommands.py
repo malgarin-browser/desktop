@@ -250,7 +250,7 @@ class TestCycle:
 
         Should toggle the value.
         """
-        assert not config_stub.val.auto_save.session
+        config_stub.val.auto_save.session = False
         commands.config_cycle('auto_save.session')
         assert config_stub.val.auto_save.session
         assert yaml_value('auto_save.session')
@@ -277,6 +277,7 @@ class TestCycle:
 
         Should toggle the value and show the new value.
         """
+        config_stub.val.auto_save.session = False
         commands.config_cycle('auto_save.session', print_=True)
         msg = message_mock.getmsg(usertypes.MessageLevel.info)
         assert msg.text == 'auto_save.session = true'
@@ -465,7 +466,7 @@ class TestUnsetAndClear:
 
         commands.config_unset(name, temp=temp)
 
-        assert config_stub.get(name) == 'always'
+        assert config_stub.get(name) == config_stub.get_opt(name).default
         assert yaml_value(name) == ('never' if temp else usertypes.UNSET)
 
     def test_unset_unknown_option(self, commands):
@@ -513,7 +514,7 @@ class TestUnsetAndClear:
 
         commands.config_clear(save=save)
 
-        assert config_stub.get(name) == 'always'
+        assert config_stub.get(name) == config_stub.get_opt(name).default
         assert yaml_value(name) == (usertypes.UNSET if save else 'never')
 
 

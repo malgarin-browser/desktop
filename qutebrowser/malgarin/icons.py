@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Phosphor glyphs painted with the owning control's live foreground color."""
+"""Shared glyphs painted with the owning control's live foreground color."""
 
 import functools
 
-from qutebrowser.qt.core import QRect
+from qutebrowser.qt.core import QRect, Qt
 from qutebrowser.qt.gui import QIcon, QPainter, QPaintEvent, QPixmap
 from qutebrowser.qt.widgets import QLabel
 
 from qutebrowser.utils import resources
 
 
-@functools.lru_cache(maxsize=32)
+@functools.lru_cache(maxsize=128)
 def glyph(name: str, color: str) -> QIcon:
     svg = resources.read_file_binary(f'icons/malgarin/{name}.svg')
     pixmap = QPixmap()
-    pixmap.loadFromData(svg.replace(b'currentColor', color.encode('ascii')))
-    return QIcon(pixmap)
+    pixmap.loadFromData(svg.replace(b'currentColor', color.encode('ascii')), 'SVG')
+    # Match the original backing size even for the 24-unit stroke glyphs at 2×.
+    return QIcon(pixmap.scaledToWidth(64, Qt.TransformationMode.SmoothTransformation))
 
 
 def paint(label: QLabel, name: str, *, left: int = 0) -> None:

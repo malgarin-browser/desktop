@@ -26,7 +26,7 @@ except ImportError:
 
 import qutebrowser
 from qutebrowser.api import cmdutils
-from qutebrowser.utils import log, qtlog
+from qutebrowser.utils import log, objreg, qtlog
 from qutebrowser.misc import sessions, ipc, objects
 from qutebrowser.mainwindow import prompt
 from qutebrowser.completion.models import miscmodels
@@ -270,8 +270,9 @@ class Quitter(QObject):
 
 @cmdutils.register(name='quit')
 @cmdutils.argument('session', completion=miscmodels.session)
+@cmdutils.argument('win_id', value=cmdutils.Value.win_id)
 def quit_(save: bool = False,
-          session: sessions.ArgType = None) -> None:
+          session: sessions.ArgType = None, *, win_id: int = None) -> None:
     """Quit qutebrowser.
 
     Args:
@@ -281,6 +282,10 @@ def quit_(save: bool = False,
     """
     if session is not None and not save:
         raise cmdutils.CommandError("Session name given without --save!")
+    # Only a command has a window ID. Programmatic shutdown and restart
+    # must not open a blocking prompt, especially during error handling.
+    if win_id is not None and not objreg.window_registry[win_id].confirm_quit(all_windows=True):
+        return
     if save and session is None:
         session = sessions.default
 

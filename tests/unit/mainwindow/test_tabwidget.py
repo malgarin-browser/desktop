@@ -21,6 +21,9 @@ class TestTabWidget:
 
     @pytest.fixture
     def widget(self, qtbot, monkeypatch, config_stub):
+        # These sizing tests exercise the horizontal, always-visible native bar.
+        config_stub.val.tabs.position = 'top'
+        config_stub.val.tabs.show = 'always'
         w = tabwidget.TabWidget(0)
         qtbot.add_widget(w)
         monkeypatch.setattr(tabwidget.objects, 'backend',

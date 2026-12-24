@@ -1225,8 +1225,8 @@ Feature: Tab management
         And I wait until data/numbers/8.txt is loaded
         Then the following tabs should be open:
             """
-            - data/numbers/7.txt
-            - data/numbers/8.txt (active)
+            - data/numbers/7.txt (active)
+            - data/numbers/8.txt
             """
 
     Scenario: tabs.last_close = default-page

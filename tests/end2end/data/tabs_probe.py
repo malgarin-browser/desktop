@@ -54,6 +54,7 @@ def start():
 
 def duplicates():
     second = widget.currentWidget()
+    assert list(browser.widgets()) == [second, first]
     browser.new_tab.connect(lambda tab, index: created.append(tab))
     url = first.url().toString()
 
@@ -71,7 +72,7 @@ def duplicates():
     report('Background')
     run('open -t ' + url)
     report('Switch')
-    run('tab-focus --no-last 2')
+    run('tab-focus --no-last 1')
     run('set -t malgarin.duplicate_tabs ask')
     answer(Qt.Key.Key_Y)
     run('open -t ' + url)
@@ -84,7 +85,7 @@ def duplicates():
 
 def navigate():
     run('tab-close')
-    run('tab-focus --no-last 2')
+    run('tab-focus --no-last 1')
     after_load(close_pin)
     # Navigate in place. The two pages now share a URL but not a back stack.
     run('open ' + first.url().toString())
@@ -100,7 +101,7 @@ def close_pin():
 
 def restored():
     pin = widget.currentWidget()
-    if (widget.widget(0) is first and pin.data.pinned and pin.url() == first.url() and
+    if (widget.widget(1) is first and pin.data.pinned and pin.url() == first.url() and
             not first.data.pinned and not first.history.can_go_back()):
         print(f'Restored: {widget.count()} tabs, pin at {widget.currentIndex() + 1}, '
               'original history intact')

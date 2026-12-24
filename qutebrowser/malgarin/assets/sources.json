@@ -1,0 +1,68 @@
+{
+  "qutebrowser/icons/malgarin/*.svg": {
+    "source": "Phosphor Core 2.1.1 and Malgarin's stroke glyphs (columns, copy, lock, pin).",
+    "license": "Phosphor Icons: MIT, see qutebrowser/icons/malgarin/LICENSE.",
+    "changes": "Tinted for the current control, including Orbit."
+  },
+  "effects/capillary.png, effects/silk.png": {
+    "source": "Original Malgarin loading effects, Capillary and Silk Loop.",
+    "changes": "Rendered as transparent 2× sprite sheets."
+  },
+  "backgrounds/wallpapers/alpine-dark.jpg, backgrounds/wallpapers/alpine-light.jpg, backgrounds/headers/header-dark.jpg, backgrounds/headers/header-light.jpg": {
+    "source": [
+      "https://images.unsplash.com/photo-1519681393784-d120267933ba",
+      "https://images.unsplash.com/photo-1483347756197-71ef80e95f73",
+      "https://images.unsplash.com/photo-1475274047050-1d0c0975c63e",
+      "https://images.unsplash.com/photo-1470071459604-3b5ec3a7fe05",
+      "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b"
+    ],
+    "license": "https://unsplash.com/license",
+    "changes": "Composited mountains, skies and northern lights; graded and faded for the two Malgarin palettes."
+  },
+  "backgrounds/wallpapers/*-dark.jpg, backgrounds/wallpapers/*-light.jpg, backgrounds/thumbnails/*-dark.jpg, backgrounds/thumbnails/*-light.jpg, backgrounds/headers/hush-bay-*.jpg": {
+    "source": "Hush Bay, Undercurrent, Moonpine, Sirocco, Sunward and Saltglass are original Malgarin artwork. Ridgeline thumbnails use the alpine artwork credited above.",
+    "changes": "Light and dark editions with matching 384 × 240 previews. Hush Bay faces right on Home to clear the clock and is cropped separately for About."
+  },
+  "qutebrowser/icons/malgarin.png": {
+    "source": "Hush, original artwork for Malgarin.",
+    "changes": "The sunset and two waves are separated by transparent space."
+  },
+  "branding/search/*.png": {
+    "notice": "Redistributed with permission to identify the search providers. These marks belong to their respective owners and are not covered by the browser's GPL or the Phosphor Icons MIT license.",
+    "source": {
+      "bing": "https://www.bing.com/favicon.ico",
+      "perplexity": "https://www.perplexity.ai/favicon.svg",
+      "brave": "https://cdn.search.brave.com/serp/v3/_app/immutable/assets/favicon-96x96.whEolsYu.png",
+      "duckduckgo": "https://duckduckgo.com/static-assets/favicons/favicon.ico",
+      "google": "https://www.gstatic.com/images/branding/searchlogo/ico/favicon.ico",
+      "ecosia": "https://www.ecosia.org/static/icons/favicon.ico"
+    },
+    "changes": "First-party favicons for the built-in search controls. Largest ICO frame or PNG, with the Perplexity SVG rendered at 96 px."
+  },
+  "branding/wordmarks/horizon-dark.png, branding/wordmarks/horizon-light.png": {
+    "source": "Malgarin wordmark set in Adwaita Sans.",
+    "changes": "Optical spacing and sky-reflection shading for the About page."
+  },
+  "backgrounds/wallpapers/*.jpg, backgrounds/thumbnails/*.jpg": {
+    "source": {
+      "polar-lights": "https://images.unsplash.com/photo-1531366936337-7c912a4589a7",
+      "violet-shore": "https://images.unsplash.com/photo-1511300636408-a63a89df3482",
+      "alpenglow": "https://images.unsplash.com/photo-1493246507139-91e8fad9978e",
+      "first-light": "https://images.unsplash.com/photo-1500534314209-a25ddb2bd429",
+      "pine-mist": "https://images.unsplash.com/photo-1418065460487-3e41a6c84dc5",
+      "fern": "https://images.unsplash.com/photo-1497250681960-ef046c08a56e",
+      "swell": "https://images.unsplash.com/photo-1518837695005-2083093ee35b",
+      "daybreak": "https://images.unsplash.com/photo-1507525428034-b723cf961d3e",
+      "red-canyon": "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee",
+      "neon-street": "https://images.unsplash.com/photo-1519608487953-e999c86e7455",
+      "nebula": "https://images.unsplash.com/photo-1462331940025-496dfbfc7564",
+      "night-orbit": "https://images.unsplash.com/photo-1451187580459-43490279c0fa"
+    },
+    "license": "https://unsplash.com/license",
+    "changes": "Center-cropped to 16:10 and compressed for New Tab. Each 384 × 240 thumbnail has the same filename as its matching photo."
+  },
+  "recovery/*.png": {
+    "source": "Original Malgarin illustrations using the alpine landscapes above and Phosphor Core 2.1.1 (MIT, see qutebrowser/icons/malgarin/LICENSE).",
+    "changes": "Recolored mountain cutouts, original scenery, and tinted arrow, pin and shield symbols."
+  }
+}

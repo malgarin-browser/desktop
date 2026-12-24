@@ -7,7 +7,8 @@ from collections.abc import Callable
 from qutebrowser.qt.core import QSize, Qt
 from qutebrowser.qt.widgets import QLabel, QPushButton, QWidget
 
-from qutebrowser.malgarin.orbit.ui.artwork import TEXT, font, icon
+from qutebrowser.malgarin import icons
+from qutebrowser.malgarin.orbit.ui.artwork import TEXT, font
 
 
 STYLE = '''
@@ -46,7 +47,7 @@ def button(parent: QWidget, key: str, title: str, slot: Callable[[], None], *,
     control.setToolTip(tip)
     control.setFont(font(16, 600 if primary else 500))
     if glyph:
-        control.setIcon(icon(glyph, '#092c2b' if primary else TEXT))
+        control.setIcon(icons.glyph(glyph, '#092c2b' if primary else TEXT))
         control.setIconSize(QSize(20, 20))
         if primary:
             control.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
