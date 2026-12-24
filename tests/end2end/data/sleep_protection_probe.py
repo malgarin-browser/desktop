@@ -81,6 +81,9 @@ def exercise():
         tab = open_tab(name, html)
         js(tab, f'({field} = "unsent") === "unsent"')
         expire(tab, protected=True)
+        run(f'tab-unload {browser.widget.indexOf(tab) + 1}')
+        until(lambda: tab.findChild(IdleTimer)._probe is None, 'Manual safety check stalled')
+        assert not tab.data.sleeping
         js(tab, f'{field} === "unsent" && ({field} = "") === ""')
         if name != 'Frame' or hasattr(page(tab), 'mainFrame'):
             expire(tab)

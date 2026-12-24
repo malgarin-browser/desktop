@@ -11,6 +11,7 @@ from qutebrowser.qt.test import QSignalSpy, QTest
 from qutebrowser.qt.webenginecore import QWebEnginePage
 from qutebrowser.qt.webenginewidgets import QWebEngineView
 
+from qutebrowser.api import cmdutils
 from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.malgarin.sleep import IdleTimer
 from qutebrowser.malgarin.tabstrip import TabStrip
@@ -133,6 +134,14 @@ def exercise():
     right.set_pinned(False)
 
     run(f'tab-split {tabs.indexOf(right) + 1}')
+    visible_pair(left, right)
+    for pane in (left, right):
+        try:
+            run(f'tab-unload {tabs.indexOf(pane) + 1}')
+        except cmdutils.CommandError:
+            pass
+        else:
+            raise AssertionError('Unloaded a visible split pane')
     visible_pair(left, right)
     run('split-focus')
     run('tab-pin')

@@ -67,6 +67,7 @@ jobs:
         run: >-
           dbus-run-session -- python -bb -m pytest -q --no-xvfb --qute-backend webengine
           tests/end2end/test_invocations.py::test_malgarin_tabs
+          tests/end2end/test_invocations.py::test_malgarin_tab_identity
           tests/end2end/test_invocations.py::test_malgarin_layout
           tests/end2end/test_invocations.py::test_malgarin_motion
           tests/end2end/test_invocations.py::test_malgarin_spaces

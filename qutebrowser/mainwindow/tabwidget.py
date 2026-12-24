@@ -20,6 +20,7 @@ from qutebrowser.utils import qtutils, objreg, utils, usertypes, log
 from qutebrowser.config import config, stylesheet
 from qutebrowser.misc import objects, debugcachestats
 from qutebrowser.browser import browsertab
+from qutebrowser.malgarin import tabicons
 
 
 class TabWidget(QTabWidget):
@@ -342,6 +343,10 @@ class TabWidget(QTabWidget):
     def update_tab_favicon(self, tab: browsertab.AbstractTab) -> None:
         """Update favicon of the given tab."""
         idx = self.indexOf(tab)
+        # A parked tab restored with favicons disabled has no renderer to
+        # supply one when the setting or pin changes.
+        if tab.data.sleeping and tab.data.pending_session is not None and tab.icon().isNull():
+            tabicons.restore(tab, tab.data.pending_session.record, notify=False)
 
         icon = tab.icon() if tab.data.should_show_icon() else QIcon()
         self.setTabIcon(idx, icon)

@@ -22,11 +22,12 @@ def test_legacy_values_and_explicit_defaults_survive_reload(config_stub, yaml_co
         'malgarin.tab_bar': 'top', 'tabs.position': 'right', 'tabs.width': '198',
         'malgarin.density': 'spacious',
         'malgarin.remember_window_geometry': 'false',
+        'malgarin.close_notification': 'false', 'malgarin.protect_pinned': 'false',
         'malgarin.sleep_minutes': '60', 'malgarin.sleep_keep_audio': 'false',
         'malgarin.sleep_keep_pinned': 'true', 'malgarin.sleep_sites': 'example.org\n127.0.0.1',
         'zoom.default': '150%', 'zoom.levels': '["75%", "100%", "150%"]',
     }}
-    assert preferences.apply(native, legacy, []) == (10, 0)
+    assert preferences.apply(native, legacy, []) == (12, 0)
     config_stub.set_obj('zoom.default', '100%', save_yaml=True)
     yaml_config_stub._save()
     config_stub.clear()
@@ -39,6 +40,8 @@ def test_legacy_values_and_explicit_defaults_survive_reload(config_stub, yaml_co
     assert config_stub.val.malgarin.tab_bar == 'sidebar'
     assert config_stub.val.malgarin.density == 'spacious'
     assert config_stub.val.malgarin.remember_window_geometry is False
+    assert not config_stub.val.malgarin.close_notification
+    assert not config_stub.val.malgarin.protect_pinned
     assert config_stub.val.malgarin.sleep_minutes == 60
     assert config_stub.val.malgarin.sleep_keep_audio is False
     assert config_stub.val.malgarin.sleep_keep_pinned is False

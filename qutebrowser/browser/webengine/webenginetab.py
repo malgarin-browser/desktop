@@ -15,7 +15,8 @@ from typing import cast, Union, Optional
 from qutebrowser.qt.core import (pyqtSignal, pyqtSlot, Qt, QPoint, QPointF, QUrl,
                           QObject, QByteArray, QTimer)
 from qutebrowser.qt.network import QAuthenticator
-from qutebrowser.qt.webenginecore import QWebEnginePage, QWebEngineScript, QWebEngineHistory
+from qutebrowser.qt.webenginecore import (QWebEnginePage, QWebEngineScript, QWebEngineHistory,
+                                         QWebEngineSettings)
 
 from qutebrowser.config import config
 from qutebrowser.browser import browsertab, eventfilter, shared, webelem, greasemonkey
@@ -26,7 +27,7 @@ from qutebrowser.browser.webengine import (webview, webengineelem, tabhistory,
 from qutebrowser.utils import (usertypes, qtutils, log, javascript, utils,
                                resources, message, jinja, debug, version, urlutils)
 from qutebrowser.qt import sip, machinery
-from qutebrowser.malgarin import pages, permissions, tabs
+from qutebrowser.malgarin import pages, permissions, tabicons, tabs
 from qutebrowser.misc import objects, miscwidgets
 
 
@@ -815,18 +816,12 @@ class WebEngineElements(browsertab.AbstractElements):
 
 class WebEngineAudio(browsertab.AbstractAudio):
 
-    """QtWebEngine implementations related to audio/muting.
-
-    Attributes:
-        _overridden: Whether the user toggled muting manually.
-                     If that's the case, we leave it alone.
-    """
+    """QtWebEngine implementations related to audio/muting."""
 
     _widget: webview.WebEngineView
 
     def __init__(self, tab, parent=None):
         super().__init__(tab, parent)
-        self._overridden = False
 
         # Implements the intended two-second delay specified at
         # https://doc.qt.io/archives/qt-5.14/qwebenginepage.html#recentlyAudibleChanged
@@ -861,12 +856,14 @@ class WebEngineAudio(browsertab.AbstractAudio):
             timer.start()
 
     def set_muted(self, muted: bool, override: bool = False) -> None:
-        self._overridden = override
+        self.mute_override = muted if override else None
         assert self._widget is not None
         page = self._widget.page()
         page.setAudioMuted(muted)
 
     def is_muted(self):
+        if self.mute_override is not None:
+            return self.mute_override
         page = self._widget.page()
         return page.isAudioMuted()
 
@@ -876,10 +873,13 @@ class WebEngineAudio(browsertab.AbstractAudio):
 
     @pyqtSlot(QUrl)
     def _on_url_changed(self, url):
-        if self._overridden or not url.isValid():
-            return
-        mute = config.instance.get('content.mute', url=url)
-        self.set_muted(mute)
+        if self.mute_override is not None:
+            # A history restore or discard replaces the underlying WebContents.
+            page = self._widget.page()
+            if page.isAudioMuted() != self.mute_override:
+                page.setAudioMuted(self.mute_override)
+        elif url.isValid():
+            self.set_muted(config.instance.get('content.mute', url=url))
 
     @config.change_filter('content.mute')
     def _on_config_changed(self):
@@ -1456,7 +1456,7 @@ class WebEngineTab(browsertab.AbstractTab):
         return page.renderProcessPid()
 
     def icon(self):
-        return self._widget.icon()
+        return self.site_icon.icon
 
     def set_html(self, html, base_url=QUrl()):
         # FIXME:qtwebengine
@@ -1788,7 +1788,8 @@ class WebEngineTab(browsertab.AbstractTab):
         view.urlChanged.connect(self._on_url_changed)
         view.renderProcessTerminated.connect(
             self._on_render_process_terminated)
-        view.iconChanged.connect(self.icon_changed)
+        view.settings().setAttribute(QWebEngineSettings.WebAttribute.TouchIconsEnabled, True)
+        self.site_icon = tabicons.DocumentIcon(self, view)
 
         page.loadFinished.connect(self._on_history_trigger)
         page.loadFinished.connect(self._restore_zoom)

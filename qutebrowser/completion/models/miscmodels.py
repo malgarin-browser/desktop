@@ -168,9 +168,20 @@ def other_tabs(*, info):
 
     Used for the tab-take command.
     """
-    return _tabs(
-        win_id_filter=lambda win_id: win_id != info.win_id,
-        cur_win_id=info.win_id)
+    return transfer_tabs(info.win_id)
+
+
+def transfer_tabs(destination):
+    """Limit both tab-take completion and typed matches to compatible sources."""
+    target = objreg.get('tabbed-browser', scope='window', window=destination)
+
+    def compatible(win_id):
+        if win_id == destination:
+            return False
+        source = objreg.get('tabbed-browser', scope='window', window=win_id)
+        return bool(source.is_private) == bool(target.is_private)
+
+    return _tabs(win_id_filter=compatible)
 
 
 def tab_focus(*, info):

@@ -146,6 +146,12 @@ class Spaces(QObject):
                 changes.setdefault(tab, (True, space))
         self._apply(changes)
 
+    def receive(self, tab, origin: Space) -> None:
+        """Import the path, never the other window's tree or filing undo."""
+        labels = [node.label for node in origin.ancestors()]
+        space = self._find(reversed(labels), create=True)
+        self._apply({tab: (True, space)})
+
     def reopen(self, tab, space):
         # Use identity so a rename follows the original group, while a deleted
         # group is not resurrected or confused with a new one of the same name.

@@ -289,10 +289,12 @@
 |<<malgarin.accent,malgarin.accent>>|Accent for native browser controls, as a six-digit hex color.
 |<<malgarin.animations,malgarin.animations>>|Motion in the browser interface. Website motion is controlled separately.
 |<<malgarin.appearance,malgarin.appearance>>|Color scheme for the browser interface. This does not change website colors. Use `:malgarin-theme` to choose a palette or return to System.
+|<<malgarin.close_notification,malgarin.close_notification>>|Show a short Undo action after closing one or more tabs. Turning this off leaves `:undo` and its history available.
 |<<malgarin.density,malgarin.density>>|Spacing in the tab strip, search results and appearance menu. Text size and website zoom are independent.
 |<<malgarin.duplicate_tabs,malgarin.duplicate_tabs>>|How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected. Selecting a saved page from Home or the Library switches to its open tab.
 |<<malgarin.hide_delay,malgarin.hide_delay>>|Milliseconds to keep Sidebar or Cove open after the pointer leaves.
 |<<malgarin.online_suggestions,malgarin.online_suggestions>>|Send typed searches from the Malgarin address editor to DuckDuckGo or Google for suggestions when it is the default search engine. Requests start after three characters and a short pause. Private windows, tab searches, Spaces and commands never request suggestions.
+|<<malgarin.protect_pinned,malgarin.protect_pinned>>|Ask before closing a pinned tab. Use `:tab-close --force` to skip the question once. Link navigation is controlled by `tabs.pinned.frozen`.
 |<<malgarin.remember_window_geometry,malgarin.remember_window_geometry>>|Remember window size and position across launches and session restores. Turning this off clears the last saved window placement.
 |<<malgarin.reveal_delay,malgarin.reveal_delay>>|Milliseconds the pointer must stay at the edge before Sidebar or Cove opens.
 |<<malgarin.reveal_on_hover,malgarin.reveal_on_hover>>|Reveal the compact tab bar at the window edge. Turning this off does not prevent a brief reveal when switching tabs.
@@ -3847,6 +3849,14 @@ Valid values:
 
 Default: +pass:[system]+
 
+[[malgarin.close_notification]]
+=== malgarin.close_notification
+Show a short Undo action after closing one or more tabs. Turning this off leaves `:undo` and its history available.
+
+Type: <<types,Bool>>
+
+Default: +pass:[true]+
+
 [[malgarin.density]]
 === malgarin.density
 Spacing in the tab strip, search results and appearance menu. Text size and website zoom are independent.
@@ -3891,6 +3901,14 @@ Send typed searches from the Malgarin address editor to DuckDuckGo or Google for
 Type: <<types,Bool>>
 
 Default: +pass:[false]+
+
+[[malgarin.protect_pinned]]
+=== malgarin.protect_pinned
+Ask before closing a pinned tab. Use `:tab-close --force` to skip the question once. Link navigation is controlled by `tabs.pinned.frozen`.
+
+Type: <<types,Bool>>
+
+Default: +pass:[true]+
 
 [[malgarin.remember_window_geometry]]
 === malgarin.remember_window_geometry
