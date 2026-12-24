@@ -9,6 +9,7 @@ from qutebrowser.qt.core import QObject
 from qutebrowser.api import cmdutils
 from qutebrowser.config import config
 from qutebrowser.keyinput import modeman
+from qutebrowser.malgarin import appearance
 from qutebrowser.malgarin.orbit import launcher
 from qutebrowser.utils.usertypes import KeyMode
 
@@ -41,6 +42,22 @@ class MalgarinWindow(QObject):
         if position not in ('sidebar', 'top'):
             raise cmdutils.CommandError('Choose sidebar or top.')
         config.instance.set_obj('malgarin.tab_bar', position, save_yaml=True)
+
+    @cmdutils.register(instance='malgarin-window', scope='window',
+                       modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
+    @cmdutils.argument('mode', choices=list(appearance.MODES))
+    def malgarin_theme(self, mode: str = None) -> None:
+        """Choose how Malgarin looks without changing websites or the desktop.
+
+        Args:
+            mode: Follow the system (`system`) or keep this profile `dark` or
+                `light`. Omit to open the appearance picker.
+        """
+        if mode is not None:
+            appearance.apply(self.profile, mode)
+            return
+        self._prepare_overlay()
+        appearance.AppearanceMenu(self._window, self.profile)
 
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
@@ -80,7 +97,8 @@ class MalgarinWindow(QObject):
         """Switch to an open tab in this window by title, address or Space path."""
         self._navigate('tabs')
 
-    def _navigate(self, scope: str, *, edit: bool = False, tab: bool = False) -> None:
+    def _prepare_overlay(self) -> None:
+        """Release the window's previous keyboard handler before opening another overlay."""
         from qutebrowser.malgarin.glance import Glance
         from qutebrowser.malgarin.navigation import Navigation
 
@@ -88,9 +106,18 @@ class MalgarinWindow(QObject):
             raise cmdutils.CommandError('This window is closing.')
         if self._modes.mode == KeyMode.command:
             self._modes.mode_leave()
+        if self._modes.overlay_handler is None:
+            return
+        for menu in self._window.findChildren(appearance.AppearanceMenu):
+            menu.close()
         self._window.findChild(Glance).dismiss()
         for previous in self._window.findChildren(Navigation):
             previous.dismiss()
+
+    def _navigate(self, scope: str, *, edit: bool = False, tab: bool = False) -> None:
+        from qutebrowser.malgarin.navigation import Navigation
+
+        self._prepare_overlay()
         Navigation(self._window, scope, edit=edit, tab=tab)
 
     @cmdutils.register(instance='malgarin-window', scope='window',

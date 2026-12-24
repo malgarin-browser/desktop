@@ -287,7 +287,8 @@
 |<<logging.level.console,logging.level.console>>|Level for console (stdout/stderr) logs. Ignored if the `--loglevel` or `--debug` CLI flags are used.
 |<<logging.level.ram,logging.level.ram>>|Level for in-memory logs.
 |<<malgarin.accent,malgarin.accent>>|Accent for native browser controls, as a six-digit hex color.
-|<<malgarin.appearance,malgarin.appearance>>|Color scheme for the browser interface. This does not change website colors.
+|<<malgarin.appearance,malgarin.appearance>>|Color scheme for the browser interface. This does not change website colors. Use `:malgarin-theme` to choose a palette or return to System.
+|<<malgarin.density,malgarin.density>>|Spacing in the tab strip, search results and appearance menu. Text size and website zoom are independent.
 |<<malgarin.duplicate_tabs,malgarin.duplicate_tabs>>|How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected. Selecting a saved page from Home or the Library switches to its open tab.
 |<<malgarin.online_suggestions,malgarin.online_suggestions>>|Send typed searches from the Malgarin address editor to DuckDuckGo or Google for suggestions when it is the default search engine. Requests start after three characters and a short pause. Private windows, tab searches, Spaces and commands never request suggestions.
 |<<malgarin.remember_window_geometry,malgarin.remember_window_geometry>>|Remember window size and position across launches and session restores. Turning this off clears the last saved window placement.
@@ -591,6 +592,7 @@ Default:
 * +pass:[,b]+: +pass:[open -t qute://bookmarks/]+
 * +pass:[,g]+: +pass:[glance]+
 * +pass:[,h]+: +pass:[open -t qute://history/]+
+* +pass:[,m]+: +pass:[malgarin-theme]+
 * +pass:[,t]+: +pass:[cmd-set-text -s :trail]+
 * +pass:[,v]+: +pass:[tab-split]+
 * +pass:[,w]+: +pass:[split-focus]+
@@ -878,7 +880,7 @@ Background color of the completion widget category headers.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#191f29]+
+Default: +pass:[#24283b]+
 
 [[colors.completion.category.border.bottom]]
 === colors.completion.category.border.bottom
@@ -886,7 +888,7 @@ Bottom border color of the completion widget category headers.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#414d5e]+
+Default: +pass:[#24283b]+
 
 [[colors.completion.category.border.top]]
 === colors.completion.category.border.top
@@ -894,7 +896,7 @@ Top border color of the completion widget category headers.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#414d5e]+
+Default: +pass:[#24283b]+
 
 [[colors.completion.category.fg]]
 === colors.completion.category.fg
@@ -902,7 +904,7 @@ Foreground color of completion widget category headers.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[#a8b4c6]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.completion.even.bg]]
 === colors.completion.even.bg
@@ -910,7 +912,7 @@ Background color of the completion widget for even rows.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#1b222d]+
+Default: +pass:[#24283b]+
 
 [[colors.completion.fg]]
 === colors.completion.fg
@@ -921,9 +923,9 @@ Type: <<types,List of QtColor&#44; or QtColor>>
 
 Default: 
 
-- +pass:[#edf1f7]+
-- +pass:[#a8b4c6]+
-- +pass:[#a8b4c6]+
+- +pass:[#a9b1d6]+
+- +pass:[#8c93b3]+
+- +pass:[#8c93b3]+
 
 [[colors.completion.item.selected.bg]]
 === colors.completion.item.selected.bg
@@ -931,7 +933,7 @@ Background color of the selected completion item.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#283941]+
+Default: +pass:[#292e42]+
 
 [[colors.completion.item.selected.border.bottom]]
 === colors.completion.item.selected.border.bottom
@@ -939,7 +941,7 @@ Bottom border color of the selected completion item.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#283941]+
+Default: +pass:[#414868]+
 
 [[colors.completion.item.selected.border.top]]
 === colors.completion.item.selected.border.top
@@ -947,7 +949,7 @@ Top border color of the selected completion item.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#283941]+
+Default: +pass:[#414868]+
 
 [[colors.completion.item.selected.fg]]
 === colors.completion.item.selected.fg
@@ -955,7 +957,7 @@ Foreground color of the selected completion item.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[#edf1f7]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.completion.item.selected.match.fg]]
 === colors.completion.item.selected.match.fg
@@ -963,7 +965,7 @@ Foreground color of the matched text in the selected completion item.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[#8ae4d6]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.completion.match.fg]]
 === colors.completion.match.fg
@@ -971,7 +973,7 @@ Foreground color of the matched text in the completion.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[#8ae4d6]+
+Default: +pass:[#7aa2f7]+
 
 [[colors.completion.odd.bg]]
 === colors.completion.odd.bg
@@ -979,7 +981,7 @@ Background color of the completion widget for odd rows.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#1b222d]+
+Default: +pass:[#24283b]+
 
 [[colors.completion.scrollbar.bg]]
 === colors.completion.scrollbar.bg
@@ -987,7 +989,7 @@ Color of the scrollbar in the completion view.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#1b222d]+
+Default: +pass:[#24283b]+
 
 [[colors.completion.scrollbar.fg]]
 === colors.completion.scrollbar.fg
@@ -995,7 +997,7 @@ Color of the scrollbar handle in the completion view.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#a8b4c6]+
+Default: +pass:[#8c93b3]+
 
 [[colors.contextmenu.disabled.bg]]
 === colors.contextmenu.disabled.bg
@@ -1004,7 +1006,7 @@ If set to null, the Qt default is used.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#1b222d]+
+Default: +pass:[#24283b]+
 
 [[colors.contextmenu.disabled.fg]]
 === colors.contextmenu.disabled.fg
@@ -1013,7 +1015,7 @@ If set to null, the Qt default is used.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#a8b4c6]+
+Default: +pass:[#8c93b3]+
 
 [[colors.contextmenu.menu.bg]]
 === colors.contextmenu.menu.bg
@@ -1022,7 +1024,7 @@ If set to null, the Qt default is used.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#1b222d]+
+Default: +pass:[#24283b]+
 
 [[colors.contextmenu.menu.fg]]
 === colors.contextmenu.menu.fg
@@ -1031,7 +1033,7 @@ If set to null, the Qt default is used.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#edf1f7]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.contextmenu.selected.bg]]
 === colors.contextmenu.selected.bg
@@ -1040,7 +1042,7 @@ If set to null, the Qt default is used.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#283941]+
+Default: +pass:[#292e42]+
 
 [[colors.contextmenu.selected.fg]]
 === colors.contextmenu.selected.fg
@@ -1049,7 +1051,7 @@ If set to null, the Qt default is used.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#8ae4d6]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.downloads.bar.bg]]
 === colors.downloads.bar.bg
@@ -1057,7 +1059,7 @@ Background color for the download bar.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[black]+
+Default: +pass:[#1a1b26]+
 
 [[colors.downloads.error.bg]]
 === colors.downloads.error.bg
@@ -1065,7 +1067,7 @@ Background color for downloads with errors.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[red]+
+Default: +pass:[#24283b]+
 
 [[colors.downloads.error.fg]]
 === colors.downloads.error.fg
@@ -1073,7 +1075,7 @@ Foreground color for downloads with errors.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[white]+
+Default: +pass:[#f7768e]+
 
 [[colors.downloads.start.bg]]
 === colors.downloads.start.bg
@@ -1081,7 +1083,7 @@ Color gradient start for download backgrounds.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[#0000aa]+
+Default: +pass:[#292e42]+
 
 [[colors.downloads.start.fg]]
 === colors.downloads.start.fg
@@ -1089,7 +1091,7 @@ Color gradient start for download text.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[white]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.downloads.stop.bg]]
 === colors.downloads.stop.bg
@@ -1097,7 +1099,7 @@ Color gradient stop for download backgrounds.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[#00aa00]+
+Default: +pass:[#292e42]+
 
 [[colors.downloads.stop.fg]]
 === colors.downloads.stop.fg
@@ -1105,7 +1107,7 @@ Color gradient end for download text.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[white]+
+Default: +pass:[#9ece6a]+
 
 [[colors.downloads.system.bg]]
 === colors.downloads.system.bg
@@ -1144,7 +1146,7 @@ Note that you can use a `rgba(...)` value for transparency.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(255, 247, 133, 0.8), stop:1 rgba(255, 197, 66, 0.8))]+
+Default: +pass:[#7aa2f7]+
 
 [[colors.hints.fg]]
 === colors.hints.fg
@@ -1152,7 +1154,7 @@ Font color for hints.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[black]+
+Default: +pass:[#1a1b26]+
 
 [[colors.hints.match.fg]]
 === colors.hints.match.fg
@@ -1160,7 +1162,7 @@ Font color for the matched part of hints.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[green]+
+Default: +pass:[#24283b]+
 
 [[colors.keyhint.bg]]
 === colors.keyhint.bg
@@ -1192,7 +1194,7 @@ Background color of an error message.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#1b222d]+
+Default: +pass:[#24283b]+
 
 [[colors.messages.error.border]]
 === colors.messages.error.border
@@ -1200,7 +1202,7 @@ Border color of an error message.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#ffaaa2]+
+Default: +pass:[#f7768e]+
 
 [[colors.messages.error.fg]]
 === colors.messages.error.fg
@@ -1208,7 +1210,7 @@ Foreground color of an error message.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#ffaaa2]+
+Default: +pass:[#f7768e]+
 
 [[colors.messages.info.bg]]
 === colors.messages.info.bg
@@ -1216,7 +1218,7 @@ Background color of an info message.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#1b222d]+
+Default: +pass:[#24283b]+
 
 [[colors.messages.info.border]]
 === colors.messages.info.border
@@ -1224,7 +1226,7 @@ Border color of an info message.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#8ae4d6]+
+Default: +pass:[#414868]+
 
 [[colors.messages.info.fg]]
 === colors.messages.info.fg
@@ -1232,7 +1234,7 @@ Foreground color of an info message.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#8ae4d6]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.messages.warning.bg]]
 === colors.messages.warning.bg
@@ -1240,7 +1242,7 @@ Background color of a warning message.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#1b222d]+
+Default: +pass:[#24283b]+
 
 [[colors.messages.warning.border]]
 === colors.messages.warning.border
@@ -1248,7 +1250,7 @@ Border color of a warning message.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#f4cd8d]+
+Default: +pass:[#e0af68]+
 
 [[colors.messages.warning.fg]]
 === colors.messages.warning.fg
@@ -1256,7 +1258,7 @@ Foreground color of a warning message.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#f4cd8d]+
+Default: +pass:[#e0af68]+
 
 [[colors.prompts.bg]]
 === colors.prompts.bg
@@ -1264,7 +1266,7 @@ Background color for prompts.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#1b222d]+
+Default: +pass:[#24283b]+
 
 [[colors.prompts.border]]
 === colors.prompts.border
@@ -1272,7 +1274,7 @@ Border used around UI elements in prompts.
 
 Type: <<types,String>>
 
-Default: +pass:[1px solid #414d5e]+
+Default: +pass:[1px solid #414868]+
 
 [[colors.prompts.fg]]
 === colors.prompts.fg
@@ -1280,7 +1282,7 @@ Foreground color for prompts.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#edf1f7]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.prompts.selected.bg]]
 === colors.prompts.selected.bg
@@ -1288,7 +1290,7 @@ Background color for the selected item in filename prompts.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#283941]+
+Default: +pass:[#292e42]+
 
 [[colors.prompts.selected.fg]]
 === colors.prompts.selected.fg
@@ -1296,7 +1298,7 @@ Foreground color for the selected item in filename prompts.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#8ae4d6]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.statusbar.caret.bg]]
 === colors.statusbar.caret.bg
@@ -1304,7 +1306,7 @@ Background color of the statusbar in caret mode.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#151b24]+
+Default: +pass:[#d71a1b26]+
 
 [[colors.statusbar.caret.fg]]
 === colors.statusbar.caret.fg
@@ -1312,7 +1314,7 @@ Foreground color of the statusbar in caret mode.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#f4cd8d]+
+Default: +pass:[#e0af68]+
 
 [[colors.statusbar.caret.selection.bg]]
 === colors.statusbar.caret.selection.bg
@@ -1320,7 +1322,7 @@ Background color of the statusbar in caret mode with a selection.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#283941]+
+Default: +pass:[#dd292e42]+
 
 [[colors.statusbar.caret.selection.fg]]
 === colors.statusbar.caret.selection.fg
@@ -1328,7 +1330,7 @@ Foreground color of the statusbar in caret mode with a selection.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#edf1f7]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.statusbar.command.bg]]
 === colors.statusbar.command.bg
@@ -1336,7 +1338,7 @@ Background color of the statusbar in command mode.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#1b222d]+
+Default: +pass:[#d71a1b26]+
 
 [[colors.statusbar.command.fg]]
 === colors.statusbar.command.fg
@@ -1344,7 +1346,7 @@ Foreground color of the statusbar in command mode.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#edf1f7]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.statusbar.command.private.bg]]
 === colors.statusbar.command.private.bg
@@ -1352,7 +1354,7 @@ Background color of the statusbar in private browsing + command mode.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#282337]+
+Default: +pass:[#dd24283b]+
 
 [[colors.statusbar.command.private.fg]]
 === colors.statusbar.command.private.fg
@@ -1360,7 +1362,7 @@ Foreground color of the statusbar in private browsing + command mode.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#c5b1fc]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.statusbar.insert.bg]]
 === colors.statusbar.insert.bg
@@ -1368,7 +1370,7 @@ Background color of the statusbar in insert mode.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#283941]+
+Default: +pass:[#d71a1b26]+
 
 [[colors.statusbar.insert.fg]]
 === colors.statusbar.insert.fg
@@ -1376,7 +1378,7 @@ Foreground color of the statusbar in insert mode.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#8ae4d6]+
+Default: +pass:[#9ece6a]+
 
 [[colors.statusbar.normal.bg]]
 === colors.statusbar.normal.bg
@@ -1384,7 +1386,7 @@ Background color of the statusbar.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#151b24]+
+Default: +pass:[#d71a1b26]+
 
 [[colors.statusbar.normal.fg]]
 === colors.statusbar.normal.fg
@@ -1392,7 +1394,7 @@ Foreground color of the statusbar.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#8ae4d6]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.statusbar.passthrough.bg]]
 === colors.statusbar.passthrough.bg
@@ -1400,7 +1402,7 @@ Background color of the statusbar in passthrough mode.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#151b24]+
+Default: +pass:[#d71a1b26]+
 
 [[colors.statusbar.passthrough.fg]]
 === colors.statusbar.passthrough.fg
@@ -1408,7 +1410,7 @@ Foreground color of the statusbar in passthrough mode.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#f4cd8d]+
+Default: +pass:[#e0af68]+
 
 [[colors.statusbar.private.bg]]
 === colors.statusbar.private.bg
@@ -1416,7 +1418,7 @@ Background color of the statusbar in private browsing mode.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#282337]+
+Default: +pass:[#dd24283b]+
 
 [[colors.statusbar.private.fg]]
 === colors.statusbar.private.fg
@@ -1424,7 +1426,7 @@ Foreground color of the statusbar in private browsing mode.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#c5b1fc]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.statusbar.progress.bg]]
 === colors.statusbar.progress.bg
@@ -1432,7 +1434,7 @@ Background color of the progress bar.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#8ae4d6]+
+Default: +pass:[#7aa2f7]+
 
 [[colors.statusbar.url.error.fg]]
 === colors.statusbar.url.error.fg
@@ -1440,7 +1442,7 @@ Foreground color of the URL in the statusbar on error.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#ffaaa2]+
+Default: +pass:[#f7768e]+
 
 [[colors.statusbar.url.fg]]
 === colors.statusbar.url.fg
@@ -1448,7 +1450,7 @@ Default foreground color of the URL in the statusbar.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#edf1f7]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.statusbar.url.hover.fg]]
 === colors.statusbar.url.hover.fg
@@ -1456,7 +1458,7 @@ Foreground color of the URL in the statusbar for hovered links.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#8ae4d6]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.statusbar.url.success.http.fg]]
 === colors.statusbar.url.success.http.fg
@@ -1464,7 +1466,7 @@ Foreground color of the URL in the statusbar on successful load (http).
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#edf1f7]+
+Default: +pass:[#8c93b3]+
 
 [[colors.statusbar.url.success.https.fg]]
 === colors.statusbar.url.success.https.fg
@@ -1472,7 +1474,7 @@ Foreground color of the URL in the statusbar on successful load (https).
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#8ae4d6]+
+Default: +pass:[#7aa2f7]+
 
 [[colors.statusbar.url.warn.fg]]
 === colors.statusbar.url.warn.fg
@@ -1480,7 +1482,7 @@ Foreground color of the URL in the statusbar when there's a warning.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#f4cd8d]+
+Default: +pass:[#e0af68]+
 
 [[colors.tabs.bar.bg]]
 === colors.tabs.bar.bg
@@ -1504,7 +1506,7 @@ Foreground color of unselected even tabs.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[#a8b4c6]+
+Default: +pass:[#edf1f7]+
 
 [[colors.tabs.indicator.error]]
 === colors.tabs.indicator.error
@@ -1559,7 +1561,7 @@ Foreground color of unselected odd tabs.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[#a8b4c6]+
+Default: +pass:[#edf1f7]+
 
 [[colors.tabs.pinned.even.bg]]
 === colors.tabs.pinned.even.bg
@@ -1575,7 +1577,7 @@ Foreground color of pinned unselected even tabs.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[#a8b4c6]+
+Default: +pass:[#edf1f7]+
 
 [[colors.tabs.pinned.odd.bg]]
 === colors.tabs.pinned.odd.bg
@@ -1591,7 +1593,7 @@ Foreground color of pinned unselected odd tabs.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[#a8b4c6]+
+Default: +pass:[#edf1f7]+
 
 [[colors.tabs.pinned.selected.even.bg]]
 === colors.tabs.pinned.selected.even.bg
@@ -1599,7 +1601,7 @@ Background color of pinned selected even tabs.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[#283941]+
+Default: +pass:[#233e43]+
 
 [[colors.tabs.pinned.selected.even.fg]]
 === colors.tabs.pinned.selected.even.fg
@@ -1615,7 +1617,7 @@ Background color of pinned selected odd tabs.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[#283941]+
+Default: +pass:[#233e43]+
 
 [[colors.tabs.pinned.selected.odd.fg]]
 === colors.tabs.pinned.selected.odd.fg
@@ -1631,7 +1633,7 @@ Background color of selected even tabs.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[#283941]+
+Default: +pass:[#233e43]+
 
 [[colors.tabs.selected.even.fg]]
 === colors.tabs.selected.even.fg
@@ -1647,7 +1649,7 @@ Background color of selected odd tabs.
 
 Type: <<types,QtColor>>
 
-Default: +pass:[#283941]+
+Default: +pass:[#233e43]+
 
 [[colors.tabs.selected.odd.fg]]
 === colors.tabs.selected.odd.fg
@@ -1664,7 +1666,7 @@ If set to null, the Qt default is used.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#1b222d]+
+Default: +pass:[#24283b]+
 
 [[colors.tooltip.fg]]
 === colors.tooltip.fg
@@ -1673,7 +1675,7 @@ If set to null, the Qt default is used.
 
 Type: <<types,QssColor>>
 
-Default: +pass:[#edf1f7]+
+Default: +pass:[#a9b1d6]+
 
 [[colors.webpage.bg]]
 === colors.webpage.bg
@@ -3364,7 +3366,7 @@ CSS border value for hints.
 
 Type: <<types,String>>
 
-Default: +pass:[1px solid #E3BE23]+
+Default: +pass:[1px solid #8c93b3]+
 
 [[hints.chars]]
 === hints.chars
@@ -3812,7 +3814,7 @@ Default: +pass:[#8ae4d6]+
 
 [[malgarin.appearance]]
 === malgarin.appearance
-Color scheme for the browser interface. This does not change website colors.
+Color scheme for the browser interface. This does not change website colors. Use `:malgarin-theme` to choose a palette or return to System.
 
 Type: <<types,String>>
 
@@ -3820,9 +3822,23 @@ Valid values:
 
  * +dark+: Use the dark palette.
  * +light+: Use the light palette.
- * +system+: Follow the desktop color scheme reported by Qt, falling back to dark.
+ * +system+: Follow Omarchy or the Qt desktop color scheme, falling back to dark.
 
-Default: +pass:[dark]+
+Default: +pass:[system]+
+
+[[malgarin.density]]
+=== malgarin.density
+Spacing in the tab strip, search results and appearance menu. Text size and website zoom are independent.
+
+Type: <<types,String>>
+
+Valid values:
+
+ * +compact+: Show more rows in the available space.
+ * +comfortable+: Use Malgarin's standard spacing.
+ * +spacious+: Leave more room between controls.
+
+Default: +pass:[comfortable]+
 
 [[malgarin.duplicate_tabs]]
 === malgarin.duplicate_tabs

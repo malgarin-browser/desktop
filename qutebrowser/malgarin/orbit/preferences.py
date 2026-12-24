@@ -15,7 +15,7 @@ from qutebrowser.utils import qtutils, usertypes
 # colors/fonts (stylesheet fragments), URLs, commands, permissions or aliases.
 _PORTABLE = {
     'malgarin.accent', 'malgarin.appearance', 'malgarin.duplicate_tabs', 'malgarin.tab_bar',
-    'malgarin.remember_window_geometry',
+    'malgarin.density', 'malgarin.remember_window_geometry',
     'malgarin.sleep_tabs', 'malgarin.sleep_minutes', 'malgarin.sleep_sites',
     'malgarin.sleep_keep_pinned', 'malgarin.sleep_keep_audio', 'malgarin.sleep_indicator',
     'colors.webpage.preferred_color_scheme', 'colors.webpage.darkmode.enabled',

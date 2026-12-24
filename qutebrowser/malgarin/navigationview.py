@@ -12,7 +12,7 @@ from qutebrowser.qt.widgets import (
 )
 
 from qutebrowser.config import config, stylesheet
-from qutebrowser.malgarin import icons
+from qutebrowser.malgarin import icons, typography
 
 
 @dataclass(frozen=True)
@@ -69,10 +69,16 @@ class _Row(QStyledItemDelegate):
         selected = option.state & QStyle.StateFlag.State_Selected
         if selected or option.state & QStyle.StateFlag.State_MouseOver:
             painter.setPen(Qt.PenStyle.NoPen)
-            key = 'colors.tabs.selected.odd.bg' if selected else 'colors.tabs.bar.bg'
-            painter.setBrush(config.cache[key])
+            if selected:
+                painter.setBrush(config.cache['colors.tabs.selected.odd.bg'])
+            else:
+                # The panel and tab rail can share a background. Tint the
+                # actual panel instead, so hover works in both appearances.
+                wash = option.palette.text().color()
+                wash.setAlpha(16)
+                painter.setBrush(wash)
             painter.drawRoundedRect(box, 7, 7)
-        quiet = config.cache['colors.tabs.odd.fg']
+        quiet = config.cache['colors.tabs.indicator.start']
         accent = config.cache['colors.tabs.indicator.stop'] if selected else quiet
         icon = QRect(box.left() + 12, box.center().y() - 8, 18, 18)
         icons.glyph(_GLYPHS[item.kind], accent.name()).paint(painter, icon)
@@ -94,13 +100,14 @@ class _Row(QStyledItemDelegate):
             painter.setPen(quiet)
             painter.drawText(line, align, metrics.elidedText(item.detail, Qt.TextElideMode.ElideRight, line.width()))
         painter.setFont(option.font)
-        painter.setPen(config.cache['colors.tabs.selected.odd.fg'])
+        painter.setPen(config.cache['colors.tabs.selected.odd.fg' if selected else 'colors.tabs.odd.fg'])
         title = option.fontMetrics.elidedText(item.title, Qt.TextElideMode.ElideRight, text.width())
         painter.drawText(text, align, title)
         painter.restore()
 
     def sizeHint(self, option, index):
-        return QSize(1, option.fontMetrics.height() * 2 + 18)
+        height = max(50, option.fontMetrics.height() * 2 + 10) + typography.spacing()
+        return QSize(1, height)
 
 
 class NavigationView(QFrame):
@@ -118,6 +125,7 @@ class NavigationView(QFrame):
             color: {{ conf.colors.prompts.fg }};
             background: transparent; border: none;
         }
+        QListView { font: {{ conf.fonts.completion.entry }}; }
         QLineEdit {
             border-left: {{ conf.colors.prompts.border }}; padding-left: 12px;
             selection-color: {{ conf.colors.prompts.selected.fg }};
@@ -125,7 +133,7 @@ class NavigationView(QFrame):
         }
         #navigation-scope { color: {{ conf.colors.prompts.selected.fg }}; font-weight: bold; }
         #navigation-footer, #navigation-empty, QPushButton {
-            color: {{ qcolor_to_qsscolor(conf.colors.tabs.odd.fg) }};
+            color: {{ qcolor_to_qsscolor(conf.colors.tabs.indicator.start) }};
         }
         #navigation-footer {
             border-top: {{ conf.colors.prompts.border }}; padding: 9px 12px 3px;
@@ -155,9 +163,8 @@ class NavigationView(QFrame):
         layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
         layout.setSpacing(6)
         layout.setContentsMargins(8, 8, 8, 8)
-        header = QHBoxLayout()
+        self._header = header = QHBoxLayout()
         header.setSpacing(12)
-        header.setContentsMargins(12, 6, 10, 6)
         label = QLabel(scope, self.panel)
         label.setObjectName('navigation-scope')
         self.field = QLineEdit(self.panel)
@@ -202,8 +209,19 @@ class NavigationView(QFrame):
         stylesheet.set_register(self)
         self.setGeometry(window.rect())
 
+    def reflow(self):
+        """Remeasure visible rows in place, keeping the query and current result."""
+        self.results.doItemsLayout()
+        self.fit()
+        current = self.results.currentIndex()
+        if current.isValid():
+            self.results.scrollTo(current)
+
     def fit(self):
         width = min(680, max(1, self.width() - 24))
+        padding = 6 + typography.spacing() // 2
+        self._header.setContentsMargins(12, padding, 10, padding)
+        self.field.setMinimumHeight(34 if width < 540 else 44)
         self.close_button.setVisible(width >= 340)
         self.footer.setVisible(width >= 340 and self.height() >= 220 and bool(self.model.rows))
         top = min(142, self.height() // 7)

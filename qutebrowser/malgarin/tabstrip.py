@@ -9,7 +9,7 @@ from qutebrowser.qt.gui import QPainter
 from qutebrowser.qt.widgets import QAbstractScrollArea, QApplication, QFrame, QToolTip
 
 from qutebrowser.config import config
-from qutebrowser.malgarin import spacemenu, spaceview, tabpaint
+from qutebrowser.malgarin import spacemenu, spaceview, tabpaint, typography
 from qutebrowser.malgarin.spaces import Space, Spaces
 
 
@@ -88,6 +88,10 @@ class TabStrip(QAbstractScrollArea):
         super().showEvent(event)
         self.reflow()
 
+    def font_height(self) -> int:
+        """Reserve space for either QSS tab face without jumping on selection."""
+        return max(self.fontMetrics().height(), self._bar.fontMetrics().height())
+
     def reflow(self):
         """Discard stale drag targets whenever the set or order of tabs changes."""
         self._pan.stop()
@@ -97,14 +101,17 @@ class TabStrip(QAbstractScrollArea):
             self._headers.clear()
             return
         width, height = self.viewport().width(), self.viewport().height()
-        font_height = self.fontMetrics().height()
+        font_height = self.font_height()
+        spacing = typography.spacing()
+        row = max(42, font_height + 18) + spacing
         self._cells, self._headers, length = spaceview.layout(
-            width, height, font_height, self.sidebar, *self.spaces.projection())
+            width, height, font_height, self.sidebar, *self.spaces.projection(),
+            row=row, spacing=spacing)
         page = height if self.sidebar else width
         scroll = self._scroll()
         scroll.setRange(0, max(0, length - page))
         scroll.setPageStep(page)
-        scroll.setSingleStep(max(36, font_height + 18) if self.sidebar else 48)
+        scroll.setSingleStep(row if self.sidebar else 48)
         self._select()
 
     def _active_header(self):

@@ -307,19 +307,19 @@ class TestLateInit:
 
     @pytest.mark.parametrize('settings, size, family', [
         # Only fonts.default_family customized
-        ([('fonts.default_family', 'Comic Sans MS')], None, 'Comic Sans MS'),
+        ([('fonts.default_family', 'sans-serif')], None, 'sans-serif'),
         # default_family and default_size
-        ([('fonts.default_family', 'Comic Sans MS'),
-          ('fonts.default_size', '23pt')], 23, 'Comic Sans MS'),
+        ([('fonts.default_family', 'sans-serif'),
+          ('fonts.default_size', '23pt')], 23, 'sans-serif'),
         # fonts.default_family and font settings customized
         # https://github.com/qutebrowser/qutebrowser/issues/3096
-        ([('fonts.default_family', 'Comic Sans MS'),
-          ('fonts.keyhint', '12pt default_family')], 12, 'Comic Sans MS'),
+        ([('fonts.default_family', 'sans-serif'),
+          ('fonts.keyhint', '12pt default_family')], 12, 'sans-serif'),
         # as above, but with default_size
-        ([('fonts.default_family', 'Comic Sans MS'),
+        ([('fonts.default_family', 'sans-serif'),
           ('fonts.default_size', '23pt'),
           ('fonts.keyhint', 'default_size default_family')],
-         23, 'Comic Sans MS'),
+         23, 'sans-serif'),
     ])
     @pytest.mark.parametrize('method', ['temp', 'auto', 'py'])
     def test_fonts_defaults_init(self, init_patch, args, config_tmpdir,
@@ -349,7 +349,7 @@ class TestLateInit:
 
         # Font
         expected_size = configdata.DATA['fonts.default_size'].default if size is None else f'{size}pt'
-        expected = f'{expected_size} "{family}"'
+        expected = f'{expected_size} {family}'
         assert config.instance.get('fonts.keyhint') == expected
 
     @pytest.fixture
@@ -366,11 +366,12 @@ class TestLateInit:
         changed_options = []
         config.instance.changed.connect(changed_options.append)
 
-        config.instance.set_obj('fonts.default_family', 'Comic Sans MS')
+        config.instance.set_obj('fonts.default_family', ['Missing Malgarin Face', 'serif'])
         config.instance.set_obj('fonts.default_size', '23pt')
 
         assert 'fonts.keyhint' in changed_options  # Font
-        assert config.instance.get('fonts.keyhint') == '23pt "Comic Sans MS"'
+        assert config.instance.get('fonts.keyhint') == '23pt serif'
+        assert config.instance.get_obj('fonts.default_family') == ['Missing Malgarin Face', 'serif']
 
         # Font subclass, but doesn't end with "default_family"
         assert 'fonts.web.family.standard' not in changed_options
@@ -389,9 +390,9 @@ class TestLateInit:
 
         See https://github.com/qutebrowser/qutebrowser/issues/5214
         """
-        config.instance.set_obj('fonts.default_family', 'SomeFamily')
+        config.instance.set_obj('fonts.default_family', 'monospace')
         config.instance.set_obj('fonts.default_size', '23pt')
-        assert config.instance.get('fonts.hints') == 'bold 23pt SomeFamily'
+        assert config.instance.get('fonts.hints') == 'bold 23pt monospace'
 
     def test_default_size_hints_changed(self, run_configinit):
         config.instance.set_obj('fonts.hints', 'bold default_size SomeFamily')

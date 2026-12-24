@@ -11,6 +11,7 @@ from qutebrowser.qt.webenginewidgets import QWebEngineView
 from qutebrowser.qt.widgets import QLineEdit, QWidget
 
 from qutebrowser.commands.runners import CommandRunner
+from qutebrowser.config import config
 from qutebrowser.keyinput import modeman
 from qutebrowser.mainwindow.mainwindow import MainWindow
 from qutebrowser.misc import objects, quitter
@@ -47,6 +48,7 @@ def search(key, text=''):
     for char in text:
         QTest.keyClick(host.windowHandle(), char)
     assert field.text() == text
+    return panel
 
 
 def exercise():
@@ -71,7 +73,20 @@ def exercise():
     assert list(browser.widgets()) == [first, copy, notes]
     run('space-toggle Work')
 
-    search(Qt.Key.Key_A, 'mirror')
+    panel = search(Qt.Key.Key_A, 'mirror')
+    selection = panel.results.currentIndex()
+    normal = panel.results.sizeHintForRow(0)
+    for density, delta in [('compact', -6), ('spacious', 6)]:
+        config.instance.set_str('malgarin.density', density)
+        objects.qapp.processEvents()
+        assert panel.results.sizeHintForRow(0) == normal + delta
+        assert panel.results.currentIndex() == selection and panel.field.text() == 'mirror'
+    config.instance.unset('malgarin.density')
+    for mode in ('dark', 'light'):
+        config.instance.set_str('malgarin.appearance', mode)
+        assert other.status.palette().window().color() != host.status.palette().window().color()
+        assert panel.field.hasFocus() and panel.field.text() == 'mirror'
+    config.instance.unset('malgarin.appearance')
     press(Qt.Key.Key_Down)
     tabs.tabBar().moveTab(1, 0)
     press(Qt.Key.Key_Return)

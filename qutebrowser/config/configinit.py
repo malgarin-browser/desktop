@@ -16,6 +16,7 @@ from qutebrowser.config import (config, configdata, configfiles, configtypes,
                                 configexc, configcommands, stylesheet, qtargs)
 from qutebrowser.utils import objreg, usertypes, log, standarddir, message
 from qutebrowser.config import configcache
+from qutebrowser.malgarin import typography
 from qutebrowser.misc import msgbox, objects, savemanager
 
 
@@ -81,13 +82,17 @@ def early_init(args: argparse.Namespace) -> None:
     qtargs.init_envvars()
 
 
+def _set_font_defaults() -> None:
+    families = typography.families(config.val.fonts.default_family)
+    configtypes.FontBase.set_defaults(families, config.val.fonts.default_size)
+
+
 def _update_font_defaults(setting: str) -> None:
     """Update all fonts if fonts.default_family/_size was set."""
     if setting not in {'fonts.default_family', 'fonts.default_size'}:
         return
 
-    configtypes.FontBase.set_defaults(config.val.fonts.default_family,
-                                      config.val.fonts.default_size)
+    _set_font_defaults()
 
     for name, opt in configdata.DATA.items():
         if not isinstance(opt.typ, configtypes.FontBase):
@@ -130,8 +135,7 @@ def late_init(save_manager: savemanager.SaveManager) -> None:
 
     _init_errors = None
 
-    configtypes.FontBase.set_defaults(config.val.fonts.default_family,
-                                      config.val.fonts.default_size)
+    _set_font_defaults()
     config.instance.changed.connect(_update_font_defaults)
 
     config.instance.init_save_manager(save_manager)

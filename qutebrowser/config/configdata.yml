@@ -2075,10 +2075,23 @@ malgarin.appearance:
     valid_values:
       - dark: Use the dark palette.
       - light: Use the light palette.
-      - system: Follow the desktop color scheme reported by Qt, falling back to dark.
-  default: dark
+      - system: Follow Omarchy or the Qt desktop color scheme, falling back to dark.
+  default: system
   desc: >-
     Color scheme for the browser interface. This does not change website colors.
+    Use `:malgarin-theme` to choose a palette or return to System.
+
+malgarin.density:
+  type:
+    name: String
+    valid_values:
+      - compact: Show more rows in the available space.
+      - comfortable: Use Malgarin's standard spacing.
+      - spacious: Leave more room between controls.
+  default: comfortable
+  desc: >-
+    Spacing in the tab strip, search results and appearance menu.
+    Text size and website zoom are independent.
 
 malgarin.duplicate_tabs:
   type:
@@ -3843,6 +3856,7 @@ bindings.default:
       <F1>: help -t
       ",b": open -t qute://bookmarks/
       ",h": open -t qute://history/
+      ",m": malgarin-theme
       ",g": glance
       ",t": cmd-set-text -s :trail
       ",v": tab-split

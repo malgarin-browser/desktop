@@ -527,6 +527,7 @@ def test_malgarin_theme(short_tmpdir, run_malgarin):
     report = run_malgarin('--set', 'tabs.show', 'never', '--set', 'messages.timeout', '0',
                           page.as_uri(), f':config-source "{probe}"')
     assert 'Document before: rgb(57, 39, 80) 19px serif' in report
+    assert 'Appearance: live desktop, overrides, spacing and keyboard/pointer selection' in report
     assert 'Document after: rgb(57, 39, 80) 19px serif' in report
     assert 'Answer: research' in report
     for index in (0, 1):
