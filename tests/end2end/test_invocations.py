@@ -937,6 +937,22 @@ def test_malgarin_navigation(short_tmpdir, server, run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_search(server, run_malgarin):
+    """Drive the editor, local index and result actions on a disposable profile."""
+    probe = Path(__file__).resolve().parent / 'data' / 'search_probe.py'
+    target = f'http://localhost:{server.port}/data/title.html'
+    report = run_malgarin('--set', 'malgarin.tab_bar', 'top', '--set', 'tabs.show', 'always',
+                          '--set', 'malgarin.animations', 'reduced', target,
+                          f':config-source "{probe}"', extra_env={'MALGARIN_TARGET': target})
+    assert 'Editor: Cove, shortcuts, providers, answers and focus' in report
+    assert 'Actions: literal links, split, Glance, reordered and closed tabs' in report
+    assert 'Search: private input, rapid edits, ranking and cancellation' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_pages(short_tmpdir, server, run_malgarin):
     """Change a shortcut in Settings, then use it and the internal pages after restart."""
     probe = Path(__file__).resolve().parent / 'data' / 'pages_probe.py'

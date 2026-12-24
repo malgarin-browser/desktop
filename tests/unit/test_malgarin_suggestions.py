@@ -85,6 +85,7 @@ def test_unsuitable_edits_send_nothing(client, config_stub, requests, qtbot,
         'admin:pass@host', 'name@example.org', 'notes', '/home/user', 'foo/bar',
         'wiki', 'wiki trees', '@google maps', ':open cats', 'work cal', 'work calendar',
         'my password', 'api key', 'token abcdef', 'abc123', 'credit card', 'pin 1234',
+        'time in add', 'TIME IN TOK',
         'two\nlines', 'a' * 40, 'word ' * 20,
     ]
     # Independent clients: a later edit must not mask an earlier disclosure.

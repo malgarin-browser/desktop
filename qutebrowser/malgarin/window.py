@@ -132,24 +132,29 @@ class MalgarinWindow(QObject):
 
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
+    @cmdutils.argument('switch', flag='w')
     def malgarin(self, edit: bool = False, tab: bool = False,
-                 spaces: bool = False, commands: bool = False) -> None:
-        """Open the address editor or search this window's Spaces and commands.
+                 spaces: bool = False, commands: bool = False, quickmarks: bool = False,
+                 switch: bool = False) -> None:
+        """Open the address editor or a local search.
 
         Use the arrow keys to select a result, Enter to accept or Escape to
-        return to the page. Alt+Enter opens an address in a new tab.
-        Use `:malgarin-tab-search` to search only open tabs.
+        return to the page. Alt+Enter opens an address in a new tab or splits
+        with a compatible result. Ctrl+K shows actions for the selected result.
 
         Args:
             edit: Select the current address for editing.
             tab: Open the address in a new tab.
             spaces: Find a Space by path and focus its first tab.
             commands: Find a command by name or description, or type it with arguments.
+            quickmarks: Find a quickmark by name or address.
+            switch: Find an open tab without opening Cove's tray.
         """
-        cmdutils.check_exclusive((edit, spaces, commands), 'esc')
-        cmdutils.check_exclusive((tab, spaces, commands), 'tsc')
-        self._navigate('spaces' if spaces else 'commands' if commands else 'address',
-                       edit=edit, tab=tab)
+        cmdutils.check_exclusive((edit, spaces, commands, quickmarks, switch), 'escqw')
+        cmdutils.check_exclusive((tab, spaces, commands, switch), 'tscw')
+        scope = ('commands' if commands else 'spaces' if spaces else 'tabs' if switch
+                 else 'quickmarks' if quickmarks else 'all')
+        self._navigate(scope, edit=edit, tab=tab)
 
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
@@ -167,6 +172,7 @@ class MalgarinWindow(QObject):
 
     def _prepare_overlay(self) -> None:
         """Release the window's previous keyboard handler before opening another overlay."""
+        from qutebrowser.malgarin.commandpalette import CommandPalette
         from qutebrowser.malgarin.glance import Glance
         from qutebrowser.malgarin.navigation import Navigation
 
@@ -178,7 +184,9 @@ class MalgarinWindow(QObject):
             return
         for menu in self._window.findChildren(appearance.AppearanceMenu):
             menu.close()
-        self._window.findChild(Glance).dismiss()
+        self._window.findChild(Glance).cancel()
+        for previous in self._window.findChildren(CommandPalette):
+            previous.dismiss()
         for previous in self._window.findChildren(Navigation):
             previous.dismiss()
 
@@ -188,7 +196,11 @@ class MalgarinWindow(QObject):
         if self._window._tab_area.cove is not None:
             self._window._tab_area.cove.tray.dismiss()
         self._prepare_overlay()
-        Navigation(self._window, scope, edit=edit, tab=tab)
+        if scope == 'commands':
+            from qutebrowser.malgarin.commandpalette import CommandPalette
+            CommandPalette(self._window)
+        else:
+            Navigation(self._window, scope, edit=edit, tab=tab)
 
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])

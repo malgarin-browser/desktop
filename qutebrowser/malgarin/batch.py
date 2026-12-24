@@ -9,7 +9,7 @@ from qutebrowser.qt.core import QEvent, Qt
 from qutebrowser.qt.widgets import QApplication, QBoxLayout, QFrame, QLabel, QToolButton
 
 from qutebrowser.keyinput import modeman
-from qutebrowser.utils import objreg, usertypes
+from qutebrowser.utils import usertypes
 
 
 @dataclass
@@ -190,7 +190,7 @@ class BatchStrip(QFrame):
             window = self.window()
             if (watched is window.windowHandle() and self.manager.mode == usertypes.KeyMode.normal
                     and event.key() == Qt.Key.Key_Escape and event.modifiers() == Qt.KeyboardModifier.NoModifier
-                    and objreg.get('malgarin-glance', scope='window', window=window.win_id).preview is None):
+                    and self.manager.overlay_handler is None):
                 event.accept()
                 if kind == QEvent.Type.KeyPress and not event.isAutoRepeat():
                     self.manager.clear_keychain()

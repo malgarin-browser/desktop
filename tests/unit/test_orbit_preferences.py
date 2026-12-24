@@ -27,9 +27,12 @@ def test_legacy_values_and_explicit_defaults_survive_reload(config_stub, yaml_co
         'malgarin.tab_layout': 'url', 'malgarin.preview_delay': '750', 'tabs.tooltips': 'false',
         'malgarin.sleep_minutes': '60', 'malgarin.sleep_keep_audio': 'false',
         'malgarin.sleep_keep_pinned': 'true', 'malgarin.sleep_sites': 'example.org\n127.0.0.1',
+        'malgarin.suggest_recent': 'false', 'malgarin.result_priority': 'tab',
+        'malgarin.local_result_limit': '10', 'malgarin.search_destination': 'bg',
+        'malgarin.online_suggestions': 'true',
         'zoom.default': '150%', 'zoom.levels': '["75%", "100%", "150%"]',
     }}
-    assert preferences.apply(native, legacy, []) == (18, 0)
+    assert preferences.apply(native, legacy, []) == (22, 0)
     config_stub.set_obj('zoom.default', '100%', save_yaml=True)
     yaml_config_stub._save()
     config_stub.clear()
@@ -54,6 +57,11 @@ def test_legacy_values_and_explicit_defaults_survive_reload(config_stub, yaml_co
     assert config_stub.val.malgarin.sleep_keep_audio is False
     assert config_stub.val.malgarin.sleep_keep_pinned is False
     assert config_stub.get_obj('malgarin.sleep_sites') == ['*.example.org', '127.0.0.1']
+    assert not config_stub.val.malgarin.suggest_recent
+    assert config_stub.val.malgarin.result_priority == 'tab'
+    assert config_stub.val.malgarin.local_result_limit == 10
+    assert config_stub.val.malgarin.search_destination == 'bg'
+    assert not config_stub.val.malgarin.online_suggestions
 
 
 def test_unsafe_and_invalid_fields_do_not_poison_other_settings(config_stub):

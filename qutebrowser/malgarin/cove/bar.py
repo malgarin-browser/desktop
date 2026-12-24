@@ -86,6 +86,7 @@ class TopBar(Strip):
         self.tabs = self.browser.widget
         self.rail = self.tabs.tab_bar()
         self.spaces = sidebar.spaces
+        self.searching = False
         self.splits = self.spaces.splits
         self.run = self.area.command.emit
         self.peek = sidebar.hover.preview
@@ -447,7 +448,7 @@ class TopBar(Strip):
                 and abs(angle.y()) > abs(angle.x())):
             self.tray.dismiss()
             self.run('tab-prev' if angle.y() > 0 else 'tab-next')
-        elif (self.overflow.limit and
+        elif (not self.searching and self.overflow.limit and
               self._pods[-1].contains(self.mapFromGlobal(event.globalPosition().toPoint()))):
             self.tray.dismiss()
             self.overflow.wheel(event)
@@ -605,6 +606,17 @@ class TopBar(Strip):
         rows.extend([None, ('Switch to Sidebar', 'sidebar-simple', 'malgarin-layout sidebar'),
                      destination('settings'), destination('bindings'), destination('help'), destination('version')])
         self._menu(anchor, 'Malgarin', 'squares-four-fill', rows)
+
+    def set_searching(self, on):
+        if on == self.searching or self.browser.is_shutting_down:
+            return
+        self.searching = on
+        if on:
+            self.addresses.release()
+            self.peek.dismiss()
+            if self.drag:
+                self.drag.finish()
+            self.tray.dismiss()
 
     def dispose(self):
         if self.drag:

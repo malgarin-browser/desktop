@@ -16,6 +16,9 @@ from qutebrowser.keyinput import keyutils
 _LABELS = {
     'malgarin --edit': 'Edit the current address',
     'malgarin': 'Search or enter an address',
+    'malgarin --tab': 'Search in a new tab',
+    'malgarin --quickmarks': 'Find a quickmark',
+    'malgarin --quickmarks --tab': 'Find a quickmark for a new tab',
     'malgarin --commands': 'Find a command',
     'malgarin --spaces': 'Switch Spaces',
     'cmd-set-text -s :space-rename': 'Rename a Space',

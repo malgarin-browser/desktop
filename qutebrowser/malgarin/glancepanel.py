@@ -112,7 +112,7 @@ class GlancePanel(QWidget):
         }
     '''
 
-    def __init__(self, parent):
+    def __init__(self, parent, *, from_search=False):
         super().__init__(parent)
         self.setAccessibleName('Glance')
         self.setAttribute(Qt.WidgetAttribute.WA_NoMousePropagation)
@@ -140,7 +140,8 @@ class GlancePanel(QWidget):
         keep.setObjectName('glanceKeep')
         self._actions.addWidget(keep)
         self._actions.addWidget(_Action(self._header, 'Split', 'Alt+Enter', self.split_requested))
-        self._actions.addWidget(_Action(self._header, 'Dismiss', 'Esc', self.dismissed))
+        dismiss = 'Back to search' if from_search else 'Dismiss'
+        self._actions.addWidget(_Action(self._header, dismiss, 'Esc', self.dismissed))
         self._row.addLayout(self._actions)
         stylesheet.set_register(self._header, self.STYLESHEET)
         self._header.installEventFilter(self)
