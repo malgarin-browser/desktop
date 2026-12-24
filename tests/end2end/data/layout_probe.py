@@ -51,9 +51,24 @@ def drag(source, target):
     print(f'Drag {source}-{target}:', groups())
 
 
+def check_spacing():
+    current = widget.currentIndex()
+    heights = []
+    for density in ('compact', 'comfortable', 'spacious'):
+        config.instance.set_str('malgarin.density', density)
+        objects.qapp.processEvents()
+        rect = strip.tab_rect(current)
+        assert viewport.visibleRegion().contains(rect.center())
+        heights.append(rect.height())
+    assert heights == [heights[1] - 6, heights[1], heights[1] + 6], heights
+    config.instance.unset('malgarin.density')
+    objects.qapp.processEvents()
+
+
 def exercise():
     objects.qapp.setActiveWindow(window)
     window.resize(1000, 640)
+    check_spacing()
     for name in 'BD':
         run(f'tab-focus --no-last {widget.indexOf(tabs[name]) + 1}')
         run('tab-pin')
@@ -90,6 +105,7 @@ def switch():
         print(f'{mode}:', changes.count('malgarin.tab_bar'), 'sidebar' if strip.sidebar else 'top',
               active is tabs['A'] and (active is focused or active.isAncestorOf(focused)), groups())
         if mode == 'normal':
+            check_spacing()
             print('Row:', center('D').y() == center('A').y() and center('D').x() < center('A').x())
     QTest.keyClick(window.windowHandle(), Qt.Key.Key_Escape)
     run('set -t tabs.show switching')

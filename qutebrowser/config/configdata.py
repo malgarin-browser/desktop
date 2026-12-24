@@ -260,5 +260,6 @@ def init() -> None:
     global DATA, MIGRATIONS
     DATA, MIGRATIONS = _read_yaml(resources.read_file('config/configdata.yml'))
     # Use the same bundled defaults for :help, config.py and a fresh profile.
-    for name, value in palette.defaults(DATA['malgarin.accent'].default, light=False).items():
+    ink = palette.Ink(DATA['malgarin.accent'].default, light=False)
+    for name, value in palette.defaults(ink).items():
         DATA[name].default = value

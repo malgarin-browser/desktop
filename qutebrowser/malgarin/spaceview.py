@@ -16,15 +16,16 @@ if TYPE_CHECKING:
 
 def layout(width: int, height: int, font_height: int, sidebar: bool,
            pins: list[int], ordinary: list[int],
-           groups: Iterable[tuple['Space', Sequence[int]]],
+           groups: Iterable[tuple['Space', Sequence[int]]], *, row: int, spacing: int,
            ) -> tuple[dict[int, QRect], dict['Space', QRect], int]:
     """Project visible preorder groups and native indices into content coordinates."""
     cells: dict[int, QRect] = {}
     headers: dict[Space, QRect] = {}
-    row = max(36, font_height + 18)
-    tile = max(54, font_height + 34)
+    # Loose pin tiles stay stable; filed pins and headings follow the row pitch.
+    tile = max(54, font_height + 36)
+    heading = max(39, font_height + 18) + spacing
 
-    def place_pins(indices: Sequence[int], start: int, indent: int) -> int:
+    def place_pins(indices: Sequence[int], start: int, indent: int, pitch: int) -> int:
         if not sidebar:
             for index in indices:
                 cells[index] = QRect(start, 0, 48, height)
@@ -37,21 +38,21 @@ def layout(width: int, height: int, font_height: int, sidebar: bool,
             y, x = divmod(pos, columns)
             left = x * span // columns
             right = (x + 1) * span // columns
-            cells[index] = QRect(indent + left, start + y * tile, right - left, tile)
-        return start + (len(indices) + columns - 1) // columns * tile
+            cells[index] = QRect(indent + left, start + y * pitch, right - left, pitch)
+        return start + (len(indices) + columns - 1) // columns * pitch
 
-    end = place_pins(pins, 0, 0)
+    end = place_pins(pins, 0, 0, tile)
     for space, members in groups:
         if sidebar:
             indent = min(space.depth * 12, max(0, width - 100))
-            headers[space] = QRect(indent, end, width - indent, row)
-            end = place_pins(members, end + row, indent)
+            headers[space] = QRect(indent, end, width - indent, heading)
+            end = place_pins(members, end + heading, indent, tile + spacing)
         else:
             # Reserve room for the controls and a short parent prefix.
             chars = len(space.label) + (4 if space.parent else 0)
             extent = min(192, max(120, 80 + chars * font_height // 2))
             headers[space] = QRect(end, 0, extent, height)
-            end = place_pins(members, end + extent, 0)
+            end = place_pins(members, end + extent, 0, tile)
 
     if ordinary:
         if end:
@@ -74,7 +75,7 @@ def draw_header(painter: QPainter, space: 'Space', rect: QRect, *, sidebar: bool
                 count: int, active: bool, hovered: bool, target: bool,
                 muted: bool, audible: bool) -> None:
     """Paint a heading, keeping the aggregate count and audio control out of the title."""
-    quiet = config.cache['colors.tabs.odd.fg']
+    quiet = config.cache['colors.tabs.indicator.start']
     accent = config.cache['colors.tabs.indicator.stop']
     fg = accent if active or target else config.cache['colors.tabs.selected.odd.fg']
     painter.save()

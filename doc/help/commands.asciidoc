@@ -90,6 +90,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<malgarin-layout,malgarin-layout>>|Switch between Sidebar and Cove without reloading pages.
 |<<malgarin-new-tab,malgarin-new-tab>>|Open the configured new tab page in the foreground.
 |<<malgarin-tab-search,malgarin-tab-search>>|Switch to an open tab in this window by title, address or Space path.
+|<<malgarin-theme,malgarin-theme>>|Choose how Malgarin looks without changing websites or the desktop.
 |<<message-error,message-error>>|Show an error message in the statusbar.
 |<<message-info,message-info>>|Show an info message in the statusbar.
 |<<message-warning,message-warning>>|Show a warning message in the statusbar.
@@ -969,6 +970,16 @@ Open the configured new tab page in the foreground.
 [[malgarin-tab-search]]
 === malgarin-tab-search
 Switch to an open tab in this window by title, address or Space path.
+
+[[malgarin-theme]]
+=== malgarin-theme
+Syntax: +:malgarin-theme ['mode']+
+
+Choose how Malgarin looks without changing websites or the desktop.
+
+==== positional arguments
+* +'mode'+: Follow the system (`system`) or keep this profile `dark` or `light`. Omit to open the appearance picker.
+
 
 [[message-error]]
 === message-error

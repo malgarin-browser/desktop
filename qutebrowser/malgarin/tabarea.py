@@ -6,7 +6,7 @@ from qutebrowser.qt.core import QEvent, QRect, QSize, Qt, QTimer, pyqtSignal
 from qutebrowser.qt.widgets import QBoxLayout, QFrame, QHBoxLayout, QToolButton, QWidget
 
 from qutebrowser.config import config, stylesheet
-from qutebrowser.malgarin import icons, spacemenu, splitcommands
+from qutebrowser.malgarin import icons, spacemenu, splitcommands, typography
 from qutebrowser.malgarin.splits import SplitController
 from qutebrowser.malgarin.tabstrip import TabStrip
 from qutebrowser.malgarin.veto.shield import Shield
@@ -62,6 +62,7 @@ class TabArea(QWidget):
         self._layout.addLayout(self._tools)
         self._layout.addWidget(self._strip, 1)
         stylesheet.set_register(self._rail, self.STYLESHEET)
+        self._strip.ensurePolished()
 
         self._reveal = QTimer(self)
         self._reveal.setSingleShot(True)
@@ -110,7 +111,8 @@ class TabArea(QWidget):
             self._configure()
         elif option == 'colors.tabs.odd.fg':
             self._icons()
-        elif option.startswith('fonts.tabs.'):
+            self._strip.viewport().update()
+        elif option == 'malgarin.density' or option.startswith('fonts.tabs.'):
             self._arrange()
             self._strip.reflow()
         elif option.startswith('colors.tabs.') or option == 'malgarin.sleep_indicator':
@@ -175,7 +177,7 @@ class TabArea(QWidget):
                 if not auto:
                     page = QRect(0 if self._right else width, 0, self.width() - width, self.height())
             else:
-                height = max(42, self._strip.viewport().fontMetrics().height() + 22) + 6
+                height = max(64, self._strip.font_height() + 28) + typography.spacing()
                 self._rail.setGeometry(0, 0, self.width(), height)
                 if not auto:
                     page.setTop(height)

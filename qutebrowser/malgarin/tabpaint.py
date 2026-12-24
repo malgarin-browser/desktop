@@ -114,7 +114,7 @@ def draw_tab(painter: QPainter, widget: 'tabwidget.TabWidget', index: int, rect:
     parity = '.even' if index % 2 else '.odd'
     role = group + ('.selected' if selected else '') + parity
     fg = config.cache[role + '.fg']
-    quiet = config.cache[group + parity + '.fg']
+    quiet = fg if pinned else config.cache['colors.tabs.indicator.start']
     accent = config.cache['colors.tabs.indicator.stop']
     cell = rect.adjusted(3, 3, -3, -3)
 
@@ -146,7 +146,7 @@ def draw_tab(painter: QPainter, widget: 'tabwidget.TabWidget', index: int, rect:
     icon_rect = QRect(0, 0, size, size)
     icon_rect.moveCenter(cell.center())
     if pinned and sidebar:
-        icon_rect.moveTop(cell.top() + 5)
+        icon_rect.moveTop(cell.top() + 3)
     elif not pinned:
         icon_rect.moveLeft(cell.left() + 9)
 

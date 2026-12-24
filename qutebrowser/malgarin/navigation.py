@@ -212,8 +212,10 @@ class Navigation(NavigationView):
             self._suggested([])
         if self._scope == 'commands' and option in ('bindings.commands', 'aliases'):
             self._schedule()
-        if option.startswith('fonts.'):
-            self.fit()
+        if option in ('fonts.prompts', 'fonts.completion.entry', 'malgarin.density'):
+            self.reflow()
+        elif option.startswith('colors.tabs.'):
+            self.results.viewport().update()
 
     def _activate_space(self, space):
         if space not in self._spaces.walk():

@@ -4,13 +4,13 @@
 
 from typing import TYPE_CHECKING
 
-from qutebrowser.qt.core import QObject, Qt, pyqtSlot
+from qutebrowser.qt.core import QObject, Qt, pyqtSignal, pyqtSlot
 from qutebrowser.qt.gui import QIcon, QPixmap
 
 import qutebrowser
 from qutebrowser.config import config
 from qutebrowser.mainwindow import mainwindow
-from qutebrowser.malgarin import palette, workspace
+from qutebrowser.malgarin import desktoptheme, palette, workspace
 from qutebrowser.malgarin.glance import Glance
 from qutebrowser.malgarin.orbit.registry import Registry
 from qutebrowser.malgarin.spacecommands import SpaceCommands
@@ -28,10 +28,15 @@ class Profile(QObject):
 
     """Share live settings across windows in the profile's main process."""
 
+    interface_changed = pyqtSignal()
+
     def __init__(self, application: 'app.Application', settings: config.ConfigContainer) -> None:
         super().__init__(application)
         self.settings = settings
         self.orbit = Registry()
+        self._desktop = desktoptheme.DesktopTheme(self)
+        self._desktop.changed.connect(self._update_palette)
+        self._palette_key: tuple | None = None
         self._hints = application.styleHints()
         if hasattr(self._hints, 'colorSchemeChanged'):  # Qt 6.5+
             self._hints.colorSchemeChanged.connect(self._update_palette)
@@ -54,18 +59,30 @@ class Profile(QObject):
     def _on_setting_changed(self, option: str) -> None:
         if option in ('malgarin.accent', 'malgarin.appearance'):
             self._update_palette()
+        elif option in ('malgarin.density', 'fonts.default_family', 'fonts.default_size'):
+            self.interface_changed.emit()
 
     @pyqtSlot()
     def _update_palette(self) -> None:
         appearance = self.settings.malgarin.appearance
-        light = appearance == 'light'
-        if appearance == 'system' and hasattr(self._hints, 'colorScheme'):
-            light = self._hints.colorScheme() == Qt.ColorScheme.Light
+        mode = self._desktop.colors.get('mode')
+        if mode is None and hasattr(self._hints, 'colorScheme'):
+            self.system_light = self._hints.colorScheme() == Qt.ColorScheme.Light
+        else:
+            self.system_light = mode == 'light'
+        desktop = self._desktop.colors if appearance == 'system' else None
+        accent = self.settings.malgarin.accent
+        key = (appearance, self.system_light, desktop, accent)
+        if self._palette_key == key:
+            return
+        self._palette_key = key
+        light = self.system_light if appearance == 'system' else appearance == 'light'
+        self.ink = palette.Ink(accent, light=light)
 
         # Publish all defaults before notifying QSS observers. A user override
         # stays in force until :config-unset, even if it matched the old default.
         changed = []
-        for name, value in palette.defaults(self.settings.malgarin.accent, light=light).items():
+        for name, value in palette.defaults(self.ink, desktop).items():
             option = config.instance.get_opt(name)
             if option.default != value:
                 option.default = value
@@ -73,6 +90,7 @@ class Profile(QObject):
                     changed.append(name)
         for name in changed:
             config.instance.changed.emit(name)
+        self.interface_changed.emit()
 
     @pyqtSlot(mainwindow.MainWindow)
     def _on_new_window(self, window: mainwindow.MainWindow) -> None:
