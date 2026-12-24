@@ -31,6 +31,7 @@ class EdgeReveal(QObject):
         self._bounds = QRect()
         self._progress = 0.0
         self._held = self._blocked = False
+        self._previewing = False
         self._enter = QTimer(self)
         self._enter.setSingleShot(True)
         self._enter.timeout.connect(self._claim)
@@ -63,6 +64,7 @@ class EdgeReveal(QObject):
             self._enter.stop()
             self._leave.stop()
             self._held = False
+            self._previewing = False
             self._progress = 0.0
             self._edge = edge
             self._rail.hide()
@@ -132,6 +134,20 @@ class EdgeReveal(QObject):
         if self._edge == 'top' and not self._held:
             self._leave.start(config.val.malgarin.hide_delay)
 
+    def preview_sidebar(self, active):
+        """Hold the auto-hidden rail only while the Settings slider owns the drag."""
+        if self._edge not in ('left', 'right') or active == self._previewing:
+            return
+        self._previewing = active
+        if active:
+            self._enter.stop()
+            self._leave.stop()
+            self._slide(True)
+        elif self._held:
+            self._leave.start(config.val.malgarin.hide_delay)
+        else:
+            self._slide(False)
+
     def switched(self):
         if self._edge is not None and not self._held:
             self._slide(True)
@@ -152,6 +168,8 @@ class EdgeReveal(QObject):
             self._leave.start(config.val.malgarin.hide_delay)
 
     def _dismiss(self):
+        if self._previewing:
+            return
         if self._edge == 'top':
             cove = self._area.cove
             if cove.tray.isVisible() or cove.searching or cove.show_addresses or cove.drag:

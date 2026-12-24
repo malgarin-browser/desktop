@@ -4,7 +4,7 @@
 
 """Filter for QtWebEngine cookies."""
 
-from qutebrowser.config import config
+from qutebrowser.malgarin.pages.settings import cookies
 from qutebrowser.utils import utils, log
 from qutebrowser.misc import objects
 
@@ -16,8 +16,7 @@ def _accept_cookie(request):
     if not url.isValid():
         url = None
 
-    accept = config.instance.get('content.cookies.accept',
-                                 url=url)
+    accept = cookies.policy(url)
 
     if 'log-cookies' in objects.debug_flags:
         first_party_str = ("<unknown>" if not request.firstPartyUrl.isValid()

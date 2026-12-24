@@ -33,8 +33,8 @@ GUIDES = {
         Leave Insert mode [insert|mode-leave] to use browser shortcuts again.</p>
         <p>Open Malgarin Help [help -t] or run <code>:help</code> to search directly.
         <a href="qute://bindings/">Keyboard shortcuts</a> [open -t qute://bindings/] shows the keys for each mode.
-        In <a href="qute://settings/">Settings</a> [open -t qute://settings/], search for a setting or shortcut,
-        make a change and choose <strong>Save</strong>.</p>
+        In <a href="qute://settings/#keyboard">Settings → Keyboard</a> [open -t qute://settings/], open
+        <strong>Keyboard shortcuts</strong>. Choose an action, record the new keys, then save.</p>
         <p>If you prefer to stay in Normal mode when a site focuses a field, turn off
         <a href="qute://settings/#input-input.insert_mode.auto_load">input.insert_mode.auto_load</a>. You can still click
         a field to type with <code>input.insert_mode.auto_enter</code> on. <code>input.links_included_in_focus_chain</code>
@@ -160,9 +160,9 @@ GUIDES = {
         <h2><a name="search-engines"></a>Choose an engine</h2>
         <p>Type <code>@</code> in Malgarin search to see your shortcuts. Try <code>@duckduckgo northern lights</code>
         to search with DuckDuckGo once without changing your default engine.</p>
-        <p>In <a href="qute://settings/#input-url.searchengines">Settings</a>, use the <code>DEFAULT</code> entry
-        in <code>url.searchengines</code> to choose your default engine. Site search works the same way:
-        try <code>@wiki Saturn</code>.</p>
+        <p>Choose your default engine in <a href="qute://settings/#input-url.searchengines">Settings</a>.
+        Under Search, use Search engines or Site search to add or change a shortcut.
+        Try <code>@wiki Saturn</code>.</p>
         <h2><a name="saved-pages"></a>Bookmarks and quickmarks</h2>
         <p>A <strong>bookmark</strong> saves a page with a title. A <strong>quickmark</strong> gives a page
         an alias, like <code>gh</code> for GitHub. You can save both for the same page and remove either
@@ -272,9 +272,9 @@ GUIDES = {
         bookmarks, quickmarks and named sessions. Existing items win on repeat imports.
         Reopen a saved workspace with <code>:session-load</code>.</p>
         <h2><a name="cookies"></a>Clear site data</h2>
-        <p>In <a href="qute://settings/#clear-data">Settings → Clear browsing data</a>, choose cookies by domain
-        to remove cookies for one site. Select <strong>Review</strong> before clearing. This can sign you out of that site.</p>
-        <p>Use the same menu to remove history, all cookies or cached files across the profile.
+        <p>In <a href="qute://settings/#clear-data">Settings → Privacy &amp; security</a>, open
+        <strong>Stored cookies</strong> to remove cookies by domain. This can sign you out of that site.</p>
+        <p>Choose <strong>Clear browsing data</strong> to remove history, searches, cookies or cached files.
         Changing the <a href="qute://settings/#input-content.cookies.accept">cookie policy</a> controls future access.</p>
         <p>Keeping cookies between sessions can keep you signed in. Removing cookies does not clear
         <a href="#site-storage">local storage</a>. Downloaded files and bookmarks stay.</p>
@@ -287,7 +287,7 @@ GUIDES = {
         <p>Having trouble? See <a href="troubleshooting.html#permission-denied">Permission denied</a>
         or <a href="troubleshooting.html#no-notifications">No notifications</a>.</p>
         <h2><a name="ad-blocking"></a>Ad blocking</h2>
-        <p>Choose a blocker under <a href="qute://settings/#protection">Settings → Protection</a>.
+        <p>Choose a blocker under <a href="qute://settings/#protection">Settings → Ad blocking &amp; Veto</a>.
         To use Veto, update the lists first, then select Veto. Run <code>:veto-status</code> to check the result
         or <code>:veto-rollback</code> to restore the previous lists.</p>
         <p>The shield pauses blocking on one host for this session. Reload the page to apply the change.

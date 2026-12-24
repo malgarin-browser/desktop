@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Exercise the Settings form and the pages served to two WebEngine profiles."""
+"""Exercise native Settings and the pages served to two WebEngine profiles."""
 
 import json
 from pathlib import Path
@@ -16,6 +16,7 @@ from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.config import config
 from qutebrowser.keyinput.keyutils import KeySequence
 from qutebrowser.mainwindow.mainwindow import MainWindow
+from qutebrowser.malgarin.pages.settings.index import options
 from qutebrowser.misc import objects, quitter
 from qutebrowser.utils import objreg, usertypes
 
@@ -55,17 +56,19 @@ def open_tab(window, url):
 def change_shortcut(tab):
     key = KeySequence.parse(shortcut)
     assert config.key_instance.get_command(key, 'normal') is None
-    refreshed = QSignalSpy(tab.load_finished)
-    js(tab, f'''
-        const form = {editor};
-        form.querySelector('input[name="key"]').value = '{shortcut}';
-        form.querySelector('button[type="submit"]').click();
-    ''')
-    # A save completes with a new document rendered from the canonical key map.
-    # Do not tear WebEngine down with the XHR and reload still in flight.
-    until(lambda: refreshed, 'Settings did not finish saving')
-    assert refreshed[0][0]
-    assert js(tab, editor + '.elements.key.defaultValue') == str(key)
+    page = tab.focusProxy()
+    page.choose('Keyboard')
+    page.activate(options()['bindings.commands'], 'edit')
+    sheet = page.dialog
+    sheet.search.setText('malgarin --edit')
+    assert sheet.command == 'malgarin --edit'
+    sheet.record.click()
+    QTest.keyClick(host.windowHandle(), Qt.Key.Key_Y,
+                   Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
+    QTest.keyClick(host.windowHandle(), Qt.Key.Key_Return)
+    assert sheet.key == str(key)
+    sheet.submit.click()
+    assert page.dialog is None, sheet.error.text()
     assert config.key_instance.get_command(key, 'normal') == 'malgarin --edit'
     print('Settings: shortcut changed')
 

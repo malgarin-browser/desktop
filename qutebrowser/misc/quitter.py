@@ -26,7 +26,7 @@ except ImportError:
 
 import qutebrowser
 from qutebrowser.api import cmdutils
-from qutebrowser.utils import log, objreg, qtlog
+from qutebrowser.utils import log, objreg, qtlog, usertypes
 from qutebrowser.misc import sessions, ipc, objects
 from qutebrowser.mainwindow import prompt
 from qutebrowser.completion.models import miscmodels
@@ -239,7 +239,18 @@ class Quitter(QObject):
     def _shutdown_2(self, status: int, is_restart: bool) -> None:
         """Second stage of shutdown."""
         log.destroy.debug("Stage 2 of shutting down...")
+        finish = functools.partial(self._finish_shutdown, status, is_restart)
+        manager = sessions.session_manager
+        if (not status and not is_restart and manager is not None and
+                objects.backend is usertypes.Backend.QtWebEngine and
+                (manager.has_regular_window() or manager.has_regular_window(last_window=True))):
+            # WebEngine and the save manager must outlive any pending clear.
+            from qutebrowser.malgarin.pages.settings import browsing_data
+            browsing_data.on_exit(finish)
+        else:
+            finish()
 
+    def _finish_shutdown(self, status: int, is_restart: bool) -> None:
         # Tell everything to shut itself down
         self.shutting_down.emit()
 

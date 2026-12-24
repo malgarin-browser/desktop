@@ -184,6 +184,9 @@ class Command(misc.CommandLineEdit):
         Args:
             rapid: Run the command without closing or clearing the command bar.
         """
+        self._accept(rapid)
+
+    def _accept(self, rapid: bool) -> None:
         command = self._accepted_text()
         if command is None:
             return

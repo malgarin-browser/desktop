@@ -170,14 +170,10 @@ class RequestInterceptor(QWebEngineUrlRequestInterceptor):
 
         is_xhr = info.resourceType() == QWebEngineUrlRequestInfo.ResourceType.ResourceTypeXhr
 
-        if ((url.scheme(), url.host(), url.path()) ==
-                ('qute', 'settings', '/set')):
-            if first_party != QUrl('qute://settings/') or not is_xhr:
-                log.network.warning("Blocking malicious request from {} to {}"
-                                    .format(first_party.toDisplayString(),
-                                            url.toDisplayString()))
-                info.block(True)
-                return
+        # Settings is a native view. No renderer, including its own, can write preferences.
+        if (url.scheme(), url.host(), url.path()) == ('qute', 'settings', '/set'):
+            info.block(True)
+            return
 
         # FIXME:qtwebengine only block ads for NavigationTypeOther?
         request = WebEngineRequest(

@@ -30,6 +30,9 @@ def _create(kind, tab, window):
     if kind == 'help':
         from .help.page import HelpPage
         return HelpPage(tab, window)
+    if kind == 'settings':
+        from .settings.page import SettingsPage
+        return SettingsPage(tab, window)
     raise AssertionError(kind)
 
 
@@ -68,7 +71,7 @@ class _Surface(QObject):
             return
         if self.page.kind != native_kind(url):
             self.detach()
-        elif self.page.kind == 'help':
+        elif self.page.kind in ('help', 'settings'):
             # Fragment changes can commit without a loadFinished signal.
             self.page.set_url(url)
 
@@ -77,7 +80,7 @@ class _Surface(QObject):
             return
         url = self.tab.url()
         kind = native_kind(url) if ok else None
-        if self.page is not None and self.page.kind == kind == 'help':
+        if self.page is not None and self.page.kind == kind and kind in ('help', 'settings'):
             self.page.set_url(url)
             return
         self.detach()
@@ -89,6 +92,8 @@ class _Surface(QObject):
             page.set_url(url)
         page.profile.interface_changed.connect(page.retheme)
         page.retheme()
+        if kind == 'settings':
+            page.set_url(url)
         self.tab.setFocusProxy(page)
         page.show()
         page.raise_()

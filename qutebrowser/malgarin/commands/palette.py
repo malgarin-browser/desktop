@@ -145,7 +145,7 @@ class CommandPalette(Palette):
         self._engine_icon.setPixmap(icon.pixmap(18, 18))
 
     def _config_changed(self, setting):
-        if setting in ('aliases', 'url.searchengines'):
+        if setting in ('aliases', 'url.searchengines', 'malgarin.search_engines', 'malgarin.site_search'):
             self.field.badge.sync()
             # Native completion caches by text *before* the current token.
             # Invalidate only command/URL matches, not unrelated live pickers.

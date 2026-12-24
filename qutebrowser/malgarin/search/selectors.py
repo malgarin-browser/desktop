@@ -8,7 +8,7 @@ from qutebrowser.config import config
 from qutebrowser.qt.core import QUrl
 
 from .branding import site_logo
-from .providers import LOCAL_PREFIXES, NAMES_BY_HOST, PROVIDERS, SITE_SEARCH
+from .providers import ENGINES, LOCAL_PREFIXES, NAMES_BY_HOST, PROVIDERS, SITE_SEARCH, SITES, custom_entries
 
 
 _ENGINES = {**NAMES_BY_HOST, 'github.com': 'GitHub',
@@ -34,10 +34,16 @@ class _Prefix(NamedTuple):
 
 
 def engine_details(key):
-    template = config.val.url.searchengines[key]
+    engines = config.cache['url.searchengines']
+    template = engines[key]
     url = QUrl(template)
     if template in _SITE_NAMES:
         return _SITE_NAMES[template], url
+    for group in (ENGINES, SITES):
+        for entry in custom_entries(group):
+            if (entry.template == template and (entry.shortcut == key or key == 'DEFAULT')
+                    and engines.get(entry.shortcut) == template):
+                return entry.name, url
     host = url.host().removeprefix('www.')
     name = _ENGINES.get(host, host or key)
     if host == 'google.com':
@@ -59,6 +65,11 @@ def hidden_engines(engines):
         catalog = SITE_SEARCH if template in _SITE_NAMES else PROVIDERS
         if template not in hidden or (key in catalog and catalog[key][1] == template):
             hidden[template] = key
+    for group in (ENGINES, SITES):
+        for entry in custom_entries(group):
+            if ((group == SITES or entry.template == engines['DEFAULT'])
+                    and engines.get(entry.shortcut) == entry.template):
+                hidden[entry.template] = entry.shortcut
     return set(hidden.values())
 
 

@@ -86,6 +86,9 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_native_pages
           tests/end2end/test_invocations.py::test_malgarin_home
           tests/end2end/test_invocations.py::test_malgarin_home_gallery
+          tests/end2end/test_invocations.py::test_malgarin_settings
+          tests/end2end/test_invocations.py::test_malgarin_settings_search
+          tests/end2end/test_invocations.py::test_malgarin_settings_privacy
           tests/end2end/test_invocations.py::test_malgarin_permissions
           tests/end2end/test_invocations.py::test_malgarin_glance
           tests/end2end/test_invocations.py::test_malgarin_trails

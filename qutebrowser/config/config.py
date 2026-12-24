@@ -296,6 +296,9 @@ class Config(QObject):
         self._init_values()
         self.yaml_loaded = False
         self.config_py_loaded = False
+        self.yaml_load_failed = False
+        self._sourcing = False
+        self._managed: set[str] = set()
 
     def _init_values(self) -> None:
         """Populate the self._values dict."""
@@ -316,11 +319,27 @@ class Config(QObject):
         """
         self._yaml.init_save_manager(save_manager)
 
+    @contextlib.contextmanager
+    def sourcing(self) -> Iterator[None]:
+        """Track config.py assignments, including nested config.source calls."""
+        previous = self._sourcing
+        self._sourcing = True
+        try:
+            yield
+        finally:
+            self._sourcing = previous
+
+    def is_managed(self, name: str) -> bool:
+        """Whether config.py, rather than the settings UI, controls a global."""
+        return (name in self._managed or self.yaml_load_failed or
+                (self.config_py_loaded and not self.yaml_loaded))
+
     def _set_value(self,
                    opt: 'configdata.Option',
                    value: Any,
                    pattern: urlmatch.UrlPattern = None,
-                   hide_userconfig: bool = False) -> None:
+                   hide_userconfig: bool = False, *,
+                   from_yaml: bool = False) -> None:
         """Set the given option to the given value."""
         if not isinstance(objects.backend, objects.NoBackend):
             if objects.backend not in opt.backends:
@@ -331,6 +350,13 @@ class Config(QObject):
 
         self._values[opt.name].add(opt.typ.from_obj(value),
                                    pattern, hide_userconfig=hide_userconfig)
+        if pattern is None:
+            # Record the writer, not equality: config.py can explicitly set
+            # the default. Temporary command-line overrides are not policy.
+            if from_yaml:
+                self._managed.discard(opt.name)
+            elif self._sourcing:
+                self._managed.add(opt.name)
 
         self.changed.emit(opt.name)
 
@@ -348,12 +374,17 @@ class Config(QObject):
 
     def read_yaml(self) -> None:
         """Read the YAML settings from self._yaml."""
-        self._yaml.load()
-        self.yaml_loaded = True
-        for values in self._yaml:
-            for scoped in values:
-                self._set_value(values.opt, scoped.value,
-                                pattern=scoped.pattern)
+        self.yaml_load_failed = False
+        try:
+            self._yaml.load()
+            self.yaml_loaded = True
+            for values in self._yaml:
+                for scoped in values:
+                    self._set_value(values.opt, scoped.value,
+                                    pattern=scoped.pattern, from_yaml=True)
+        except configexc.Error:
+            self.yaml_load_failed = True
+            raise
 
     def get_opt(self, name: str) -> 'configdata.Option':
         """Get a configdata.Option object for the given setting."""
@@ -513,6 +544,8 @@ class Config(QObject):
         self._check_yaml(opt, save_yaml)
         changed = self._values[name].remove(pattern)
         if changed:
+            if pattern is None:
+                self._managed.discard(name)
             self.changed.emit(name)
 
         if save_yaml:
@@ -526,6 +559,7 @@ class Config(QObject):
         If save_yaml=True is given, also remove all customization from the YAML
         file.
         """
+        self._managed.clear()
         for name, values in self._values.items():
             if values:
                 values.clear()

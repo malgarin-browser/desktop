@@ -34,6 +34,8 @@ def _filtered_query(url):
     """Return the encoded replacement query, or None if nothing should change."""
     if not url.hasQuery() or url.scheme() not in _WEB or not url.host() or url.userInfo():
         return None
+    if not config.cache['malgarin.clean_links']:
+        return None
     # qute's fallback list includes `ref`, which can be a functional reference.
     # A user-supplied list (even [] or a copy of qute's defaults) is authoritative.
     ignored = config.instance.get_obj('url.yank_ignored_parameters', fallback=False)

@@ -1,0 +1,196 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""Exercise the native privacy sheets and real cookie jars without a network request."""
+
+from pathlib import Path
+from time import monotonic
+
+from qutebrowser.qt.core import QDateTime, QTimer, QUrl, Qt
+from qutebrowser.qt.network import QNetworkCookie
+from qutebrowser.qt.test import QTest
+from qutebrowser.qt.webenginecore import QWebEngineCookieStore
+from qutebrowser.qt.widgets import QLabel
+
+from qutebrowser.browser import history
+from qutebrowser.browser.webengine import cookies as engine
+from qutebrowser.config import config
+from qutebrowser.mainwindow.mainwindow import MainWindow
+from qutebrowser.malgarin.pages.settings import browsing_data as data, cookies
+from qutebrowser.malgarin.pages.settings.index import options
+from qutebrowser.misc import objects, quitter
+from qutebrowser.utils import objreg, standarddir, urlmatch
+
+
+visit = 'https://history.example.test/keep-bookmark'
+child = 'shop.example.test'
+parent = 'example.test'
+
+
+def until(condition, reason):
+    end = monotonic() + 5
+    while not condition():
+        assert monotonic() < end, reason
+        QTest.qWait(10)
+
+
+def settings(window):
+    objects.qapp.setActiveWindow(window)
+    tab = window.tabbed_browser.widget.currentWidget()
+    until(lambda: getattr(tab.focusProxy(), 'kind', None) == 'settings' and tab.focusProxy().isVisible(), 'Settings')
+    return tab.focusProxy()
+
+
+def edit(page, key):
+    page.activate(options()[key], 'edit')
+    return page.dialog
+
+
+def exceptions(page):
+    sheet = edit(page, cookies.RULES)
+    sheet.address.setText('co.uk')
+    sheet.add.click()
+    assert sheet.error.isVisible() and not sheet.draft
+    sheet.address.setText('https://shop.alice.github.io:8080/path?query=discard')
+    sheet.policy.setCurrentIndex(sheet.policy.findData('no-3rdparty'))
+    sheet.add.click()
+    assert sheet.draft == {'alice.github.io': 'no-3rdparty'}
+    sheet.submit.click()
+    assert config.instance.get_obj(cookies.RULES) == {'alice.github.io': 'no-3rdparty'}
+    request = QWebEngineCookieStore.FilterRequest()
+    request.firstPartyUrl = QUrl('https://shop.alice.github.io/')
+    request.thirdParty = False
+    assert engine._accept_cookie(request)
+    request.thirdParty = True
+    assert not engine._accept_cookie(request)
+    request.firstPartyUrl = QUrl('https://bob.github.io/')
+    assert engine._accept_cookie(request)
+
+    # Native patterns win and cannot be overwritten by an open editor.
+    sheet = edit(page, cookies.RULES)
+    pattern = urlmatch.UrlPattern('https://*.alice.github.io/*')
+    config.instance.set_obj(cookies.ACCEPT, 'all', pattern=pattern)
+    sheet.submit.click()
+    assert sheet.error.isVisible()
+    sheet.cancel.click()
+    request.firstPartyUrl = QUrl('https://alice.github.io/')
+    assert engine._accept_cookie(request)
+    config.instance.unset(cookies.ACCEPT, pattern=pattern)
+    assert not engine._accept_cookie(request)
+
+
+def seed(page, host, path='/', domain=''):
+    inventory = page.site_data
+    group = domain.lstrip('.') or host
+    before = inventory.count(group)
+    cookie = QNetworkCookie(b'login-name', b'fixture-value')
+    cookie.setExpirationDate(QDateTime.currentDateTimeUtc().addDays(1))
+    cookie.setSecure(True)
+    cookie.setHttpOnly(True)
+    cookie.setPath(path)
+    if domain:
+        cookie.setDomain(domain)
+    inventory.parent().cookieStore().setCookie(cookie, QUrl('https://' + host + path))
+    until(lambda: inventory.count(group) == before + 1, 'Cookie insertion')
+
+
+def manage(page):
+    seed(page, child, domain='.' + parent)
+    seed(page, child)
+    seed(page, child, '/cart')
+    sheet = edit(page, cookies.MANAGE)
+    assert sheet.domains.count() == 2
+    sheet.search.setText('SHOP')
+    sheet.domains.setCurrentRow(0)
+    assert sheet.domains.count() == 1
+    row = sheet.domains.item(0)
+    assert row.data(Qt.ItemDataRole.UserRole) == child and '2 cookies' in row.text()
+    sheet.remove.click()
+    assert child in sheet.warning.text()
+    for text in [row.text(), *(label.text() for label in sheet.findChildren(QLabel))]:
+        assert 'fixture-value' not in text and 'login-name' not in text
+    sheet.cancel.click()
+    assert page.site_data.count(child) == 2 and not sheet.submit.isEnabled()
+    sheet.remove.click()
+    seed(page, child, '/changed')
+    assert not sheet.submit.isEnabled()  # Confirmation expired when the set changed.
+    until(lambda: '3 cookies' in row.text(), 'Live cookie count')
+    sheet.remove.click()
+    sheet.submit.click()
+    until(lambda: not page.site_data.count(child), 'Remove both host paths and the new cookie')
+    assert page.site_data.count(parent) == 1
+    sheet.dismiss()
+
+
+def private_data(page):
+    window = MainWindow(private=True)
+    window.show()
+    window.tabbed_browser.tabopen(QUrl('qute://settings/'), background=False)
+    private = settings(window)
+    assert private.site_data.private and not private.value(cookies.RULES)
+    for key in (cookies.RULES, data.ON_EXIT):
+        assert private.inactive(options()[key])
+    seed(private, child)
+    sheet = edit(private, cookies.MANAGE)
+    assert sheet.domains.count() == 1 and sheet.domains.item(0).data(Qt.ItemDataRole.UserRole) == child
+    sheet.dismiss()
+    sheet = edit(private, data.CLEAR)
+    assert set(sheet.checks) == {'cookies', 'cache'}
+    sheet.checks['cookies'].click()
+    sheet.submit.click()
+    until(lambda: not private.site_data.busy and not private.site_data.domains(), 'Private cookies')
+    assert page.site_data.count(parent) == 1 and visit in history.web_history
+    window.close()
+
+
+def exercise():
+    assert Path(standarddir.data()).resolve().is_relative_to(Path.home() / 'profile')
+    host, = objreg.window_registry.values()
+    page = settings(host)
+    marks = objreg.get('bookmark-manager')
+    if page.value(data.ON_EXIT):
+        assert page.value(data.ON_EXIT) == 'history,cookies'
+        assert page.value(cookies.RULES) == 'alice.github.io no-3rdparty'
+        assert visit not in history.web_history and visit in marks.marks
+        # The new cookie acknowledges the reopened jar's initial load.
+        seed(page, child)
+        assert not page.site_data.count(parent)
+        print('Settings: normal quit cleared selected data')
+        quitter.quit_()
+        return
+
+    exceptions(page)
+    manage(page)
+    history.web_history.add_url(QUrl(visit), 'Disposable visit')
+    marks.add(QUrl(visit), 'Keep this bookmark')
+    private_data(page)
+    objects.qapp.setActiveWindow(host)
+    sheet = edit(page, data.CLEAR)
+    assert not sheet.submit.isEnabled()
+    sheet.checks['history'].click()
+    sheet.cancel.click()
+    assert visit in history.web_history
+    commands = host.status.cmd.history
+    commands.append(':tab-next')
+    commands.append(':open winter trails')
+    sheet = edit(page, data.CLEAR)
+    sheet.checks['searches'].click()
+    sheet.submit.click()
+    assert ':open winter trails' not in commands.history and ':tab-next' in commands.history
+    assert visit in history.web_history
+
+    sheet = edit(page, data.ON_EXIT)
+    sheet.checks['history'].click()
+    config.instance.set_obj(data.ON_EXIT, ['cookies'])
+    sheet.submit.click()
+    assert sheet.error.isVisible() and page.value(data.ON_EXIT) == 'cookies'
+    sheet.cancel.click()
+    sheet = edit(page, data.ON_EXIT)
+    sheet.checks['history'].click()
+    sheet.submit.click()
+    assert page.value(data.ON_EXIT) == 'history,cookies'
+    assert visit in history.web_history and page.site_data.count(parent) == 1
+    print('Settings: cookies and data isolation')
+    quitter.quit_()
+
+
+QTimer.singleShot(350, exercise)

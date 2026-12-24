@@ -2,8 +2,15 @@
 
 """Local scopes and the canonical destinations for built-in search shortcuts."""
 
+from dataclasses import dataclass
+import re
 from urllib.parse import urlsplit
 
+from qutebrowser.config import config
+
+
+ENGINES = 'malgarin.search_engines'
+SITES = 'malgarin.site_search'
 
 SCOPES = (('all', 'All', 'squares-four-fill'), ('tabs', 'Open tabs', 'browsers'),
           ('bookmarks', 'Bookmarks', 'bookmark-simple'), ('history', 'History', 'clock-counter-clockwise'),
@@ -11,6 +18,25 @@ SCOPES = (('all', 'All', 'squares-four-fill'), ('tabs', 'Open tabs', 'browsers')
           ('profiles', 'Profiles', 'planet'))
 LOCAL_PREFIXES = {'@' + name: (name, label, icon) for name, label, icon in SCOPES
                  if name not in ('all', 'commands')}
+
+
+@dataclass(frozen=True, slots=True)
+class SearchEntry:
+    key: str  # Stable across shortcut, URL and display name changes.
+    name: str
+    shortcut: str
+    template: str
+    enabled: bool = True
+    builtin: bool = False
+    managed: bool = False
+
+
+def custom_entries(group):
+    """Read manager metadata. An entry alone never installs a live shortcut."""
+    for key, data in config.cache[group].items():
+        if (re.fullmatch('custom:[0-9a-f]{32}', key)
+                and data.keys() == {'name', 'shortcut', 'template'}):
+            yield SearchEntry(key, **data)
 
 
 # The live mapping comes from url.searchengines. These templates identify

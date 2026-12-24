@@ -12,6 +12,7 @@ from qutebrowser.qt.core import QObject, Qt, QTimer, QUrl, pyqtSignal, pyqtSlot
 from qutebrowser.qt.network import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
 from qutebrowser.config import config
+from qutebrowser.malgarin.search.providers import PROVIDERS
 from qutebrowser.utils import objreg
 
 if TYPE_CHECKING:
@@ -19,9 +20,9 @@ if TYPE_CHECKING:
 
 
 # A matching host alone would also disclose custom and site-specific searches.
-_GOOGLE = 'https://www.google.com/search?q={}'
+_GOOGLE = PROVIDERS['@google'][1]
 _ENDPOINTS = {
-    'https://duckduckgo.com/?q={}': 'https://duckduckgo.com/ac/?q=',
+    PROVIDERS['@duckduckgo'][1]: 'https://duckduckgo.com/ac/?q=',
     _GOOGLE: 'https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&q=',
 }
 _MAX_BYTES = 32 * 1024
@@ -33,9 +34,17 @@ _SENSITIVE = re.compile(
     r'[a-f]{16,}|(?-i:[A-Z]{12,}))\b', re.IGNORECASE)
 
 
+def suggestion_provider(key: str) -> str | None:
+    """Label only destinations that can receive suggestions, not lookalike hosts."""
+    template = config.val.url.searchengines.get(key)
+    if template not in _ENDPOINTS:
+        return None
+    return QUrl(template).host().removeprefix('www.')
+
+
 def _plain_search(query: str) -> bool:
     """Accept less than :open, without doing DNS lookups on typed text."""
-    if not 3 <= len(query) <= 96 or _SENSITIVE.search(query):
+    if not config.val.malgarin.suggestion_minimum <= len(query) <= 96 or _SENSITIVE.search(query):
         return False
     # Don't send partial city names while typing an offline clock query.
     if query.casefold().startswith('time in '):
@@ -72,6 +81,8 @@ def _parse(body: bytes, engine: str, query: str) -> list[str]:
 
     result = []
     seen = {query.casefold()}
+    limit = config.val.malgarin.suggestion_limit
+    engines = config.val.url.searchengines
     for text in phrases:
         if not isinstance(text, str) or not 1 <= len(text) <= 120:
             continue
@@ -81,11 +92,11 @@ def _parse(body: bytes, engine: str, query: str) -> list[str]:
         key = text.casefold()
         if not text or not text[0].isalnum() or key in seen:
             continue
-        if text.partition(' ')[0] in config.val.url.searchengines:
+        if text.partition(' ')[0] in engines:
             continue
         seen.add(key)
         result.append(text)
-        if len(result) == 5:
+        if len(result) == limit:
             break
     return result
 
@@ -132,7 +143,7 @@ class Suggestions(QObject):
         engine = self._engine(query)
         if engine is not None:
             self._pending = query, engine
-            self._timer.start(300)
+            self._timer.start(config.val.malgarin.suggestion_delay)
 
     @pyqtSlot()
     def _timeout(self) -> None:

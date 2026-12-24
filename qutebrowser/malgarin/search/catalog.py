@@ -6,15 +6,18 @@ from collections import namedtuple
 from functools import partial
 from itertools import chain, islice, zip_longest
 import re
+import time
 from urllib.parse import parse_qsl, urlsplit
 from typing import NamedTuple
 
 from qutebrowser.qt.core import QUrl
 
+from qutebrowser.browser import history as webhistory
 from qutebrowser.config import config, configfiles
 from qutebrowser.malgarin import icons
 from qutebrowser.malgarin.sidebar import labels, space_appearance
 from qutebrowser.malgarin.spaces import Space
+from qutebrowser.misc import sql
 from qutebrowser.utils import objreg, urlutils
 
 from .index import Query
@@ -220,6 +223,36 @@ class Catalog:
         self.library = library
         self.window = window
         self._refinement = None
+
+    @staticmethod
+    def clear_recent():
+        # Every non-private command editor holds the same list. Preserve its
+        # identity and leave unrelated commands, quickmarks and URLs untouched.
+        history = objreg.get('command-history')
+        settings = config.val
+        engines = settings.url.searchengines
+        quickmarks = objreg.get('quickmark-manager').marks
+        kept = [line for line in history.data if not _search_command(line, engines, quickmarks, settings)]
+        # The last regular window may have closed before exit cleanup runs.
+        db = webhistory.web_history.database
+        try:
+            high = db.query('SELECT COALESCE(max(rowid), 0) FROM CompletionHistory').run().value()
+        except sql.KnownError as error:
+            raise ValueError(error.text()) from error
+        if len(kept) != len(history.data):
+            original = history.data
+            history.data = kept
+            try:
+                history.save()
+            finally:
+                history.data = original
+            original[:] = kept
+            for window in objreg.window_registry.values():
+                if not window.is_private:
+                    window.status.cmd.history.stop()
+            history.changed.emit()
+        configfiles.state['general'][_CLEARED] = f'{int(time.time())}:{high}'
+        objreg.get('save-manager').save('state-config', force=True)
 
     @staticmethod
     def uses_history(scope):

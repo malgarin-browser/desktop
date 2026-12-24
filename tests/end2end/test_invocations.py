@@ -1043,6 +1043,45 @@ def test_malgarin_native_pages(server, run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_settings(run_malgarin):
+    """Exercise the native editor, then reload the same profile in a fresh process."""
+    probe = Path(__file__).resolve().parent / 'data' / 'settings_probe.py'
+    source = f':config-source "{probe}"'
+    first = run_malgarin('qute://settings/', source)
+    assert 'Settings: nine sections, keyboard and contextual help' in first
+    assert 'Settings: live changes, stale drafts, validation and reset' in first
+    second = run_malgarin('qute://settings/#input-search.ignore_case', source,
+                          extra_env={'MALGARIN_STAGE': 'restart'})
+    assert 'Settings: persisted native preferences' in second
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_settings_search(run_malgarin):
+    probe = Path(__file__).resolve().parent / 'data' / 'settings_search_probe.py'
+    report = run_malgarin('qute://settings/', f':config-source "{probe}"')
+    assert 'Settings: search providers and suggestions' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_settings_privacy(run_malgarin):
+    probe = Path(__file__).resolve().parent / 'data' / 'settings_privacy_probe.py'
+    source = f':config-source "{probe}"'
+    first = run_malgarin('qute://settings/', source)
+    assert 'Settings: cookies and data isolation' in first
+    second = run_malgarin('qute://settings/', source)
+    assert 'Settings: normal quit cleared selected data' in second
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_permissions(run_malgarin, server, server2):
     """Different ports on the same host must not inherit each other's camera grants."""
     probe = Path(__file__).resolve().parent / 'data' / 'permissions_probe.py'
@@ -1289,30 +1328,6 @@ def test_loading_empty_session(tmp_path, request, quteproc_new):
               - history:
                 - url: about:blank
     """)
-
-    quteproc_new.send_cmd(':quit')
-    quteproc_new.wait_for_quit()
-
-
-def test_qute_settings_persistence(short_tmpdir, request, quteproc_new):
-    """Make sure settings from qute://settings are persistent."""
-    args = _base_args(request.config) + ['--basedir', str(short_tmpdir)]
-    quteproc_new.start(args)
-    quteproc_new.open_path('qute://settings/')
-    quteproc_new.send_cmd(':jseval --world main '
-                          'cset("search.ignore_case", "always")')
-    quteproc_new.wait_for(message='No output or error')
-    quteproc_new.wait_for(category='config',
-                          message='Config option changed: '
-                                  'search.ignore_case = always')
-
-    assert quteproc_new.get_setting('search.ignore_case') == 'always'
-
-    quteproc_new.send_cmd(':quit')
-    quteproc_new.wait_for_quit()
-
-    quteproc_new.start(args)
-    assert quteproc_new.get_setting('search.ignore_case') == 'always'
 
     quteproc_new.send_cmd(':quit')
     quteproc_new.wait_for_quit()

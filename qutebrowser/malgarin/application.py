@@ -40,6 +40,8 @@ class Profile(QObject):
         self.orbit = Registry()
         self.library = Library(self)
         self.home = HomePreferences(self)
+        from .pages.settings.store import Preferences
+        self.preferences = Preferences(self)
         application.aboutToQuit.connect(self.library.dispose)
         self.motion = motion.DesktopMotion(application)
         self._desktop = desktoptheme.DesktopTheme(self)

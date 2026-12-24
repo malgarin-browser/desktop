@@ -126,6 +126,23 @@ def test_routing(profiles, origin):
             f'{origin}/{name} {name}']
 
 
+def test_external_link_target(profiles, origin):
+    """The current-tab preference applies once per batch, never to a frozen pin."""
+    with running('work', origin) as work:
+        send('--profile', 'work', ':set new_instance_open_target current')
+        send('--profile', 'work', f'{origin}/current')
+        assert work()['tabs'] == 1
+        send('--profile', 'work', f'{origin}/first', f'{origin}/second')
+        result = work()
+        if result['page'].startswith('/first '):
+            result = work()
+        assert result['page'] == '/second orbit=work'
+        assert result['tabs'] == 2
+        send('--profile', 'work', ':set tabs.pinned.frozen true', ':tab-pin')
+        send('--profile', 'work', f'{origin}/after-pin')
+        assert work()['tabs'] == 3
+
+
 def test_clear_site_data(profiles, origin):
     """Clear via Settings in Work while Home holds a different cookie on the same site."""
     sibling = origin.replace('127.0.0.1', 'localhost')
@@ -136,20 +153,9 @@ def test_clear_site_data(profiles, origin):
             return work()['page']
 
         def clear(selection, destination):
-            assert 'Clear browsing data' in visit('qute://settings/')
-            # Settings cannot navigate to HTTP itself. Observe its successful
-            # response and wait for an internal reload before navigating via IPC.
-            send('--profile', 'work', ':jseval --world main ' + ' '.join(f'''
-                new MutationObserver((records, observer) => {{
-                    observer.disconnect();
-                    if (!document.querySelector('#result').classList.contains('error'))
-                        location.reload();
-                }}).observe(document.querySelector('#result'), {{childList: true}});
-                document.querySelector('#selection').value = '{selection}';
-                document.querySelector('#review').click();
-                document.querySelector('#confirmation [type=submit]').click();
-            '''.split()))
-            assert 'Clear browsing data' in work()['page']
+            # The test driver operates the native sheet and waits for the
+            # profile's cookie inventory, not a renderer or JavaScript bridge.
+            assert visit(f'qute://settings/#{selection}') == 'Cleared ' + selection
             return visit(destination)
 
         send('--profile', 'work', ':session-save keep')

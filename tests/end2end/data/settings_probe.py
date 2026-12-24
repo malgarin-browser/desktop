@@ -1,0 +1,250 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""Exercise the real Settings delegates, sheets and native profile across launches."""
+
+import os
+from time import monotonic
+
+from qutebrowser.browser import qutescheme
+from qutebrowser.commands.runners import CommandRunner
+from qutebrowser.config import config
+from qutebrowser.mainwindow.mainwindow import MainWindow
+from qutebrowser.malgarin.pages.help.guides import guide_topics
+from qutebrowser.malgarin.pages.settings import browsing_data, cookies, suggestions
+from qutebrowser.misc import objects, quitter
+from qutebrowser.qt.core import QPoint, Qt, QTimer, QUrl
+from qutebrowser.qt.test import QTest
+from qutebrowser.qt.widgets import QApplication
+from qutebrowser.utils import objreg
+
+
+win, = objreg.window_registry.values()
+tabs = win.tabbed_browser.widget
+run = CommandRunner(win.win_id).run
+key = Qt.Key
+
+
+def until(done):
+    deadline = monotonic() + 5
+    while not (result := done()):
+        assert monotonic() < deadline, done
+        QTest.qWait(10)
+    return result
+
+
+def surface(window, kind='settings'):
+    def mounted():
+        tab = window.tabbed_browser.widget.currentWidget()
+        page = tab.focusProxy() if tab else None
+        if getattr(page, 'kind', None) == kind and page.isVisible():
+            return page
+    return until(mounted)
+
+
+def press(code):
+    QTest.keyClick(win.windowHandle(), code)
+    objects.qapp.processEvents()
+
+
+def click(widget, point=None):
+    win._messageview.clear_messages()
+    pos = widget.mapTo(win, point if point is not None else widget.rect().center())
+    assert win.childAt(pos) is widget, (widget, win.childAt(pos), pos)
+    QTest.mouseClick(win.windowHandle(), Qt.MouseButton.LeftButton, pos=pos)
+    QTest.qWait(15)
+
+
+def hit(page, name, action):
+    view = page.results
+    row = next(i for i, item in enumerate(page.rows.items) if item.key == name)
+    index = page.rows.index(row)
+    view.scrollTo(index)
+    QTest.qWait(20)
+    targets = view.itemDelegate().targets[row]
+    if action == 'row':
+        point = targets[-1][0].topLeft() + QPoint(48, 24)
+    else:
+        point = next(rect.center() for rect, verb in targets if verb == action)
+    click(view.viewport(), point + view.visualRect(index).topLeft())
+
+
+def navigate(page):
+    from qutebrowser.malgarin.pages.settings.index import options
+
+    # The auto-hide rail covers the first column immediately after tab changes.
+    run('set -t tabs.show never')
+    QTest.qWait(30)
+    assert list(page.nav) == ['General', 'Appearance', 'Tabs & windows', 'Search', 'Privacy & security',
+                              'Site permissions', 'Downloads', 'Keyboard', 'Advanced']
+    for name, button in page.nav.items():
+        click(button)
+        assert page.section == name and page.rows.items
+        for item in page.rows.items:
+            assert item.topic in guide_topics(), item.key
+            page.display(item)
+            page.display(item, default=True)
+            page.note(item)
+        assert not page.grab().isNull()
+
+    click(page.nav['General'])
+    before = config.val.malgarin.auto_search
+    hit(page, 'malgarin.auto_search', 'row')
+    assert config.val.malgarin.auto_search != before
+    click(page.filter)
+    assert page.modified and options()['malgarin.auto_search'] in page.rows.items
+    hit(page, 'malgarin.auto_search', 'reset')
+    assert config.val.malgarin.auto_search == before
+    until(lambda: options()['malgarin.auto_search'] not in page.rows.items)
+    click(page.filter)
+    press(key.Key_Slash)
+    assert page.field.hasFocus()
+    QTest.keyClicks(page.field, 'sleep')
+    assert len(page.rows.items) > 1
+    press(key.Key_Down)
+    assert page.results.currentIndex().row() == 1
+    press(key.Key_Space)
+    assert page.dialog.item == page.current()
+    press(key.Key_Escape)
+    assert page.dialog is None
+    article = guide_topics()[page.current().topic].path
+    press(key.Key_F1)
+    assert surface(win, 'help').tab.url() == QUrl('qute://help/' + article)
+    run('tab-close')
+    assert surface(win) is page
+    press(key.Key_Escape)
+    assert not page.searching
+    click(page.nav['Search'])
+    hit(page, 'search.ignore_case', 'edit')
+    menu = until(QApplication.activePopupWidget)
+    action = next(a for a in menu.actions() if a.text() == 'Ignore case')
+    QTest.mouseClick(menu.windowHandle(), Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
+    until(lambda: not QApplication.activePopupWidget())
+    assert config.val.search.ignore_case.name == 'always'
+    run('set -t tabs.show switching')
+    print('Settings: nine sections, keyboard and contextual help')
+
+
+def open_window(private):
+    window = MainWindow(private=private)
+    window.show()
+    window.tabbed_browser.tabopen(QUrl('qute://settings/'), background=False)
+    return surface(window)
+
+
+def edits(page):
+    from qutebrowser.malgarin.pages.settings.index import options
+
+    controls = options()
+    page.choose('Tabs & windows')
+    layout = controls['malgarin.tab_bar']
+    page.activate(layout, 'native')
+    assert config.val.malgarin.tab_bar == 'native' and not tabs.tab_bar().presented_elsewhere
+    assert page.inactive(controls['tabs.width']) and page.inactive(controls['tabs.position'])
+    page.activate(layout, 'sidebar')
+    assert tabs.tab_bar().presented_elsewhere
+
+    limit = controls['tabs.undo_stack_size']
+    saved = config.val.tabs.undo_stack_size
+    page.activate(limit, 'edit')
+    draft = page.dialog
+    draft.field_value.setText('-2')
+    draft.submit.click()
+    assert draft.error.isVisible() and config.val.tabs.undo_stack_size == saved
+    draft.field_value.setText('75')
+    draft.cancel.click()
+    assert config.val.tabs.undo_stack_size == saved
+    page.activate(limit, 'edit')
+    draft = page.dialog
+    draft.field_value.setText('75')
+    other = open_window(False)
+    other.choose('Tabs & windows')
+    other.activate(limit, 'edit')
+    other.dialog.field_value.setText('42')
+    other.dialog.submit.click()
+    assert other.dialog is None and config.val.tabs.undo_stack_size == 42
+    draft.submit.click()
+    assert draft.error.isVisible() and draft.field_value.text() == '75'
+    assert config.val.tabs.undo_stack_size == 42
+    draft.cancel.click()
+    page.activate(limit, 'reset')
+    assert config.val.tabs.undo_stack_size == saved and other.value(limit.key) == str(saved)
+    other.host.close()
+
+    page.activate(controls['malgarin.sleep_sites'], 'edit')
+    sites = page.dialog
+    sites.address.setText('not a domain')
+    sites.add.click()
+    assert sites.error.isVisible() and not sites.sites.count()
+    for address in ('example.com', 'https://docs.example.org:8443/help/*'):
+        sites.address.setText(address)
+        sites.add.click()
+        assert not sites.error.isVisible(), sites.error.text()
+    sites.submit.click()
+    assert page.dialog is None, sites.error.text()
+    check_patterns()
+
+    page.activate(controls['url.start_pages'], 'edit')
+    startup = page.dialog
+    startup.rows[0].address.setText('qute://settings/set')
+    startup.submit.click()
+    assert startup.error.isVisible()
+    startup.rows[0].address.setText('https://example.org/first')
+    startup.add.click()
+    startup.rows[1].address.setText('https://example.org/second')
+    startup.submit.click()
+    assert not config.val.auto_save.session
+    assert [u.path() for u in config.val.url.start_pages] == ['/first', '/second']
+    page.apply(controls['auto_save.session'], 'home')
+    assert config.val.url.start_pages == [QUrl('qute://start/')]
+    assert [u.path() for u in config.val.malgarin.saved_start_pages] == ['/first', '/second']
+    page.activate(controls['auto_save.session'], 'reset')
+    assert config.val.auto_save.session
+
+    private = open_window(True)
+    assert private.site_data.private and private.site_data is not page.site_data
+    for name in (suggestions.ONLINE, suggestions.CLEAR, cookies.RULES, browsing_data.ON_EXIT):
+        item = controls[name]
+        assert private.inactive(item) and not private.can_reset(item), name
+    private.activate(controls['url.start_pages'], 'edit')
+    assert not private.dialog.use_tabs.isEnabled()
+    private.dialog.cancel.click()
+    private.host.close()
+    print('Settings: live changes, stale drafts, validation and reset')
+
+
+def check_patterns():
+    domain, exact = config.val.malgarin.sleep_sites
+    assert domain.matches(QUrl('https://news.example.com/'))
+    assert not domain.matches(QUrl('https://badexample.com/'))
+    assert exact.matches(QUrl('https://docs.example.org:8443/help/test'))
+    assert not exact.matches(QUrl('https://docs.example.org:8443/other/test'))
+    assert not exact.matches(QUrl('http://docs.example.org:8443/help/test'))
+
+
+def exercise():
+    objects.qapp.setActiveWindow(win)
+    win.resize(1280, 820)
+    page = surface(win)
+    if os.getenv('MALGARIN_STAGE') == 'restart':
+        assert page.current().key == 'search.ignore_case'
+        assert config.val.search.ignore_case.name == 'always'
+        check_patterns()
+        assert [u.path() for u in config.val.malgarin.saved_start_pages] == ['/first', '/second']
+        print('Settings: persisted native preferences')
+    else:
+        _, shell = qutescheme.data_for_url(QUrl('qute://settings/'))
+        assert b'default-src' in shell and b'<form' not in shell and b'<script' not in shell
+        before = config.val.zoom.default
+        try:
+            qutescheme.data_for_url(QUrl('qute://settings/set?option=zoom.default&value=200%25'))
+        except qutescheme.NotFoundError:
+            pass
+        else:
+            raise AssertionError('A renderer must not be able to write settings')
+        assert config.val.zoom.default == before
+        navigate(page)
+        edits(page)
+    quitter.quit_()
+
+
+QTimer.singleShot(350, exercise)

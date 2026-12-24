@@ -110,39 +110,6 @@ Feature: Special qute:// pages
 
     # qute://settings
 
-    # Sometimes, an unrelated value gets set, which also breaks other tests
-    @skip
-    Scenario: Focusing input fields in qute://settings and entering valid value
-        When I set search.ignore_case to never
-        And I open qute://settings
-        # scroll to the right - the table does not fit in the default screen
-        And I run :scroll-to-perc -x 100
-        And I run :jseval document.getElementById('input-search.ignore_case').value = ''
-        And I run :click-element id input-search.ignore_case
-        And I wait for "Entering mode KeyMode.insert *" in the log
-        And I press the keys "always"
-        And I press the key "<Escape>"
-        # an explicit Tab to unfocus the input field seems to stabilize the tests
-        And I press the key "<Tab>"
-        And I wait for "Config option changed: search.ignore_case *" in the log
-        Then the option search.ignore_case should be set to always
-
-    # Sometimes, an unrelated value gets set
-    # Too flaky...
-    @skip
-    Scenario: Focusing input fields in qute://settings and entering invalid value
-        When I open qute://settings
-        # scroll to the right - the table does not fit in the default screen
-        And I run :scroll-to-perc -x 100
-        And I run :jseval document.getElementById('input-search.ignore_case').value = ''
-        And I run :click-element id input-search.ignore_case
-        And I wait for "Entering mode KeyMode.insert *" in the log
-        And I press the keys "foo"
-        And I press the key "<Escape>"
-        # an explicit Tab to unfocus the input field seems to stabilize the tests
-        And I press the key "<Tab>"
-        Then "Invalid value 'foo' *" should be logged
-
     Scenario: qute://settings CSRF via img
         When I open data/misc/qutescheme_csrf.html
         And I run :click-element id via-img
@@ -162,13 +129,6 @@ Feature: Special qute:// pages
         When I open data/misc/qutescheme_csrf.html
         And I run :click-element id via-form
         Then the form request should be blocked
-
-    @qtwebkit_skip
-    Scenario: qute://settings CSRF token (webengine)
-        When I open qute://settings
-        And I run :jseval const xhr = new XMLHttpRequest(); xhr.open("GET", "qute://settings/set"); xhr.send()
-        Then "RequestDeniedError while handling qute://* URL: Invalid CSRF token!" should be logged
-        And the error "Invalid CSRF token for qute://settings!" should be shown
 
     # pdfjs support
 

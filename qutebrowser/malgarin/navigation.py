@@ -185,11 +185,11 @@ class Navigation(SearchView):
             if not self._follow_destination:
                 return
             self.destination = self._default_destination()
-        elif name == 'url.searchengines':
+        elif name in ('url.searchengines', 'malgarin.search_engines', 'malgarin.site_search'):
             if self.menu:
                 self.menu.close()
             self._show_engine(self.engine if self.engine in config.val.url.searchengines else 'DEFAULT')
-        elif not (name.startswith('malgarin.suggest_') or name in (
+        elif not (name.startswith(('malgarin.suggest_', 'malgarin.suggestion_')) or name in (
                 'malgarin.online_suggestions', 'malgarin.result_priority', 'malgarin.local_result_limit',
                 'url.auto_search', 'url.open_base_url')):
             return

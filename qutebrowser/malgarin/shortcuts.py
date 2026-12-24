@@ -94,6 +94,10 @@ def chords(mode: str, command: str) -> tuple[str, ...]:
     return tuple('+'.join(_chord(info)) for info in seq) if seq else ()
 
 
+def shortcut_label(mode: str, command: str) -> str:
+    return ' then '.join(chords(mode, command))
+
+
 def _parse(text: str) -> keyutils.KeySequence:
     if not text.strip() or not text.isprintable():
         raise ValueError('Enter a shortcut. Use <Space> for the space bar.')

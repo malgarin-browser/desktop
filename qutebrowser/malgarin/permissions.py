@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from typing import TYPE_CHECKING
 from weakref import WeakKeyDictionary
 
-from qutebrowser.qt.core import QObject, QUrl, pyqtSlot
+from qutebrowser.qt.core import QObject, QUrl, pyqtBoundSignal, pyqtSignal, pyqtSlot
 from qutebrowser.config import config, configtypes
 from qutebrowser.utils import usertypes
 
@@ -45,6 +45,8 @@ class _Store(QObject):
 
     """A child of the requesting profile, never of the window answering a prompt."""
 
+    changed = pyqtSignal()
+
     def __init__(self, profile: 'QWebEngineProfile') -> None:
         super().__init__(profile)
         self.private = profile.isOffTheRecord()
@@ -53,6 +55,10 @@ class _Store(QObject):
             QWebEnginePage, dict[tuple[str, str], QWebEnginePermission]
         ] = WeakKeyDictionary()
         config.instance.changed.connect(self._on_changed)
+
+    @property
+    def writable(self) -> bool:
+        return self.private or not config.instance.is_managed(_SETTING)
 
     @pyqtSlot(str)
     def _on_changed(self, option: str) -> None:
@@ -72,8 +78,12 @@ class _Store(QObject):
                 handle = handles.pop((site, key))
                 handle.reset()
                 self.parent().queryPermission(handle.origin(), handle.permissionType()).reset()
+        if not policy:
+            self.changed.emit()
 
     def update(self, site: str, values: dict[str, bool]) -> None:
+        if not self.writable:
+            raise ValueError('Saved permissions are managed by your configuration.')
         rules = self.rules.copy()
         if values:
             rules[site] = values
@@ -106,6 +116,11 @@ def track(page: 'QWebEnginePage', option: str, handle: 'QWebEnginePermission') -
             _store(page.profile()).frames.setdefault(page, {})[site, option] = handle
 
 
+def decisions_changed(profile: 'QWebEngineProfile') -> pyqtBoundSignal:
+    """Notify only listeners of the profile whose saved answers changed."""
+    return _store(profile).changed
+
+
 def decisions(profile: 'QWebEngineProfile') -> Iterator[tuple[str, str, bool]]:
     """Yield only canonical, individually revocable decisions for this profile."""
     for site, values in _store(profile).rules.items():
@@ -124,6 +139,16 @@ def forget(profile: 'QWebEngineProfile', origin: str, option: str) -> None:
     values = store.rules[origin].copy()
     del values[option]
     store.update(origin, values)
+
+
+def forget_site(profile: 'QWebEngineProfile', origin: str, before: dict[str, bool]) -> None:
+    """Revoke all reviewed answers in one write, leaving unrecognized keys alone."""
+    store = _store(profile)
+    values = store.rules.get(origin, {})
+    if (not before or _origin(QUrl(origin)) != origin or
+            {key: value for key, value in values.items() if key in LABELS} != before):
+        raise ValueError('These permissions changed. Review the site again.')
+    store.update(origin, {key: value for key, value in values.items() if key not in before})
 
 
 class Request:
@@ -174,7 +199,7 @@ class Request:
             return None, ()
         if not pending or (combined and joint is True and can_save):
             return True, ()
-        return None, tuple(pending) if can_save else ()
+        return None, tuple(pending) if can_save and self.store.writable else ()
 
     def save(self, allowed: bool) -> None:
         """Recheck policy in case a queued prompt has become stale."""
