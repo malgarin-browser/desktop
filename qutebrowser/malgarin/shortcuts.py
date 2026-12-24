@@ -21,6 +21,7 @@ _LABELS = {
     'malgarin-tab-search': 'Search open tabs',
     'malgarin-new-tab': 'Open a new tab',
     'malgarin-layout': 'Switch between Sidebar and Cove',
+    'malgarin-toggle-compact': 'Toggle compact mode for tabs',
     'malgarin-theme': 'Choose Malgarin theme',
     'theme dark': 'Toggle dark appearance for this website',
     'glance': 'Preview a link in Glance',

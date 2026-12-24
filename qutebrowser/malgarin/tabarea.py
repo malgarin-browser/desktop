@@ -2,14 +2,16 @@
 
 """Place a single Sidebar or Cove beside (or over) the live browser pages."""
 
-from qutebrowser.qt.core import QEvent, QRect, QSize, Qt, QTimer, pyqtSignal
+from qutebrowser.qt.core import QRect, QSize, Qt, pyqtSignal
 from qutebrowser.qt.widgets import QBoxLayout, QFrame, QHBoxLayout, QToolButton, QWidget
 
 from qutebrowser.config import config, stylesheet
 from qutebrowser.malgarin import icons, spacemenu, splitcommands, typography
+from qutebrowser.malgarin.motion import ChromeMotion
 from qutebrowser.malgarin.splits import SplitController
 from qutebrowser.malgarin.tabstrip import TabStrip
 from qutebrowser.malgarin.veto.shield import Shield
+from qutebrowser.malgarin.visibility import EdgeReveal
 
 
 class TabArea(QWidget):
@@ -64,20 +66,26 @@ class TabArea(QWidget):
         stylesheet.set_register(self._rail, self.STYLESHEET)
         self._strip.ensurePolished()
 
-        self._reveal = QTimer(self)
-        self._reveal.setSingleShot(True)
-        self._reveal.timeout.connect(self._rail.show)
-        self._dismiss = QTimer(self)
-        self._dismiss.setSingleShot(True)
-        self._dismiss.timeout.connect(self._rail.hide)
-        self._auto = False
-        self._rail.installEventFilter(self)
+        self._mode = config.val.tabs.show
+        self._edge = self._chrome = None
         browser.new_tab.connect(self._arrange)
         self._tabs.tab_removed.connect(self._arrange)
         browser.current_tab_changed.connect(self._current_changed)
-        browser.cur_fullscreen_requested.connect(self._arrange)
+        browser.cur_fullscreen_requested.connect(self._fullscreen_changed)
         config.instance.changed.connect(self._config_changed)
         self._configure()
+
+    def install_motion(self, profile):
+        self._edge = EdgeReveal(self, self._rail, profile.motion)
+        self._chrome = ChromeMotion(self, self._rail, profile)
+
+    def set_mode(self, mode):
+        """Apply temporary visibility without touching the saved preference."""
+        self._mode = mode
+        self._arrange()
+
+    def _fullscreen_changed(self):
+        self._chrome.finish()
 
     def _space_menu(self):
         pos = self._folders.mapToGlobal(self._folders.rect().bottomLeft())
@@ -107,15 +115,19 @@ class TabArea(QWidget):
         return button
 
     def _config_changed(self, option):
-        if option in ('malgarin.tab_bar', 'tabs.position', 'tabs.show', 'tabs.width'):
+        if option in ('malgarin.tab_bar', 'tabs.position', 'tabs.show'):
             self._configure()
+        elif option == 'statusbar.show':
+            self._chrome.finish()
+        elif option == 'tabs.width':
+            self._arrange()
         elif option == 'colors.tabs.odd.fg':
             self._icons()
             self._strip.viewport().update()
         elif option == 'malgarin.density' or option.startswith('fonts.tabs.'):
             self._arrange()
             self._strip.reflow()
-        elif option.startswith('colors.tabs.') or option == 'malgarin.sleep_indicator':
+        elif option.startswith('colors.tabs.') or option in ('malgarin.sleep_indicator', 'tabs.indicator.width'):
             self._strip.viewport().update()
 
     def _icons(self):
@@ -142,28 +154,24 @@ class TabArea(QWidget):
         self._switch.setAccessibleName(text)
         self._switch.setToolTip(text)
         self._icons()
-        self._auto = False
-        self._arrange()
+        if self._chrome is None:
+            self._arrange()
+        else:
+            self._chrome.finish()
         self._strip.reflow()
 
     def _current_changed(self):
         self._arrange()
-        if self._auto and not self._rail.underMouse():
-            self._rail.show()
-            self._dismiss.start(config.val.tabs.show_switching_delay)
+        self._edge.switched()
 
     def _arrange(self):
-        mode = config.val.tabs.show
+        mode = self._mode
         tab = self._tabs.currentWidget()
         enabled = (self._tabs.tab_bar().presented_elsewhere and mode != 'never' and
                    (mode != 'multiple' or self._tabs.count() > 1) and
                    not (tab and tab.data.fullscreen))
         auto = enabled and mode == 'switching'
-        if not auto or not self._auto:
-            self._reveal.stop()
-            self._dismiss.stop()
-            self._rail.setVisible(enabled and not auto)
-        self._auto = auto
+        bounds = QRect()
         page = self.rect()
         if enabled:
             if self._strip.sidebar:
@@ -173,15 +181,24 @@ class TabArea(QWidget):
                 limit = self.width() if auto else self.width() // 2
                 width = min(self.width(), max(minimum, min(width, limit)))
                 x = self.width() - width if self._right else 0
-                self._rail.setGeometry(x, 0, width, self.height())
+                bounds = QRect(x, 0, width, self.height())
                 if not auto:
                     page = QRect(0 if self._right else width, 0, self.width() - width, self.height())
             else:
                 height = max(64, self._strip.font_height() + 28) + typography.spacing()
-                self._rail.setGeometry(0, 0, self.width(), height)
+                bounds = QRect(0, 0, self.width(), height)
                 if not auto:
                     page.setTop(height)
         self._tabs.setGeometry(page)
+        if self._edge is not None:
+            edge = ('right' if self._right else 'left') if self._strip.sidebar else 'top'
+            self._edge.layout(edge if auto else None, bounds)
+        if not auto:
+            if enabled:
+                self._rail.setGeometry(bounds)
+            self._rail.setVisible(enabled)
+        elif self._edge is None:
+            self._rail.hide()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -189,40 +206,5 @@ class TabArea(QWidget):
 
     def showEvent(self, event):
         super().showEvent(event)
-        # A window sees motion over WebEngine as well as normal Qt widgets.
-        # No transparent sensor blocking clicks, and no application-wide filter.
-        self.window().windowHandle().installEventFilter(self)
+        self.window().windowHandle().installEventFilter(self._edge)
         self._arrange()
-
-    def eventFilter(self, watched, event):
-        if not self._auto:
-            return False
-        kind = event.type()
-        if kind == QEvent.Type.Leave:
-            self._reveal.stop()
-            if self._rail.isVisible():
-                self._dismiss.start(140)
-        elif watched is self._rail:
-            if kind == QEvent.Type.Enter:
-                self._dismiss.stop()
-        elif kind == QEvent.Type.MouseMove:
-            self._motion(event)
-        return False
-
-    def _motion(self, event):
-        pos = self.mapFrom(self.window(), event.position().toPoint())
-        if self._rail.isVisible():
-            if self._rail.geometry().contains(pos) or event.buttons():
-                self._dismiss.stop()
-            elif not self._dismiss.isActive():
-                self._dismiss.start(140)
-            return
-
-        if self._strip.sidebar:
-            distance = self.width() - 1 - pos.x() if self._right else pos.x()
-        else:
-            distance = pos.y()
-        if not self.rect().contains(pos) or distance >= 4 or event.buttons():
-            self._reveal.stop()
-        elif not self._reveal.isActive():
-            self._reveal.start(40)

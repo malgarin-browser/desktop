@@ -42,7 +42,11 @@ def exercise():
     QTest.mouseMove(window.windowHandle(), point)
     QTest.qWait(200)
     tabs.setCurrentIndex(1)
-    QTest.qWait(50)
+    # The compact rail glides in over 230 ms instead of jumping into place.
+    for _ in range(80):
+        if rail.isVisible() and rail.x() == 0:
+            break
+        QTest.qWait(10)
     assert rail.isVisible() and rail.x() == 0 and rail.width() == 178
     assert tabs.width() == rail.parentWidget().width()
     for button in rail.findChildren(QToolButton):
@@ -50,7 +54,10 @@ def exercise():
             assert rail.rect().contains(button.geometry()), button.accessibleName()
     QTest.qWait(900)
     assert rail.isVisible()
-    QTest.qWait(500)
+    for _ in range(100):
+        if rail.isHidden():
+            break
+        QTest.qWait(10)
     assert not rail.isVisible()
     QTest.keyClick(window.windowHandle(), Qt.Key.Key_Colon)
     assert window.status.isVisible() and window.status.y() == 0

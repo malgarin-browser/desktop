@@ -74,6 +74,11 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<fake-key,fake-key>>|Send a fake keypress or key string to the website or qutebrowser.
 |<<forward,forward>>|Go forward in the history of the current tab.
 |<<fullscreen,fullscreen>>|Toggle fullscreen mode.
+|<<fx,fx>>|Cycle through loading animations.
+|<<fx-cap,fx-cap>>|Preview and use Capillary.
+|<<fx-pulse,fx-pulse>>|Preview and use Pulse.
+|<<fx-silk,fx-silk>>|Preview and use Silk Loop.
+|<<fx-trail,fx-trail>>|Preview and use Light Trail.
 |<<glance,glance>>|Preview a link without opening a tab.
 |<<greasemonkey-reload,greasemonkey-reload>>|Re-read Greasemonkey scripts from disk.
 |<<help,help>>|Show help about a command or setting.
@@ -91,6 +96,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<malgarin-new-tab,malgarin-new-tab>>|Open the configured new tab page in the foreground.
 |<<malgarin-tab-search,malgarin-tab-search>>|Switch to an open tab in this window by title, address or Space path.
 |<<malgarin-theme,malgarin-theme>>|Choose how Malgarin looks without changing websites or the desktop.
+|<<malgarin-toggle-compact,malgarin-toggle-compact>>|Temporarily dock or collapse Sidebar or Cove across open windows.
 |<<message-error,message-error>>|Show an error message in the statusbar.
 |<<message-info,message-info>>|Show an info message in the statusbar.
 |<<message-warning,message-warning>>|Show a warning message in the statusbar.
@@ -711,6 +717,26 @@ Toggle fullscreen mode.
 * +*-e*+, +*--enter*+: Activate fullscreen and do not toggle if it is already active.
 
 
+[[fx]]
+=== fx
+Cycle through loading animations.
+
+[[fx-cap]]
+=== fx-cap
+Preview and use Capillary.
+
+[[fx-pulse]]
+=== fx-pulse
+Preview and use Pulse.
+
+[[fx-silk]]
+=== fx-silk
+Preview and use Silk Loop.
+
+[[fx-trail]]
+=== fx-trail
+Preview and use Light Trail.
+
 [[glance]]
 === glance
 Syntax: +:glance ['url']+
@@ -981,6 +1007,12 @@ Choose how Malgarin looks without changing websites or the desktop.
 ==== positional arguments
 * +'mode'+: Follow the system (`system`) or keep this profile `dark` or `light`. Omit to open the appearance picker.
 
+
+[[malgarin-toggle-compact]]
+=== malgarin-toggle-compact
+Temporarily dock or collapse Sidebar or Cove across open windows.
+
+Sidebar brings the status line with it. Cove leaves it independent. Toggle again to return to your saved visibility settings.
 
 [[message-error]]
 === message-error

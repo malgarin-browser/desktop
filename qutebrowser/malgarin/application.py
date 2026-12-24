@@ -10,7 +10,7 @@ from qutebrowser.qt.gui import QIcon, QPixmap
 import qutebrowser
 from qutebrowser.config import config
 from qutebrowser.mainwindow import mainwindow
-from qutebrowser.malgarin import desktoptheme, palette, workspace
+from qutebrowser.malgarin import desktoptheme, loading, motion, palette, status, workspace
 from qutebrowser.malgarin.glance import Glance
 from qutebrowser.malgarin.orbit.registry import Registry
 from qutebrowser.malgarin.spacecommands import SpaceCommands
@@ -34,6 +34,7 @@ class Profile(QObject):
         super().__init__(application)
         self.settings = settings
         self.orbit = Registry()
+        self.motion = motion.DesktopMotion(application)
         self._desktop = desktoptheme.DesktopTheme(self)
         self._desktop.changed.connect(self._update_palette)
         self._palette_key: tuple | None = None
@@ -98,6 +99,8 @@ class Profile(QObject):
             log.private_window_opened()
         controller = MalgarinWindow(window, self)
         objreg.register('malgarin-window', controller, scope='window', window=window.win_id)
+        window._tab_area.install_motion(self)
+        status.install(window, self.motion)
         objreg.register('malgarin-spaces', SpaceCommands(window), scope='window', window=window.win_id)
         objreg.register('malgarin-splits', SplitCommands(window), scope='window', window=window.win_id)
         objreg.register('malgarin-glance', Glance(window), scope='window', window=window.win_id)
@@ -106,3 +109,4 @@ class Profile(QObject):
         if objects.backend == usertypes.Backend.QtWebEngine:
             from qutebrowser.malgarin.sleep import Hibernation
             Hibernation(window)
+            loading.LoadingOverlay(window, self.motion)

@@ -36,12 +36,12 @@ class ModeIcon(QLabel):
         super().__init__()
         self._private = private
         self.setFixedWidth(18)
-        self.setAccessibleName('Private window' if private else 'Regular window')
-        self.set_command(False)
+        self.setAccessibleName('Private window' if private else 'Command')
+        if not private:
+            self.hide()
 
     def set_command(self, active: bool) -> None:
-        self._name = 'lock-key' if self._private else 'terminal-window' if active else 'globe-simple'
-        self.update()
+        self.setVisible(self._private or active)
 
     def paintEvent(self, event: QPaintEvent) -> None:
-        paint(self, self._name)
+        paint(self, 'lock-key' if self._private else 'terminal-window')

@@ -63,19 +63,35 @@ def _draw_labels(painter: QPainter, rect: QRect, text: str, number: str,
         painter.drawText(rect, alignment | Qt.TextFlag.TextSingleLine, title)
 
 
-def _draw_progress(painter: QPainter, widget: 'tabwidget.TabWidget', index: int,
-                   cell: QRect, tab: 'browsertab.AbstractTab') -> None:
+def _draw_progress(painter: QPainter, tab: 'browsertab.AbstractTab', cell: QRect,
+                   accent: QColor, sidebar: bool) -> None:
+    stroke = config.cache['tabs.indicator.width']
+    if not stroke:
+        return
     status = tab.load_status()
-    if status in (usertypes.LoadStatus.loading, usertypes.LoadStatus.error):
-        width = cell.width() - 14
-        if status == usertypes.LoadStatus.loading:
-            width = max(4, width * tab.progress() // 100)
-            color = widget.tab_indicator_color(index)
-            if not color.isValid():
-                color = config.cache['colors.tabs.indicator.start']
+    height = min(stroke, 3)
+    if status == usertypes.LoadStatus.error:
+        painter.fillRect(cell.left() + 7, cell.bottom() + 1 - height, cell.width() - 14,
+                         height, config.cache['colors.tabs.indicator.error'])
+    elif status == usertypes.LoadStatus.loading:
+        if sidebar:
+            # The track never changes the label or favicon geometry.
+            track = cell.width() - 16
+            x, y = cell.left() + 8, cell.bottom() + 1 - height
+            tint = QColor(accent)
+            tint.setAlphaF(.2)
+            painter.fillRect(x, y, track, height, tint)
+            painter.fillRect(x, y, max(3, track * tab.progress() // 100), height, accent)
+        elif tab.data.pinned:
+            ring = QRect(0, 0, 24, 24)
+            ring.moveCenter(cell.center())
+            painter.save()
+            painter.setPen(QPen(accent, min(2, stroke), Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap))
+            painter.drawArc(ring, 90 * 16, -round(360 * 16 * max(4, tab.progress()) / 100))
+            painter.restore()
         else:
-            color = config.cache['colors.tabs.indicator.error']
-        painter.fillRect(cell.left() + 7, cell.bottom() - 1, width, 2, color)
+            painter.fillRect(cell.left() + 10, cell.bottom() + 1 - height,
+                             max(2, (cell.width() - 20) * tab.progress() // 100), height, accent)
 
 
 def _draw_icon(painter: QPainter, tab: 'browsertab.AbstractTab', rect: QRect,
@@ -138,7 +154,7 @@ def draw_tab(painter: QPainter, widget: 'tabwidget.TabWidget', index: int, rect:
         for offset in (8, 12):
             painter.fillRect(cell.right() - offset, cell.top() + 4, 2, 5, accent)
 
-    _draw_progress(painter, widget, index, cell, tab)
+    _draw_progress(painter, tab, cell, accent, sidebar)
 
     if not selected:
         painter.setFont(widget.tab_bar().font())

@@ -13,10 +13,10 @@ from qutebrowser.qt.widgets import QWidget, QHBoxLayout, QStackedLayout, QSizePo
 from qutebrowser.browser import browsertab
 from qutebrowser.config import config, stylesheet
 from qutebrowser.keyinput import modeman
-from qutebrowser.malgarin import icons
+from qutebrowser.malgarin import icons, status
 from qutebrowser.utils import usertypes, log, objreg, utils
-from qutebrowser.mainwindow.statusbar import (backforward, command, progress,
-                                              keystring, percentage, url,
+from qutebrowser.mainwindow.statusbar import (backforward, command,
+                                              keystring, percentage,
                                               tabindex, textbase, clock, searchmatch)
 
 
@@ -161,12 +161,15 @@ class StatusBar(QWidget):
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
 
         self._win_id = win_id
+        self._show_mode = config.val.statusbar.show
         self._color_flags = ColorFlags()
         self._color_flags.private = private
 
         self._hbox = QHBoxLayout(self)
         self._set_hbox_padding()
-        self._hbox.setSpacing(9)
+        self._hbox.setSpacing(5)
+        self._insert_indicator = status.InsertIndicator(self)
+        self._hbox.addWidget(self._insert_indicator)
         self._mode_icon = icons.ModeIcon(private=private)
         self._hbox.addWidget(self._mode_icon)
 
@@ -188,12 +191,12 @@ class StatusBar(QWidget):
 
         self.search_match = searchmatch.SearchMatch()
 
-        self.url = url.UrlText()
+        self.url = status.CompactUrl()
         self.percentage = percentage.Percentage()
         self.backforward = backforward.Backforward()
         self.tabindex = tabindex.TabIndex()
         self.keystring = keystring.KeyString()
-        self.prog = progress.Progress(self)
+        self.prog = status.ChargingCapsule(self)
         self.clock = clock.Clock()
         self._text_widgets = []
         self._draw_widgets()
@@ -234,7 +237,7 @@ class StatusBar(QWidget):
     @pyqtSlot(str)
     def _on_config_changed(self, option):
         if option == 'statusbar.show':
-            self.maybe_hide()
+            self.set_show_mode(config.val.statusbar.show)
         elif option == 'statusbar.padding':
             self._set_hbox_padding()
         elif option == 'statusbar.widgets':
@@ -285,10 +288,16 @@ class StatusBar(QWidget):
             self._hbox.removeWidget(widget)
         self._text_widgets.clear()
 
+    def set_show_mode(self, mode):
+        """Keep command entry accessible while compact mode changes."""
+        self._show_mode = mode
+        if self._stack.currentWidget() is not self.cmd:
+            self.maybe_hide()
+
     @pyqtSlot()
     def maybe_hide(self):
         """Hide the statusbar if it's configured to do so."""
-        strategy = config.val.statusbar.show
+        strategy = self._show_mode
         tab = self._current_tab()
         if tab is not None and tab.data.fullscreen:
             self.hide()
@@ -333,6 +342,7 @@ class StatusBar(QWidget):
         if mode == usertypes.KeyMode.insert:
             log.statusbar.debug("Setting insert flag to {}".format(val))
             self._color_flags.insert = val
+            self._insert_indicator.setVisible(val)
         if mode == usertypes.KeyMode.passthrough:
             log.statusbar.debug("Setting passthrough flag to {}".format(val))
             self._color_flags.passthrough = val
@@ -352,6 +362,9 @@ class StatusBar(QWidget):
 
     def _set_mode_text(self, mode):
         """Set the mode text."""
+        if mode in ('insert', 'command'):
+            self.txt.setText('')
+            return
         if mode == 'passthrough':
             key_instance = config.key_instance
             all_bindings = key_instance.get_reverse_bindings_for('passthrough')
@@ -386,9 +399,8 @@ class StatusBar(QWidget):
     @pyqtSlot(usertypes.KeyMode)
     def on_mode_entered(self, mode):
         """Mark certain modes in the commandline."""
-        if config.val.statusbar.show == 'in-mode' and mode != usertypes.KeyMode.command:
-            # Showing in command mode is handled via _show_cmd_widget()
-            self.show()
+        if self._show_mode == 'in-mode' and mode != usertypes.KeyMode.command:
+            self.maybe_hide()
 
         mode_manager = modeman.instance(self._win_id)
         if mode_manager.parsers[mode].passthrough:
@@ -404,7 +416,7 @@ class StatusBar(QWidget):
     @pyqtSlot(usertypes.KeyMode, usertypes.KeyMode)
     def on_mode_left(self, old_mode, new_mode):
         """Clear marked mode."""
-        if config.val.statusbar.show == 'in-mode' and old_mode != usertypes.KeyMode.command:
+        if self._show_mode == 'in-mode' and old_mode != usertypes.KeyMode.command:
             # Hiding in command mode is handled via _hide_cmd_widget()
             self.hide()
 
