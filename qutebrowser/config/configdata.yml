@@ -2069,6 +2069,16 @@ malgarin.accent:
     Malgarin adjusts the shade for contrast. Explicit `colors.*` settings
     take precedence. Use `fonts.default_size` to change interface text size.
 
+malgarin.animations:
+  type:
+    name: String
+    valid_values:
+      - system: Follow the Linux desktop. Reduce motion if the preference is unavailable.
+      - enabled: Animate compact mode, edge reveals and loading indicators.
+      - reduced: Show changes immediately and use still loading indicators.
+  default: system
+  desc: Motion in the browser interface. Website motion is controlled separately.
+
 malgarin.appearance:
   type:
     name: String
@@ -2110,6 +2120,14 @@ malgarin.duplicate_tabs:
     explicit copies, transfers, session restore and undo always get their
     own tabs. This setting has no effect with `tabs.tabs_are_windows`.
 
+malgarin.hide_delay:
+  type:
+    name: Int
+    minval: 0
+    maxval: maxint
+  default: 140
+  desc: Milliseconds to keep Sidebar or Cove open after the pointer leaves.
+
 malgarin.online_suggestions:
   type: Bool
   default: false
@@ -2125,6 +2143,21 @@ malgarin.remember_window_geometry:
   desc: >-
     Remember window size and position across launches and session restores.
     Turning this off clears the last saved window placement.
+
+malgarin.reveal_delay:
+  type:
+    name: Int
+    minval: 0
+    maxval: maxint
+  default: 40
+  desc: Milliseconds the pointer must stay at the edge before Sidebar or Cove opens.
+
+malgarin.reveal_on_hover:
+  type: Bool
+  default: true
+  desc: >-
+    Reveal the compact tab bar at the window edge. Turning this off does not
+    prevent a brief reveal when switching tabs.
 
 malgarin.site_permissions:
   type:
@@ -2503,7 +2536,9 @@ tabs.show:
       - switching: >-
           Show briefly when switching tabs. Hover at the sidebar or top edge
           to reveal Sidebar or Cove.
-  desc: When to show the tab bar.
+  desc: >-
+    When to show the tab bar. Use `:malgarin-toggle-compact` to temporarily
+    change visibility without changing this setting.
 
 tabs.show_switching_delay:
   default: 1200
@@ -3867,6 +3902,7 @@ bindings.default:
       ",v": tab-split
       ",V": cmd-set-text -s :tab-split
       ",w": split-focus
+      ",z": malgarin-toggle-compact
       <Ctrl-N>: open -w
       <Ctrl-Shift-N>: open -p
       d: tab-close

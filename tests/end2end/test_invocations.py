@@ -597,6 +597,53 @@ def test_malgarin_site_theme(run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_motion(run_malgarin):
+    """Use a held navigation to exercise both rails and cancellation without external sites."""
+    release = threading.Event()
+    requested = threading.Event()
+
+    class Page(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == '/pending':
+                requested.set()
+                release.wait(timeout=30)
+                return
+            if self.path == '/redirect':
+                self.send_response(302)
+                self.send_header('Location', '/pending')
+            else:
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/html')
+            self.end_headers()
+            if self.path == '/editor':
+                self.wfile.write(b'<!doctype html><title>Editor</title><link rel="icon" href="data:,">'
+                                 b'<button onclick="document.body.requestFullscreen()">Fullscreen</button>')
+
+    with ThreadingHTTPServer(('127.0.0.1', 0), Page) as server:
+        thread = threading.Thread(target=server.serve_forever, args=(0.05,))
+        thread.start()
+        try:
+            probe = Path(__file__).resolve().parent / 'data' / 'motion_probe.py'
+            report = run_malgarin('--set', 'malgarin.animations', 'enabled',
+                                  '--set', 'content.fullscreen.window', 'true',
+                                  f'http://127.0.0.1:{server.server_port}/editor',
+                                  f':config-source "{probe}"')
+            assert requested.is_set()
+            assert 'Compact: reversed in place, saved modes unchanged, Sidebar-only status' in report
+            for layout in ('sidebar', 'top'):
+                assert f'{layout} dwell, fixed viewport, Insert, hover URL and dismissal' in report
+            assert 'Fullscreen: no rail, shadow or loading cue' in report
+            assert 'Loading: isolated previews, meter, live layout, motion change, close and cancel' in report
+        finally:
+            release.set()
+            server.shutdown()
+            thread.join()
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_layout(short_tmpdir, run_malgarin):
     """Reorder interleaved tabs and switch layouts without replacing live pages."""
     home = Path(str(short_tmpdir))

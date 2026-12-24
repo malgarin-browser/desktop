@@ -287,11 +287,15 @@
 |<<logging.level.console,logging.level.console>>|Level for console (stdout/stderr) logs. Ignored if the `--loglevel` or `--debug` CLI flags are used.
 |<<logging.level.ram,logging.level.ram>>|Level for in-memory logs.
 |<<malgarin.accent,malgarin.accent>>|Accent for native browser controls, as a six-digit hex color.
+|<<malgarin.animations,malgarin.animations>>|Motion in the browser interface. Website motion is controlled separately.
 |<<malgarin.appearance,malgarin.appearance>>|Color scheme for the browser interface. This does not change website colors. Use `:malgarin-theme` to choose a palette or return to System.
 |<<malgarin.density,malgarin.density>>|Spacing in the tab strip, search results and appearance menu. Text size and website zoom are independent.
 |<<malgarin.duplicate_tabs,malgarin.duplicate_tabs>>|How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected. Selecting a saved page from Home or the Library switches to its open tab.
+|<<malgarin.hide_delay,malgarin.hide_delay>>|Milliseconds to keep Sidebar or Cove open after the pointer leaves.
 |<<malgarin.online_suggestions,malgarin.online_suggestions>>|Send typed searches from the Malgarin address editor to DuckDuckGo or Google for suggestions when it is the default search engine. Requests start after three characters and a short pause. Private windows, tab searches, Spaces and commands never request suggestions.
 |<<malgarin.remember_window_geometry,malgarin.remember_window_geometry>>|Remember window size and position across launches and session restores. Turning this off clears the last saved window placement.
+|<<malgarin.reveal_delay,malgarin.reveal_delay>>|Milliseconds the pointer must stay at the edge before Sidebar or Cove opens.
+|<<malgarin.reveal_on_hover,malgarin.reveal_on_hover>>|Reveal the compact tab bar at the window edge. Turning this off does not prevent a brief reveal when switching tabs.
 |<<malgarin.site_permissions,malgarin.site_permissions>>|Site permissions remembered in this profile, grouped by origin. Manage individual decisions in `qute://settings/`. Private decisions last only until the last private window closes.
 |<<malgarin.sleep_indicator,malgarin.sleep_indicator>>|Mark sleeping tabs with a dashed ring in Sidebar and Cove.
 |<<malgarin.sleep_keep_audio,malgarin.sleep_keep_audio>>|Keep audio playing in background tabs. Calls and sharing stay protected.
@@ -354,7 +358,7 @@
 |<<tabs.pinned.shrink,tabs.pinned.shrink>>|Shrink pinned tabs down to their contents.
 |<<tabs.position,tabs.position>>|Position of the native tab bar. Sidebar uses the right edge for `right` and the left edge otherwise. Cove always uses the top edge.
 |<<tabs.select_on_remove,tabs.select_on_remove>>|Which tab to select when the focused tab is removed.
-|<<tabs.show,tabs.show>>|When to show the tab bar.
+|<<tabs.show,tabs.show>>|When to show the tab bar. Use `:malgarin-toggle-compact` to temporarily change visibility without changing this setting.
 |<<tabs.show_switching_delay,tabs.show_switching_delay>>|Duration (in milliseconds) to show the tab bar before hiding it when tabs.show is set to 'switching'.
 |<<tabs.tabs_are_windows,tabs.tabs_are_windows>>|Open a new window for every tab.
 |<<tabs.title.alignment,tabs.title.alignment>>|Alignment of the text inside of tabs.
@@ -597,6 +601,7 @@ Default:
 * +pass:[,t]+: +pass:[cmd-set-text -s :trail]+
 * +pass:[,v]+: +pass:[tab-split]+
 * +pass:[,w]+: +pass:[split-focus]+
+* +pass:[,z]+: +pass:[malgarin-toggle-compact]+
 * +pass:[-]+: +pass:[zoom-out]+
 * +pass:[.]+: +pass:[cmd-repeat-last]+
 * +pass:[/]+: +pass:[cmd-set-text /]+
@@ -3814,6 +3819,20 @@ Type: <<types,String>>
 
 Default: +pass:[#8ae4d6]+
 
+[[malgarin.animations]]
+=== malgarin.animations
+Motion in the browser interface. Website motion is controlled separately.
+
+Type: <<types,String>>
+
+Valid values:
+
+ * +system+: Follow the Linux desktop. Reduce motion if the preference is unavailable.
+ * +enabled+: Animate compact mode, edge reveals and loading indicators.
+ * +reduced+: Show changes immediately and use still loading indicators.
+
+Default: +pass:[system]+
+
 [[malgarin.appearance]]
 === malgarin.appearance
 Color scheme for the browser interface. This does not change website colors. Use `:malgarin-theme` to choose a palette or return to System.
@@ -3857,6 +3876,14 @@ Valid values:
 
 Default: +pass:[allow]+
 
+[[malgarin.hide_delay]]
+=== malgarin.hide_delay
+Milliseconds to keep Sidebar or Cove open after the pointer leaves.
+
+Type: <<types,Int>>
+
+Default: +pass:[140]+
+
 [[malgarin.online_suggestions]]
 === malgarin.online_suggestions
 Send typed searches from the Malgarin address editor to DuckDuckGo or Google for suggestions when it is the default search engine. Requests start after three characters and a short pause. Private windows, tab searches, Spaces and commands never request suggestions.
@@ -3868,6 +3895,22 @@ Default: +pass:[false]+
 [[malgarin.remember_window_geometry]]
 === malgarin.remember_window_geometry
 Remember window size and position across launches and session restores. Turning this off clears the last saved window placement.
+
+Type: <<types,Bool>>
+
+Default: +pass:[true]+
+
+[[malgarin.reveal_delay]]
+=== malgarin.reveal_delay
+Milliseconds the pointer must stay at the edge before Sidebar or Cove opens.
+
+Type: <<types,Int>>
+
+Default: +pass:[40]+
+
+[[malgarin.reveal_on_hover]]
+=== malgarin.reveal_on_hover
+Reveal the compact tab bar at the window edge. Turning this off does not prevent a brief reveal when switching tabs.
 
 Type: <<types,Bool>>
 
@@ -4696,7 +4739,7 @@ Default: +pass:[next]+
 
 [[tabs.show]]
 === tabs.show
-When to show the tab bar.
+When to show the tab bar. Use `:malgarin-toggle-compact` to temporarily change visibility without changing this setting.
 
 Type: <<types,String>>
 

@@ -56,6 +56,17 @@ class MalgarinWindow(QObject):
             raise cmdutils.CommandError('Choose sidebar or top.')
         config.instance.set_obj('malgarin.tab_bar', position, save_yaml=True)
 
+    @cmdutils.register(instance='malgarin-window', scope='window')
+    def malgarin_toggle_compact(self) -> None:
+        """Temporarily dock or collapse Sidebar or Cove across open windows.
+
+        Sidebar brings the status line with it. Cove leaves it independent.
+        Toggle again to return to your saved visibility settings.
+        """
+        if self.profile.settings.malgarin.tab_bar == 'native':
+            raise cmdutils.CommandError('Use Sidebar or Cove to toggle compact mode.')
+        self.profile.motion.toggle()
+
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
     @cmdutils.argument('mode', choices=list(appearance.MODES))
