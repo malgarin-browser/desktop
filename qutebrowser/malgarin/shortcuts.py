@@ -22,6 +22,7 @@ _LABELS = {
     'malgarin-new-tab': 'Open a new tab',
     'malgarin-layout': 'Switch between Sidebar and Cove',
     'malgarin-theme': 'Choose Malgarin theme',
+    'theme dark': 'Toggle dark appearance for this website',
     'glance': 'Preview a link in Glance',
     'cmd-set-text -s :trail': 'Search this Trail',
     'tab-split': 'Split with the next tab',

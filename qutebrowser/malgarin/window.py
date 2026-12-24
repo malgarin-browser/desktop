@@ -11,11 +11,24 @@ from qutebrowser.config import config
 from qutebrowser.keyinput import modeman
 from qutebrowser.malgarin import appearance
 from qutebrowser.malgarin.orbit import launcher
-from qutebrowser.utils.usertypes import KeyMode
+from qutebrowser.utils import message
+from qutebrowser.utils.usertypes import Backend, KeyMode
 
 if TYPE_CHECKING:
     from qutebrowser.mainwindow import mainwindow
     from qutebrowser.malgarin import application
+
+
+def _restore_hosts(mode, *, info):
+    if mode != 'restore' or info.cur_tab.backend != Backend.QtWebEngine:
+        return None
+    from qutebrowser.completion.models import completionmodel, listcategory
+
+    hosts = info.cur_tab.settings.site_theme.hosts()
+    model = completionmodel.CompletionModel(column_widths=(100,))
+    model.add_category(listcategory.ListCategory(
+        'Restore website appearance', [(host,) for host in hosts], sort=False))
+    return model
 
 
 class MalgarinWindow(QObject):
@@ -58,6 +71,32 @@ class MalgarinWindow(QObject):
             return
         self._prepare_overlay()
         appearance.AppearanceMenu(self._window, self.profile)
+
+    @cmdutils.register(instance='malgarin-window', scope='window', backend=Backend.QtWebEngine,
+                       no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('mode', choices=['dark', 'list', 'restore'])
+    @cmdutils.argument('host', completion=_restore_hosts)
+    def theme(self, mode: str, host: str = '') -> None:
+        """Toggle dark appearance for one website without reloading it.
+
+        Applies to this exact HTTP or HTTPS hostname across tabs, not its
+        subdomains. Private choices last until the last private window closes.
+
+        Args:
+            mode: `dark` toggles this site. `list` opens saved sites. `restore`
+                removes an override and returns to the site's own colors.
+            host: Exact saved hostname to restore. Omit to choose from the list.
+        """
+        if mode != 'restore' and host:
+            raise cmdutils.CommandError(f':theme {mode} does not take a hostname.')
+        reader = self._tabs.widget.currentWidget().settings.site_theme
+        if mode == 'list' or (mode == 'restore' and not host):
+            if not reader.hosts():
+                message.info('No dark website overrides in this profile')
+                return
+            self._window.status.cmd.cmd_set_text(':theme restore ')
+        else:
+            reader.toggle(host)
 
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
