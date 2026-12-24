@@ -60,14 +60,10 @@ class SpaceCommands(QObject):
         tabs = self.spaces.tabs
         if number < 1:
             raise cmdutils.CommandError('Pinned tab numbers start at 1.')
-        ordinal = 0
-        for index in range(tabs.count()):
-            tab = tabs.widget(index)
-            if tab.data.pinned and self.spaces.splits.rail_visible(tab):
-                ordinal += 1
-                if ordinal == number:
-                    tabs.setCurrentIndex(index)
-                    return
+        for ordinal, index in enumerate(self.spaces.pin_indices(), 1):
+            if ordinal == number:
+                tabs.setCurrentIndex(index)
+                return
         raise cmdutils.CommandError(f'No pinned tab #{number} in this window.')
 
     @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0)

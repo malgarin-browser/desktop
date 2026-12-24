@@ -775,6 +775,23 @@ def test_malgarin_layout(short_tmpdir, run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_cove(run_malgarin):
+    """Use Cove's real cards and overflow, scoped tray and top-edge controls."""
+    probe = Path(__file__).resolve().parent / 'data' / 'cove_probe.py'
+    report = run_malgarin('--set', 'malgarin.tab_bar', 'top', '--set', 'tabs.show', 'always',
+                          '--set', 'malgarin.animations', 'reduced', '--set', 'tabs.tooltips', 'true',
+                          '--set', 'malgarin.preview_delay', '0', '--set', 'content.fullscreen.window', 'true',
+                          'about:blank', f':config-source \"{probe}\"')
+    assert 'Cove: address, variable widths, narrow overflow and keyboard search' in report
+    assert 'Cove: scoped count, Space hierarchy, mute, duplicate and close' in report
+    assert 'Cove: reorder, drag cancellation, preview dismissal and private isolation' in report
+    assert 'Cove: scroll clearance, fullscreen, compact Alt and top edge' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_split(short_tmpdir, run_malgarin):
     """Resize a pair and type into only the focused document across layout changes."""
     home = Path(str(short_tmpdir))
@@ -834,10 +851,10 @@ def test_malgarin_spaces(short_tmpdir, run_malgarin):
     assert 'Range: True True' in report
     original = 'Studio* Studio/Research* Play* -'
     assert f'Renamed: {original}' in report
-    for layout in ('Sidebar', 'Cove'):
-        assert f'{layout} fold: True True True' in report
-        assert f'{layout} mute: [1, 2] True' in report
-        assert f'{layout} restore: [] True True True' in report
+    assert 'Sidebar fold: True True True' in report
+    assert 'Sidebar mute: [1, 2] True' in report
+    assert 'Sidebar restore: [] True True True' in report
+    assert 'Cove: scoped tray and audio include folded descendants' in report
     assert 'Mark: 1 True' in report
     assert 'Mark: 2 True' in report
     assert 'Cove: True True True' in report
@@ -1074,6 +1091,7 @@ def test_malgarin_sleep_protection(run_malgarin, short_tmpdir):
             thread.join()
     assert 'Drafts: textarea and iframe preserved until cleared' in report
     assert 'Capture: muted stream and microphone protected until stopped' in report
+    assert 'Cove: playing split, speaker, draft selection, Space, marks and page identities survived' in report
     assert 'Audio: audible tab discarded only after opt-out' in report
     assert 'Download: only source protected until cancellation' in report
 

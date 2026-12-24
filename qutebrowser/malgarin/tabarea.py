@@ -3,10 +3,9 @@
 """Place a single Sidebar or Cove beside (or over) the live browser pages."""
 
 from qutebrowser.qt.core import QRect, QSize, Qt, pyqtSignal
-from qutebrowser.qt.widgets import QBoxLayout, QFrame, QHBoxLayout, QLayout, QToolButton, QWidget
+from qutebrowser.qt.widgets import QFrame, QToolButton, QWidget
 
 from qutebrowser.config import config, stylesheet
-from qutebrowser.malgarin import icons, spacemenu, splitcommands, typography
 from qutebrowser.malgarin.motion import ChromeMotion
 from qutebrowser.malgarin.splits import SplitController
 from qutebrowser.malgarin.tabstrip import TabStrip
@@ -20,7 +19,7 @@ class TabArea(QWidget):
 
     command = pyqtSignal(str)
     STYLESHEET = """
-        #tabRail, TabStrip {
+        TabStrip {
             background: {{ conf.colors.tabs.bar.bg }};
             font: {{ conf.fonts.tabs.selected }};
         }
@@ -41,29 +40,13 @@ class TabArea(QWidget):
         splits = SplitController(parent)
         self._strip = TabStrip(browser, self._rail, splits)
         self._strip.setMinimumSize(1, 1)
-        self._layout = QBoxLayout(QBoxLayout.Direction.TopToBottom, self._rail)
-        self._layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
-        self._layout.setSpacing(3)
-        self._tools = QHBoxLayout()
-        self._tools.setSpacing(1)
-        self._switch = self._button('malgarin-layout')
-        self._folders = self._button()
-        self._folders.clicked.connect(self._space_menu)
-        self._folders.setToolTip('Spaces')
-        self._folders.setAccessibleName('Spaces')
-        self._split = self._button()
-        self._split.setToolTip('Split view')
-        self._split.setAccessibleName('Split view')
-        self._split.clicked.connect(self._split_menu)
-        self._veto = self._button()
+        self.cove = None
+        self._veto = QToolButton(self._rail)
+        self._veto.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._veto.setFixedSize(28, 28)
+        self._veto.setIconSize(QSize(18, 18))
         self._shield = Shield(parent, self._veto)
         self._shield.visibility_changed.connect(self._place_shield)
-        self._tools.addStretch()
-        self._new = self._button('malgarin-new-tab')
-        self._new.setToolTip('New tab')
-        self._new.setAccessibleName('New tab')
-        self._layout.addLayout(self._tools)
-        self._layout.addWidget(self._strip, 1)
         stylesheet.set_register(self._rail, self.STYLESHEET)
         self._strip.ensurePolished()
         self._strip.command.connect(self.command)
@@ -80,32 +63,47 @@ class TabArea(QWidget):
     def install_motion(self, profile):
         self._strip.install(self, profile, self._veto)
         self._strip.grip.resized.connect(self._arrange)
-        profile.interface_changed.connect(self._arrange)
-        self._configure_tools()
+        profile.interface_changed.connect(self._interface_changed)
+        self._veto.setParent(self._strip.stations.footer)
         self._edge = EdgeReveal(self, self._rail, profile.motion)
         self._chrome = ChromeMotion(self, self._rail, profile)
+        self._configure()
+
+    def _interface_changed(self):
+        if self.cove is not None:
+            self.cove.retheme()
         self._arrange()
 
-    def _configure_tools(self):
-        sidebar = self._strip.sidebar
-        for button in (self._switch, self._folders, self._split, self._new):
-            button.setVisible(not sidebar)
-        if self._strip.profile is None:
-            return
-        # The same Veto control follows the active layout. Reparenting hides
-        # it, so ask Shield to re-evaluate the current site afterwards.
-        if sidebar and self._tools.indexOf(self._veto) >= 0:
-            self._tools.removeWidget(self._veto)
-            self._veto.setParent(self._strip.stations.footer)
-            self._veto.setFixedSize(28, 28)
-        elif not sidebar and self._tools.indexOf(self._veto) < 0:
-            self._veto.setParent(self._rail)
-            self._veto.setFixedSize(32, 32)
-            self._tools.insertWidget(3, self._veto)
+    def _choose_view(self, layout):
+        strip = self._strip
+        strip.reset_gesture()
+        strip.sidebar = layout == 'sidebar'
+        strip.setVisible(strip.sidebar)
+        if strip.profile is None:
+            return  # The profile is attached synchronously before tabs open.
+        if layout == 'top' and self.cove is None:
+            from qutebrowser.malgarin.cove.bar import TopBar
+            self._veto.removeEventFilter(strip.rail)
+            self.cove = TopBar(self._rail, strip)
+            self.cove.show()
+        elif layout != 'top' and self.cove is not None:
+            previous, self.cove = self.cove, None
+            previous.dispose()
+            self._rail.clearMask()
+            self._veto.setParent(strip.stations.footer)
+            self._veto.installEventFilter(strip.rail)
+        self._shield.refresh()
 
     def _place_shield(self):
-        if self._strip.sidebar and self._strip.isVisible():
+        if self.cove is not None:
+            self.cove.schedule()
+        elif self._strip.sidebar and self._strip.isVisible():
             self._strip.place_footer()
+
+    def reveal_cove(self):
+        if self.cove is None:
+            return False
+        return self._edge.reveal_top() or self._rail.isVisible()
 
     def set_mode(self, mode):
         """Apply temporary visibility without touching the saved preference."""
@@ -115,23 +113,11 @@ class TabArea(QWidget):
     def _fullscreen_changed(self):
         self._chrome.finish()
 
-    def _space_menu(self):
-        pos = self._folders.mapToGlobal(self._folders.rect().bottomLeft())
-        spacemenu.show(self.window(), self._strip.spaces, pos)
-
-    def _split_menu(self):
-        pos = self._split.mapToGlobal(self._split.rect().bottomLeft())
-        splitcommands.show_menu(self.window(), pos)
-
-    def _button(self, command=None):
-        button = QToolButton(self._rail)
-        button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        button.setFixedSize(32, 32)
-        button.setIconSize(QSize(18, 18))
-        if command is not None:
-            button.clicked.connect(lambda: self.command.emit(command))
-        self._tools.addWidget(button)
-        return button
+    def set_inset(self, height):
+        """Only Cove's clearance animates. The page stack stays in this window."""
+        page = self.rect()
+        page.setTop(height)
+        self._tabs.setGeometry(page)
 
     def _config_changed(self, option):
         if option in ('malgarin.tab_bar', 'tabs.position', 'tabs.show'):
@@ -142,42 +128,22 @@ class TabArea(QWidget):
             self._strip.grip.configured_width_changed()
             self._arrange()
         elif option == 'colors.tabs.odd.fg':
-            self._icons()
+            self._shield.refresh()
             self._strip.viewport().update()
         elif option == 'malgarin.tab_layout' or option.startswith('fonts.tabs.') or option == 'tabs.padding':
-            self._arrange()
+            self._interface_changed()
             self._strip.reflow()
         elif option.startswith('colors.tabs.') or option in ('malgarin.sleep_indicator', 'tabs.indicator.width'):
             self._strip.viewport().update()
-
-    def _icons(self):
-        color = config.cache['colors.tabs.odd.fg'].name()
-        name = 'rows' if self._strip.sidebar else 'sidebar-simple'
-        self._switch.setIcon(icons.glyph(name, color))
-        self._folders.setIcon(icons.glyph('folders', color))
-        self._split.setIcon(icons.glyph('columns', color))
-        self._shield.refresh()
-        self._new.setIcon(icons.glyph('plus', color))
 
     def _configure(self):
         layout = config.val.malgarin.tab_bar
         bar = self._tabs.tab_bar()
         bar.presented_elsewhere = layout != 'native'
         bar.maybe_hide()
-        self._strip.reset_gesture()
-        self._strip.sidebar = sidebar = layout == 'sidebar'
+        self._choose_view(layout)
         self._right = config.instance.get_str('tabs.position') == 'right'
-        self._layout.setDirection(QBoxLayout.Direction.TopToBottom if sidebar
-                                  else QBoxLayout.Direction.RightToLeft)
         self._strip.right = self._right
-        self._configure_tools()
-        self._layout.setSpacing(0 if sidebar else 3)
-        margins = (0, 0, 0, 0) if sidebar else (6, 3, 6, 3)
-        self._layout.setContentsMargins(*margins)
-        text = 'Switch to Cove' if sidebar else 'Switch to Sidebar'
-        self._switch.setAccessibleName(text)
-        self._switch.setToolTip(text)
-        self._icons()
         if self._chrome is None:
             self._arrange()
         else:
@@ -197,6 +163,9 @@ class TabArea(QWidget):
         auto = enabled and mode == 'switching'
         bounds = QRect()
         page = self.rect()
+        if self.cove is not None:
+            self.cove.inset.resize(self.width(), self.cove.inset.height())
+            self.cove.inset.set_docked(enabled and not auto)
         if enabled:
             if self._strip.sidebar:
                 if self._strip.profile is None:
@@ -207,14 +176,17 @@ class TabArea(QWidget):
                 if not auto:
                     page = QRect(0 if self._right else width, 0, self.width() - width, self.height())
             else:
-                height = max(64, self._strip.font_height() + 28) + typography.spacing()
-                bounds = QRect(0, 0, self.width(), height)
-                if not auto:
-                    page.setTop(height)
+                if self.cove is None:
+                    return
+                bounds = QRect(0, 0, self.width(), self.cove.height())
+                self.cove.resize(bounds.size())
+                page.setTop(self.cove.inset.height())
         self._tabs.setGeometry(page)
         if self._edge is not None:
             edge = ('right' if self._right else 'left') if self._strip.sidebar else 'top'
             self._edge.layout(edge if auto else None, bounds)
+            if self._strip.sidebar and enabled:
+                self._strip.resize(bounds.size())
             # Reserve the full switching rail even while it glides offscreen.
             self._strip.batch.place(bounds.width() if auto and self._strip.sidebar else 0)
         if not auto:

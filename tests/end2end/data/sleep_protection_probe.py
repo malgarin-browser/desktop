@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 
-from qutebrowser.qt.core import QTimer, QUrl
+from qutebrowser.qt.core import Qt, QTimer, QUrl
 from qutebrowser.qt.test import QSignalSpy, QTest
 from qutebrowser.qt.webenginecore import QWebEngineDownloadRequest, QWebEnginePage
 from qutebrowser.qt.webenginewidgets import QWebEngineView
@@ -72,6 +72,45 @@ def expire(tab, *, protected=False):
         assert tab.data.sleeping and not timer.isActive(), tab.title()
 
 
+def switch_with_playback(radio):
+    tabs = browser.widget
+    draft = open_tab('Draft', '<input>', background=False)
+    js(draft, '''const field = document.querySelector('input');
+                 field.value = 'unsent'; field.focus(); field.setSelectionRange(1, 4); true''')
+    run('set -t tabs.show always')
+    run('space-create Studio')
+    run('space-add Studio')
+    run(f'tab-split {tabs.indexOf(radio) + 1}')
+    run('space-mark')
+    spaces = window._tab_area._strip.spaces
+    before = [(tab, page(tab)) for tab in browser.widgets()]
+    marked = spaces.marked.copy()
+    assert draft in marked
+    for layout in ('top', 'sidebar'):
+        run('malgarin-layout ' + layout)
+        assert tabs.currentWidget() is draft and spaces.splits.partner(draft) is radio
+        assert spaces.group(draft).label == 'Studio' and spaces.marked == marked
+        assert before == [(tab, page(tab)) for tab in browser.widgets()]
+        assert page(radio).recentlyAudible() and page(radio).isVisible()
+        js(draft, '''document.activeElement === field && field.value === 'unsent' &&
+                     field.selectionStart === 1 && field.selectionEnd === 4''')
+        if layout == 'top':
+            bar = window._tab_area.cove
+            until(lambda: (radio, False) in bar._buttons, 'Playing pane missing from Cove')
+            speaker = bar._buttons[radio, False].speaker
+            for muted in (True, False):
+                action = 'Mute tab' if muted else 'Unmute tab'
+                until(lambda: speaker.isVisible() and speaker.toolTip() == action, action)
+                QTest.mouseClick(speaker, Qt.MouseButton.LeftButton)
+                until(lambda: radio.audio.is_muted() == muted, 'Wrong speaker target')
+                assert tabs.currentWidget() is draft and not draft.audio.is_muted()
+    run('split-separate')
+    run('space-clear')
+    browser.widget.setCurrentWidget(radio)
+    browser.close_tab(draft, add_undo=False)
+    print('Cove: playing split, speaker, draft selection, Space, marks and page identities survived')
+
+
 def exercise():
     home = browser.widget.currentWidget()
     for name, html, field in [
@@ -132,6 +171,7 @@ def exercise():
                  osc.connect(ctx.destination); osc.start(); ctx.resume(); true''')
     if not page(radio).recentlyAudible() and not audible.wait(5000):
         raise RuntimeError('WebEngine did not detect the oscillator')
+    switch_with_playback(radio)
     browser.widget.setCurrentWidget(home)
     expire(radio, protected=True)
     js(radio, 'osc.context === ctx && ctx.state === "running"')
