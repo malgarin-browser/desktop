@@ -52,8 +52,8 @@ def _get_socketname_windows(basedir):
     return '-'.join(parts)
 
 
-def _get_socketname(basedir):
-    """Get a socketname to use."""
+def _get_socketname(basedir, *, runtime_dir=None):
+    """Get the IPC address, optionally for another Orbit profile's runtime."""
     if utils.is_windows:  # pragma: no cover
         return _get_socketname_windows(basedir)
 
@@ -66,7 +66,7 @@ def _get_socketname(basedir):
 
     prefix = 'i-' if utils.is_mac else 'ipc-'
     filename = '{}{}'.format(prefix, md5)
-    path = os.path.join(standarddir.runtime(), filename)
+    path = os.path.join(runtime_dir or standarddir.runtime(), filename)
     if utils.is_linux and basedir is not None and len(os.fsencode(path)) >= 108:
         # Deep profile directories can overflow sockaddr_un.sun_path. Keep
         # the basedir hash and use Qt's private, per-user runtime directory.

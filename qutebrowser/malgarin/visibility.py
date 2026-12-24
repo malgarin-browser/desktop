@@ -154,7 +154,7 @@ class EdgeReveal(QObject):
     def _dismiss(self):
         if self._edge == 'top':
             cove = self._area.cove
-            if cove.tray.isVisible() or cove.show_addresses or cove.drag:
+            if cove.tray.isVisible() or cove.searching or cove.show_addresses or cove.drag:
                 # The pointer already left. Release as soon as the tray or
                 # modifier does, even if the pointer stays over the document.
                 self._held = False

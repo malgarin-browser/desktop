@@ -246,7 +246,7 @@ class TabDrag(QWidget):
 
     def valid(self):
         bar = self.bar
-        return (bar.tabs.tab_bar().isMovable()
+        return (not bar.searching and bar.tabs.tab_bar().isMovable()
                 and bar.active is self.active and bar.tabs.count() == self.count
                 and bar.spaces.focus_root is self.scope
                 and all(bar.live(t) and self._group(t) == self.group for t in self.pages)

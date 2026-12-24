@@ -1,332 +1,593 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Keyboard navigation over one window's live tabs, Spaces and command registry."""
+"""Own the active search, its asynchronous results and the originating tab."""
 
-from qutebrowser.qt import sip
-from qutebrowser.qt.core import QEvent, Qt, QTimer, QUrl
+from qutebrowser.qt.core import QEvent, QTime, QTimer, QUrl, Qt, pyqtSignal
+from qutebrowser.qt.widgets import QToolButton
 
-from qutebrowser.commands import argparser
-from qutebrowser.completion.completer import CompletionInfo
-from qutebrowser.completion.models import util
+from qutebrowser.api import cmdutils
+from qutebrowser.browser import urlmarks
 from qutebrowser.config import config
 from qutebrowser.keyinput import modeman
 from qutebrowser.malgarin import tabs
-from qutebrowser.malgarin.navigationview import NavigationView, Result
-from qutebrowser.malgarin.spaces import Spaces
+from qutebrowser.malgarin.glance import Glance
+from qutebrowser.malgarin.orbit.listing import ProfileList
+from qutebrowser.malgarin.search import actions, answers
+from qutebrowser.malgarin.search.catalog import Catalog
+from qutebrowser.malgarin.search.keyboard import handle_key
+from qutebrowser.malgarin.search.routing import DESTINATIONS, DESTINATION_FLAGS, is_address
+from qutebrowser.malgarin.search.selectors import prefixes, take_prefix
+from qutebrowser.malgarin.search.view import SearchView
 from qutebrowser.malgarin.suggestions import Suggestions
+from qutebrowser.malgarin.tabicons import site_icons
+from qutebrowser.malgarin.veto.shield import Shield
 from qutebrowser.misc import objects
-from qutebrowser.utils import message, urlutils
-from qutebrowser.utils.usertypes import KeyMode
+from qutebrowser.utils import objreg, urlutils, usertypes
 
 
-_SCOPES = {
-    'address': ('Address', 'Search or enter an address'),
-    'tabs': ('Tabs', 'Find a tab by title, address or Space'),
-    'spaces': ('Spaces', 'Find a Space by name or path'),
-    'commands': ('Commands', 'Find or type a command'),
-}
-_ACTIONS = {'address': 'Open', 'tab': 'Switch to tab', 'space': 'Show Space',
-            'command': 'Run command', 'suggestion': 'Search'}
+_HISTORY_FLAGS = {name: f'-{flag} ' for name, flag in DESTINATION_FLAGS.items() if name != 'private'}
+_HISTORY_FLAGS['here'] = ''
+_EDIT = object()
 
 
-def _address(tab):
-    url = tab.url()
-    if url.isEmpty():
-        url = tab.url(requested=True)
-    return url.toDisplayString(QUrl.UrlFormattingOption.RemoveUserInfo)
+class Navigation(SearchView):
 
+    """One window's editor; results supply literal data, never command strings."""
 
-def _commands(host, tab):
-    info = CompletionInfo(config.instance, config.key_instance, host.win_id, tab)
-    for name, description, keys in util.get_cmd_completions(info, include_hidden=False, include_aliases=True):
-        yield Result('command', name, name, description, keys)
-
-
-def _command_matches(items, query):
-    query = query.removeprefix(':')
-    name, space, _ = query.partition(' ')
-    if space:
-        # Only an explicit command name can turn the rest of the field into arguments.
-        for item in items:
-            if name == item.title:
-                return [Result('command', query, query, item.detail)]
-    words = query.casefold().split()
-    if not words:
-        return items
-    matches = []
-    for item in items:
-        searchable = f'{item.title} {item.detail}'.casefold()
-        if all(word in searchable for word in words):
-            matches.append(item)
-    prefix = '-'.join(words)
-    matches.sort(key=lambda item: (item.title != prefix, not item.title.startswith(prefix),
-                                   prefix not in item.title))
-    return matches
-
-
-def _run_command(editor, text):
-    # Use the status bar's existing history, alias expansion and single got_cmd connection.
-    command = objects.commands.get(text)
-    if command is not None and command.pos_args:
-        try:
-            command.parser.parse_args([])
-        except argparser.ArgumentParserError:
-            editor.cmd_set_text(':' + text + ' ')
-            return
-    editor.cmd_set_text(':' + text)
-    editor.command_accept()
-
-
-class Navigation(NavigationView):
-
-    """Keep command execution separate from untrusted addresses and result labels."""
+    _edited = pyqtSignal()
 
     def __init__(self, window, scope, *, edit, tab):
-        super().__init__(window, *_SCOPES[scope])
-        self.host = window
-        self._scope = scope
-        self._browser = window.tabbed_browser
-        self._tabs = self._browser.widget
-        self._source = self._tabs.currentWidget()
-        self._spaces = window.findChild(Spaces)
+        current = window.tabbed_browser.widget.currentWidget()
+        topbar = window._tab_area.cove
+        self.topbar = topbar if scope == 'all' and topbar and topbar.isVisible() else None
+        super().__init__(window)
+        self.active = True
         self._modes = modeman.instance(window.win_id)
-        self._new_tab = tab
-        self._online = None
-        self._suggestions = []
-        if scope == 'address':
-            if edit and self._source is not None:
-                self.field.setText(_address(self._source))
-                self.field.home(True)
-            if not window.is_private:
-                self._online = Suggestions(window, self)
-                self._online.ready.connect(self._suggested)
-        self._updates = QTimer(self)
-        self._updates.setSingleShot(True)
-        self._updates.timeout.connect(self._rebuild)
-        if scope != 'commands':
-            self._spaces.changed.connect(self._schedule)
-            self._tabs.tab_removed.connect(self._schedule)
-            self._tabs.tabBar().tabMoved.connect(self._schedule)
-            if scope != 'spaces':
-                self._tabs.tab_updated.connect(self._schedule)
-        self.field.textEdited.connect(self._edited)
-        self.results.clicked.connect(self._clicked)
-        self.results.selectionModel().currentChanged.connect(self._hint)
-        self.close_button.clicked.connect(self.dismiss)
-        self._browser.shutting_down.connect(self.dismiss)
-        self._browser.current_tab_changed.connect(self._switched)
+        self.browser = window.tabbed_browser
+        self._source_tab = current
+        self.frozen = current is None or current.navigation_blocked()
+        self._follow_destination = not tab
+        self.destination = self._default_destination() if self._follow_destination else 'tab'
+        self._show_engine('DEFAULT')
+        self.scope = scope
+        self._previewing = self._dirty = False
+        self._fill = False
+        library = self.profile.library
+        self.catalog = Catalog(window, library)
+        self._profiles = None
+        self._worker = library.worker
+        self._pending = None
+        self._clock = None
+        self._slow = QTimer(self)
+        self._slow.setSingleShot(True)
+        self._slow.timeout.connect(self._populate)
+        if not self.browser.is_private:
+            site_icons.changed.connect(self._engine_icon)
+            library.history.invalidated.connect(self._history_changed)
+        for marks in library.marks:
+            marks.manager.changed.connect(self._marks_changed)
+        self._warming = None
+        self.online = Suggestions(window, self)
+        self.online.ready.connect(self._suggested)
+        self._input_privacy()
+        self.engine_button.clicked.connect(self._choose_engine)
+        self.destination_button.clicked.connect(self._choose_destination)
+        self.actions_button.clicked.connect(lambda: self._request('menu'))
+        self.back_button.clicked.connect(self._back)
+        self.results.clicked.connect(self._click)
+        if edit and current is not None:
+            url = current.url()
+            if url.isEmpty():
+                url = current.url(requested=True)
+            display = (url.scheme() + ':…' if url.scheme() in ('data', 'javascript')
+                       else url.toDisplayString(QUrl.UrlFormattingOption.RemoveUserInfo))
+            self.field.setText(display)
+            # Select back to the start so a narrow field shows the origin, not a query or path.
+            self.field.home(True)
+            if scope == 'all' and url.scheme() in ('http', 'https') and url == current.url():
+                self.shield_button = QToolButton(self.surface)
+                self.shield_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                self.shield_button.setCursor(Qt.CursorShape.PointingHandCursor)
+                shield = Shield(window, self.shield_button)
+                shield.refresh()
+                shield.visibility_changed.connect(self.fit)
+        self._edited.connect(self._flush_edit, Qt.ConnectionType.QueuedConnection)
+        self.field.textEdited.connect(self.refresh)
+        self.browser.current_tab_changed.connect(self._tab_changed)
+        self.browser.shutting_down.connect(self.dismiss)
         self._modes.entered.connect(self._entered)
         config.instance.changed.connect(self._config_changed)
-        self.host.installEventFilter(self)
-        self.field.installEventFilter(self)
-        self._modes.overlay_handler = self._forward
-        self._rebuild()
+        self.profile.interface_changed.connect(self._retheme)
+        if self.topbar:
+            self.topbar.set_searching(True)
+        self.refresh()
         self.show()
         self.raise_()
         self.field.setFocus(Qt.FocusReason.ShortcutFocusReason)
-
-    def _opens_tab(self):
-        return self._new_tab or self._source is None or self._source.navigation_blocked()
-
-    def _schedule(self):
-        # Pinning and moving tabs can update every index in a single event turn.
-        if not self.isHidden() and not self._updates.isActive():
-            self._updates.start(0)
-
-    def _rebuild(self):
-        if self._scope == 'commands':
-            self._items = list(_commands(self.host, self._source))
-        elif self._scope == 'spaces':
-            self._items = []
-            for space in self._spaces.walk():
-                count = self._spaces.summary(space).count
-                note = '1 tab' if count == 1 else f'{count} tabs'
-                self._items.append(Result('space', space, space.path, note=note))
-        else:
-            self._items = []
-            for index in range(self._tabs.count()):
-                tab = self._tabs.widget(index)
-                if tab.pending_removal:
-                    continue
-                group = self._spaces.group(tab)
-                path = group.path if group else 'Pinned' if tab.data.pinned else ''
-                title = self._tabs.page_title(index)
-                url = _address(tab)
-                self._items.append(Result('tab', tab, title or url or 'Untitled', url if title else '', path))
-        self._filter(keep=True)
-
-    def _edited(self, text):
-        self._suggestions = []
-        self._filter(keep=False)
-        if self._online is not None:
-            self._online.request(text)
-
-    def _suggested(self, phrases):
-        self._suggestions = [Result('suggestion', text, text, note='Suggestion') for text in phrases]
-        self._filter(keep=True)
-
-    def _filter(self, *, keep):
-        query = self.field.text().strip()
-        if self._scope == 'commands':
-            rows = _command_matches(self._items, query)
-        else:
-            words = query.casefold().split()
-            rows = []
-            if self._scope == 'address' and query:
-                destination = 'New tab' if self._opens_tab() else 'Current tab'
-                rows.append(Result('address', query, query, note=destination))
-            if words:
-                for item in self._items:
-                    haystack = f'{item.title} {item.detail} {item.note}'.casefold()
-                    if all(word in haystack for word in words):
-                        rows.append(item)
-            else:
-                rows.extend(self._items)
-            rows.extend(self._suggestions)
-        if keep and rows and rows == self.model.rows:
-            return
-        current = self.selected() if keep else None
-        self.model.replace(rows)
-        self.results.setVisible(bool(rows))
-        self.empty.setVisible(not rows)
-        if not rows:
-            self.empty.setText('Create a Space with :space-create Work' if not self._items
-                               and self._scope == 'spaces' else 'No matches in this window')
-        self.fit()
-        if current is not None:
-            for index, item in enumerate(rows):
-                if item.kind == current.kind and item.target == current.target:
-                    self.select(index)
-                    return
-        if self._scope != 'commands' or query:
-            self.select(0)
-        self._hint()
-
-    def _hint(self):
-        item = self.selected()
-        self.footer.setText(f'↑ ↓   Select       Enter   {_ACTIONS[item.kind]}' if item else '↑ ↓   Choose a command')
-
-    def _config_changed(self, option):
-        if self._online is not None and option in ('malgarin.online_suggestions', 'url.searchengines', 'url.auto_search'):
-            self._online.cancel()
-            self._suggested([])
-        if self._scope == 'commands' and option in ('bindings.commands', 'aliases'):
-            self._schedule()
-        if option in ('fonts.prompts', 'fonts.completion.entry', 'malgarin.density'):
-            self.reflow()
-        elif option.startswith('colors.tabs.'):
-            self.results.viewport().update()
-
-    def _activate_space(self, space):
-        if space not in self._spaces.walk():
-            return
-        if self._spaces.focus_root is not None and self._spaces.focus_root not in space.ancestors():
-            self._spaces.leave_focus()
-        if self._spaces.section_collapsed and self._spaces.focus_root is None:
-            self._spaces.toggle_section()
-        for node in space.ancestors():
-            if node is self._spaces.focus_root:
-                break
-            if node.folded:
-                self._spaces.toggle(node)
-        for index in range(self._tabs.count()):
-            tab = self._tabs.widget(index)
-            group = self._spaces.group(tab)
-            if not tab.pending_removal and group and space in group.ancestors():
-                self._tabs.setCurrentWidget(tab)
-                return
-        message.info('No tabs in this Space. Use :space-add to file a tab.')
-
-    def _open(self, item, new_tab):
-        # Neither pasted data nor server replies pass through the command parser.
-        try:
-            if item.kind == 'suggestion':
-                url = urlutils.fuzzy_url('DEFAULT ' + item.title, force_search=True)
-            else:
-                url = urlutils.fuzzy_url(item.title)
-        except urlutils.InvalidUrlError as exc:
-            message.error(str(exc))
-            return
-        if not tabs.destination_allowed(url):
-            message.error('Enter a web address without credentials, a local file or a browser page.')
-            return
-        if new_tab or self._opens_tab():
-            self._browser.tabopen(url, background=False, related=False)
-        else:
-            self._source.load_url(url)
-
-    def _clicked(self, index):
-        self._accept(self.model.rows[index.row()])
-
-    def _accept(self, item, *, new_tab=False):
-        if item is None or self.isHidden():
-            return
-        self.dismiss()
-        if item.kind == 'tab':
-            # An index may have moved or been recycled since the last paint.
-            tab = item.target
-            if not sip.isdeleted(tab) and not tab.pending_removal and self._tabs.indexOf(tab) >= 0:
-                self._tabs.setCurrentWidget(tab)
-        elif item.kind == 'space':
-            self._activate_space(item.target)
-        elif item.kind == 'command':
-            _run_command(self.host.status.cmd, item.target)
-        else:
-            self._open(item, new_tab)
+        self.host.installEventFilter(self)
+        self.field.installEventFilter(self)
+        self.results.viewport().installEventFilter(self)
+        self._modes.overlay_handler = self._forward
 
     def _forward(self, event):
-        # ModeManager sees QWindow keys before Qt dispatches to child widgets.
-        # Keep editing local even if a background tab update moved focus.
+        # The window's ModeManager sees keys before child widgets.
         objects.qapp.sendEvent(self.field, event)
         return True
+
+    def _input_privacy(self):
+        hint = Qt.InputMethodHint
+        self.field.setInputMethodHints(hint.ImhSensitiveData | hint.ImhNoPredictiveText
+                                       if self._private else hint.ImhNone)
+
+    def _retheme(self):
+        if self.active:
+            self.retheme()
+            self._show_engine(self.engine)
+            self.fit()
+
+    def _entered(self, mode, _win_id):
+        if mode not in (usertypes.KeyMode.normal, usertypes.KeyMode.insert):
+            self.dismiss()
+
+    def _config_changed(self, name):
+        if not self.active:
+            return
+        if name == 'malgarin.tab_bar' and self.topbar is not self.host._tab_area.cove:
+            self.topbar = None
+            self.unsetCursor()
+        if name == 'malgarin.search_destination':
+            if not self._follow_destination:
+                return
+            self.destination = self._default_destination()
+        elif name == 'url.searchengines':
+            if self.menu:
+                self.menu.close()
+            self._show_engine(self.engine if self.engine in config.val.url.searchengines else 'DEFAULT')
+        elif not (name.startswith('malgarin.suggest_') or name in (
+                'malgarin.online_suggestions', 'malgarin.result_priority', 'malgarin.local_result_limit',
+                'url.auto_search', 'url.open_base_url')):
+            return
+        # Reclassify, but never submit text that was already in the field.
+        self.refresh(clear=True)
+
+    def _tab_changed(self, tab):
+        # Native index changes (pin, move, close a neighbor) also refocus
+        # the web view. Only a different page should end the search.
+        if tab is not self._source_tab:
+            self.dismiss()
+        elif self.active and not (self.menu or self.quick or self._previewing):
+            self.field.setFocus(Qt.FocusReason.OtherFocusReason)
+
+    def dismiss(self, *_):
+        if not self.active:
+            return
+        self.active = False
+        self._cancel()
+        if self._modes.overlay_handler == self._forward:
+            self._modes.overlay_handler = None
+        self.host.removeEventFilter(self)
+        self.field.removeEventFilter(self)
+        self.results.viewport().removeEventFilter(self)
+        if self.menu is not None:
+            self.menu.close()
+        self.online.cancel()
+        if self.topbar and not self._previewing:
+            self.topbar.set_searching(False)
+            self.topbar.area._edge.release_top()
+        restore = self.field.hasFocus() or self.back_button.hasFocus()
+        self.hide()
+        if restore and not self.browser.is_shutting_down:
+            self.browser.on_release_focus()
+        self.deleteLater()
+
+    def _run_action(self, name):
+        quick = self.quick
+        self._back()
+        if self.selected() is quick.target:
+            actions.perform(self, quick.target, name)
+
+    def _set_engine(self, key):
+        self._show_engine(key)
+        self.scope = 'all'
+        self.refresh(clear=True)
+
+    def _default_destination(self):
+        target = config.val.malgarin.search_destination
+        return 'tab' if self.frozen and target == 'here' else target
+
+    def _choose_destination(self):
+        options = ((key, name, None) for key, name in DESTINATIONS.items()
+                   if not (self.frozen and key == 'here') and not (self.browser.is_private and key == 'window'))
+        self._menu(self.destination_button, options, self.destination, self._set_destination)
+
+    def _set_destination(self, key):
+        self._follow_destination = False
+        self.destination = key
+        self._input_privacy()
+        self._engine_icon()
+        self.refresh(clear=True)
+
+    def _filter(self, scope):
+        if scope == 'commands':
+            # Only explicit user input may cross into command mode. Never
+            # promote a pasted query or suggestion into executable text.
+            self.dismiss()
+            self.host.status.cmd.cmd_set_text(':')
+            return
+        self.scope = scope
+        self.refresh(clear=True)
+
+    def _loaded(self):
+        self._warming = None
+        # A late startup index must not move an active selection or click.
+        if (self.active and self.destination != 'private'
+                and not (self.menu or self.quick or self._previewing)
+                and not objects.qapp.mouseButtons() and not self.results.verticalScrollBar().value()
+                and (self.selected() is None or self.scope == 'all' and self.results.currentIndex().row() == 0)):
+            self.refresh()
+
+    def _history_changed(self):
+        if (self.active and self.destination != 'private'
+                and self.catalog.uses_history(self.scope)):
+            self.refresh(clear=True)
+
+    def _marks_changed(self):
+        if self.active and self.scope in ('all', 'bookmarks', 'quickmarks'):
+            self.refresh(clear=True)
+
+    def _cancel(self):
+        if self._pending is not None:
+            self._slow.stop()
+            if self._pending is not _EDIT:
+                self._worker.cancel(self._pending)
+            self._pending = None
+
+    def refresh(self, edit=None, *, clear=False):
+        if self._previewing:
+            self._dirty = True
+            return
+        if self.quick:
+            self._back()
+        if edit is not None:
+            # Consume exact selectors before coalescing edits. A paste and a
+            # burst of keystrokes must both leave only the query in the field.
+            if self.scope == 'all' and self.engine == 'DEFAULT' and ' ' in edit:
+                token, sep, rest = edit.lstrip().partition(' ')
+                if sep and take_prefix(self, token, rest):
+                    clear = True
+            if self._pending is _EDIT and not clear:
+                return
+        self._cancel()
+        self._moves = 0
+        self._intent = None
+        self._terms = ()
+        if self._clock is not None:
+            self._clock.stop()
+        self.online.cancel()
+        if self._profiles is not None and self.scope != 'profiles':
+            self._profiles.deleteLater()
+            self._profiles = None
+        if edit is not None and not clear and self.catalog.large(self.scope, self.destination != 'private'):
+            # One wakeup per burst, before Qt's repaint. Cancel stale work
+            # immediately, but classify and submit just the final field text.
+            self._pending = _EDIT
+            self._edited.emit()
+            return
+        self._search(edited=edit is not None, clear=clear)
+
+    def _flush_edit(self):
+        if self._pending is _EDIT:
+            self._pending = None
+            self._search(edited=True, clear=False)
+
+    def _tick(self):
+        # Only an open clock row needs a wakeup. Repaint without reranking,
+        # changing selection or resubmitting the user's search.
+        if self._clock is None:
+            self._clock = QTimer(self)
+            self._clock.setSingleShot(True)
+            self._clock.setTimerType(Qt.TimerType.PreciseTimer)
+            self._clock.timeout.connect(self._tick)
+        else:
+            self.results.viewport().update()
+            self.back_button.update()
+        self._clock.start(60000 - QTime.currentTime().msecsSinceStartOfDay() % 60000)
+
+    def _search(self, *, edited, clear):
+        self.query = self.field.text().strip()
+        self._update_prompt()
+        self.actions = []
+        self.pages = []
+        self._include_recent = False
+        if self.scope == 'all' and not self.query and self.engine != 'DEFAULT':
+            # An empty provider is not a request for Malgarin Home. Tab and
+            # Space select it without navigating, even when Enter opens it.
+            if config.val.url.open_base_url:
+                self.actions.append(actions.Action('open', f'Open {self._engine_name} home page', 'Open ', self.engine))
+                self._populate()
+            else:
+                self.model.replace([])
+                self.fit()
+            return
+        if self.scope == 'profiles':
+            if self._profiles is None:
+                try:
+                    self._profiles = ProfileList(self, self.profile.orbit)
+                except (OSError, ValueError) as error:
+                    self.actions.append(actions.Action('empty', str(error)))
+                else:
+                    self._profiles.changed.connect(self._profile_status)
+            if self._profiles is not None:
+                self.actions = self._profiles.results(self.query)
+            self._populate()
+            return
+        if self.scope == 'all' and self.engine == 'DEFAULT':
+            address = self.query.lower()
+            if address == 'about:profiles':
+                self.actions.append(actions.Action('orbit', 'Open Orbit profiles', 'Open '))
+            elif address == 'about:preference':
+                self.actions.append(actions.Action('open', 'Open Appearance settings', 'Open ',
+                                                   url='qute://settings/#appearance'))
+            if self.actions:
+                self._populate()
+                return
+        if (self.scope == 'all' and self.engine == 'DEFAULT' and self.query.startswith('@')
+                and ' ' not in self.field.text().lstrip()):
+            self.actions.extend(prefixes(self, self.query))
+            if self.actions:
+                # Give exact custom keys priority over longer built-ins.
+                for i, item in enumerate(self.actions):
+                    if item.title == self.query:
+                        if i:
+                            self.actions.insert(0, self.actions.pop(i))
+                        break
+                self._populate()
+                return
+        private = self._private
+        history_ready = not private and self.catalog.uses_history(self.scope)
+        if history_ready:
+            store = self.profile.library.history
+            history_ready = store.prepare()
+            if not history_ready and self._warming is not store:
+                # Never drain a startup scan from a keystroke. Keep the web
+                # action, live tabs and saved pages available in the meantime.
+                self._warming = store
+                store.loaded.connect(self._loaded, Qt.ConnectionType.SingleShotConnection)
+        if self.scope == 'all':
+            if not self.query:
+                label = 'Open home page' if self.destination == 'here' else 'Open ' + self.destination_button.text().lower()
+                self.actions.append(actions.Action('open', label))
+            elif self.engine == 'DEFAULT' and is_address(self.query):
+                self.actions.append(actions.Action('open', 'Open ' + self.query, 'Open '))
+            else:
+                answer = answers.resolve(self.query) if self.engine == 'DEFAULT' else None
+                if answer:
+                    self.actions.append(answer)
+                    if answer.zone:
+                        self._tick()
+                prefix = f'Search {self._engine_name} for '
+                self.actions.append(actions.Action('search', f'{prefix}“{self.query}”', prefix))
+                if not private:
+                    self._include_recent = config.val.malgarin.suggest_recent
+                    if (edited and self.engine == 'DEFAULT' and not answer and
+                            not self.query.lower().startswith((':', 'about:'))):
+                        self.online.request(self.query)
+        self._pending = self.catalog.pages(self.query, self.scope, use_history=history_ready, receive=self._publish)
+        if self._pending is not None:
+            if clear or not self.isVisible():
+                # Scope, privacy and history changes must clear old rows now.
+                self._populate()
+            else:
+                # Dispatch immediately, but don't collapse and expand the list
+                # twice for work that completes within a single display frame.
+                self._slow.start(16)
+
+    def _profile_status(self):
+        # A process starting or stopping must not move the selected row.
+        if self._profiles is not None and self.actions:
+            self.actions = self._profiles.results(self.query)
+            self.model.replace(self.actions)
+
+    def _publish(self, pages):
+        self._pending = None
+        self._slow.stop()
+        if self.scope == 'quickmarks' and self.query in objreg.get('quickmark-manager').marks:
+            # Case-sensitive aliases and URLs can tie in the folded index.
+            for row, item in enumerate(pages):
+                if item.mark_key == self.query:
+                    if row:
+                        pages.insert(0, pages.pop(row))
+                    break
+        self.pages = pages
+        if self._include_recent:
+            # Command history is Qt-owned. Don't scan it for superseded edits.
+            recent = self.catalog.recent(self.query, self.engine, drain=False)
+            limit = config.val.malgarin.local_result_limit
+            if limit and recent:
+                recent = recent[:limit]
+                del pages[limit - len(recent):]
+            for term in recent:
+                self.actions.append(self._term('recent', term))
+        self._populate(self._terms)
+        for _ in range(abs(self._moves)):
+            self._move(1 if self._moves > 0 else -1)
+        if self._intent:
+            intent, self._intent = self._intent, None
+            actions.perform(self, self.selected(), intent)
+
+    def _term(self, kind, text):
+        prefix = text[:len(self.query)] if text.casefold().startswith(self.query.casefold()) else ''
+        return actions.Action(kind, text, prefix)
+
+    def _suggested(self, terms):
+        if self.scope == 'profiles':
+            return
+        if self._pending is not None:
+            if not self._moves and not self._intent:
+                self._terms = terms
+            return
+        # Never retarget a pending click or move the result under the user's finger.
+        if not self.active or self.quick or self._previewing or (terms and (
+                self.results.currentIndex().row() != 0 or objects.qapp.mouseButtons()
+                or self.results.verticalScrollBar().value())):
+            return
+        self._populate(terms)
+
+    def _populate(self, terms=()):
+        rows = self.actions.copy()
+        if terms:
+            seen = {self.query.casefold(), *(a.title.casefold() for a in self.actions)}
+            for term in terms:
+                if term.casefold() not in seen:
+                    seen.add(term.casefold())
+                    rows.append(self._term('suggestion', term))
+        rows.extend(self.pages)
+        if not rows:
+            empty = 'No matches' if self.query else 'Nothing here yet'
+            if self._pending is not None:
+                empty = 'Searching…'
+            if self.scope == 'history' and (self.browser.is_private or self.destination == 'private'):
+                empty = 'History is unavailable in private windows'
+            elif self.scope == 'spaces' and not self.query:
+                empty = 'No Spaces or pinned tabs yet'
+            elif self.scope == 'quickmarks' and not self.query:
+                empty = 'Press m on a page to save a quickmark'
+            rows.append(actions.Action('empty', empty))
+        self.model.replace(rows)
+        self.fit()
+        if self.results.verticalScrollBar().value():
+            self.results.scrollToTop()
+        if rows[0].kind != 'empty' and self.results.currentIndex().row() != 0:
+            self.select(0)
+        else:
+            self.place_actions()
+
+    def _move(self, delta):
+        items = self.model.items
+        index = self.results.currentIndex().row()
+        if index < 0:
+            return
+        index = (index + delta) % len(items)
+        self.select(index)
+
+    def _click(self, index):
+        if self._pending is not None:
+            return
+        if self.quick:
+            self._run_action(self.quick.names[index.row()])
+            return
+        item = self.model.items[index.row()]
+        if item.kind in ('recent', 'suggestion') and self._fill:
+            self.field.setText(item.title)
+            self.refresh()
+            return
+        actions.perform(self, item, 'accept')
+
+    def _request(self, name):
+        self._flush_edit()
+        if self._pending is None:
+            actions.perform(self, self.selected(), name)
+        elif name not in ('close', 'toggle_pin'):
+            # Never queue a mutation for a not-yet-visible tab. Resolve other
+            # shortcuts after any pending moves, just like an ordinary Enter.
+            if not self._moves and self.actions and name != 'menu':
+                actions.perform(self, self.actions[0], name)
+            else:
+                self._intent = name
+
+    def _search_term(self, item):
+        if item.kind in ('search', 'answer'):
+            return self.query
+        if item.kind in ('suggestion', 'recent'):
+            return item.title
+        return None
+
+    def _resolve(self, item):
+        if (term := self._search_term(item)) is not None:
+            # A completion is a literal search, even if it looks like a URL,
+            # command separator, variable, quickmark or another engine token.
+            return urlutils.fuzzy_url(f'{self.engine} {term}', force_search=True)
+        if item.kind == 'open':
+            if item.url:
+                return QUrl(item.url)
+            if item.home:
+                # Resolve the configured engine key, not its display alias.
+                return urlutils.fuzzy_url(item.home, force_search=True)
+            if not self.query:
+                return config.val.url.default_page
+            marks = objreg.get('quickmark-manager')
+            if self.query in marks.marks:
+                try:
+                    return marks.get(self.query)
+                except urlmarks.Error as exc:
+                    raise cmdutils.CommandError(str(exc)) from exc
+            return urlutils.fuzzy_url(self.query)
+        return QUrl(item.url)
+
+    def _target_url(self, item):
+        url = self._resolve(item)
+        if not tabs.destination_allowed(url):
+            raise cmdutils.CommandError('Enter a web address without credentials, a local file or a browser page.')
+        return url
+
+    def _preview(self, item):
+        target = self._target_url(item)
+        glance = self.host.findChild(Glance)
+        self.online.cancel()
+        self._previewing = True
+        self._modes.overlay_handler = None
+        self.hide()
+        if self.topbar:
+            self.topbar.set_searching(False)
+        glance.finished.connect(self._preview_finished, Qt.ConnectionType.SingleShotConnection)
+        glance.open(self._source_tab, target, from_search=True)
+
+    def _preview_finished(self, dismissed):
+        if not self.active:
+            return
+        if not dismissed or self.browser.is_shutting_down:
+            self.dismiss()
+            return
+        self._previewing = False
+        if self.topbar:
+            self.topbar.set_searching(True)
+        if self._dirty:
+            self._dirty = False
+            self.refresh(clear=True)
+        self.fit()
+        self.show()
+        self.raise_()
+        self.field.setFocus(Qt.FocusReason.OtherFocusReason)
+        self._modes.overlay_handler = self._forward
+
+    def _accept(self, item, *, destination):
+        target = self._target_url(item)
+        if (term := self._search_term(item)) is not None:
+            if (not self.browser.is_private and destination != 'private' and
+                    not term.startswith('-') and not any(s in term for s in (';;', '{', '}', '\n', '\r'))):
+                selector = '' if self.engine == 'DEFAULT' else self.engine + ' '
+                self.host.status.cmd.history.append(f':open {_HISTORY_FLAGS[destination]}{selector}{term}')
+        self.dismiss()
+        flags = {} if destination == 'here' else {destination: True}
+        self.host._command_dispatcher.openurl(target, **flags)
 
     def eventFilter(self, watched, event):
         kind = event.type()
         if watched is self.host:
             if kind == QEvent.Type.Resize:
-                self.setGeometry(self.host.rect())
                 self.fit()
+            elif kind == QEvent.Type.WindowActivate and self._profiles is not None:
+                self._profiles.refresh()
+            # Closing a Qt popup can deactivate its parent briefly, even after
+            # aboutToHide. Only a real hide ends this window's editing session.
             elif kind == QEvent.Type.Hide:
                 self.dismiss()
-        elif watched is self.field and kind == QEvent.Type.KeyPress:
-            key = event.key()
-            if key == Qt.Key.Key_Escape:
-                self.dismiss()
-            elif key in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
-                if not event.isAutoRepeat():
-                    self._accept(self.selected(), new_tab=bool(event.modifiers() & Qt.KeyboardModifier.AltModifier))
-            elif key in (Qt.Key.Key_Up, Qt.Key.Key_Down, Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
-                backwards = key in (Qt.Key.Key_Up, Qt.Key.Key_Backtab) or (
-                    key == Qt.Key.Key_Tab and event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
-                row = self.results.currentIndex().row()
-                self.select(max(row, 0) - 1 if backwards else row + 1)
-            else:
-                return False
-            return True
+        elif kind == QEvent.Type.Resize and watched is self.results.viewport():
+            self.place_actions()
+        elif kind == QEvent.Type.MouseButtonPress and watched is self.results.viewport():
+            if self._pending is not None:
+                return True
+            self._fill = event.position().x() >= watched.width() - 48
+        elif kind == QEvent.Type.KeyPress and watched is self.field:
+            return handle_key(self, event)
         return False
-
-    def _switched(self, tab):
-        if tab is not self._source:
-            self.dismiss()
-        elif not self.isHidden():
-            self.field.setFocus()
-
-    def _entered(self, mode, win_id):
-        if mode not in (KeyMode.normal, KeyMode.insert):
-            self.dismiss()
-
-    def mousePressEvent(self, event):
-        self.dismiss()
-
-    def dismiss(self):
-        if self.isHidden():
-            return
-        self._updates.stop()
-        if self._online is not None:
-            self._online.cancel()
-        self._modes.overlay_handler = None
-        self.host.removeEventFilter(self)
-        if self.field.hasFocus() and not self._browser.is_shutting_down:
-            self._browser.on_release_focus()
-        self.hide()
-        self.deleteLater()

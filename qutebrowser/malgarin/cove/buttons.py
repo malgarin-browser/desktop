@@ -140,7 +140,7 @@ class TabButton(Control):
         # Qt can route real moves to a newly opened window before its first
         # Enter event. The move starts the dwell; Leave and Hide cancel it.
         return (self.isVisible() and not self.clipped and not bar.drag and not bar.show_addresses
-                and not bar.tray.isVisible() and bar.host.isActiveWindow()
+                and not bar.searching and not bar.tray.isVisible() and bar.host.isActiveWindow()
                 and bar.host.childAt(bar.host.mapFromGlobal(self._preview_point)) is self
                 and not QApplication.activePopupWidget() and not QApplication.mouseButtons()
                 and not bar.overflow.settle.isActive() and bar.overflow.slide.state() != QVariantAnimation.State.Running
@@ -157,7 +157,7 @@ class TabButton(Control):
 
     def _hover(self):
         if (self.underMouse() and not self.selected and not self.pin and not self.tab.data.pinned
-                and not self.clipped and not self.bar.drag):
+                and not self.clipped and not self.bar.searching and not self.bar.drag):
             if self.close_button is None:
                 self.close_button = CloseButton(self.bar, self)
             self.close_button.setGeometry(self.width() - _CLOSE_SPACE + 2, (self.height() - 24) // 2, 24, 24)

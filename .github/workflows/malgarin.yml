@@ -80,6 +80,7 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_split
           tests/end2end/test_invocations.py::test_malgarin_split_picker
           tests/end2end/test_invocations.py::test_malgarin_navigation
+          tests/end2end/test_invocations.py::test_malgarin_search
           tests/end2end/test_invocations.py::test_malgarin_pages
           tests/end2end/test_invocations.py::test_malgarin_permissions
           tests/end2end/test_invocations.py::test_malgarin_glance
@@ -101,6 +102,7 @@ jobs:
           tests/unit/test_orbit_preferences.py
           tests/unit/test_orbit_sessionimport.py
           tests/unit/test_veto_download.py
+          tests/unit/test_malgarin_answers.py
           tests/unit/test_malgarin_suggestions.py
           tests/unit/test_malgarin_shortcuts.py
           tests/unit/test_malgarin_permissions.py

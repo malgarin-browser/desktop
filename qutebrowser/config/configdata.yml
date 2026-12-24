@@ -7,6 +7,18 @@ aliases:
     qa: quit
     wq: quit --save
     wqa: quit --save
+    '@duckduckgo': open @duckduckgo
+    '@google': open @google
+    '@brave': open @brave
+    '@bing': open @bing
+    '@perplexity': open @perplexity
+    '@ecosia': open @ecosia
+    '@youtube': open @youtube
+    '@github': open @github
+    '@wiki': open @wiki
+    '@reddit': open @reddit
+    '@images': open @images
+    '@maps': open @maps
   type:
     name: Dict
     keytype:
@@ -2145,6 +2157,14 @@ malgarin.hide_delay:
   default: 140
   desc: Milliseconds to keep Sidebar or Cove open after the pointer leaves.
 
+malgarin.local_result_limit:
+  type:
+    name: Int
+    minval: 0
+    maxval: 50
+  default: 0
+  desc: Maximum local results in All. Zero uses automatic limits.
+
 malgarin.online_suggestions:
   type: Bool
   default: false
@@ -2176,6 +2196,17 @@ malgarin.remember_window_geometry:
     Remember window size and position across launches and session restores.
     Turning this off clears the last saved window placement.
 
+malgarin.result_priority:
+  type:
+    name: String
+    valid_values:
+      - relevance: Best match.
+      - tab: Open tabs first.
+      - bookmark: Bookmarks first.
+      - history: History first.
+  default: relevance
+  desc: How to rank local matches in the address editor.
+
 malgarin.reveal_delay:
   type:
     name: Int
@@ -2190,6 +2221,16 @@ malgarin.reveal_on_hover:
   desc: >-
     Reveal the compact tab bar at the window edge. Turning this off does not
     prevent a brief reveal when switching tabs.
+
+malgarin.search_destination:
+  type:
+    name: String
+    valid_values:
+      - here: Current tab.
+      - tab: New tab.
+      - bg: Background tab.
+  default: here
+  desc: Where to open addresses and searches unless a destination is selected.
 
 malgarin.site_permissions:
   type:
@@ -2248,6 +2289,31 @@ malgarin.sleep_tabs:
     Visible split panes, pages with unsaved forms, active calls and downloads
     stay awake. Use `malgarin.sleep_sites` for sites with custom editors or
     other in-memory state that cannot be detected automatically.
+
+malgarin.suggest_bookmarks:
+  type: Bool
+  default: true
+  desc: Include bookmarks in All.
+
+malgarin.suggest_history:
+  type: Bool
+  default: true
+  desc: Include browsing history in All and use it for ranking outside private windows.
+
+malgarin.suggest_quickmarks:
+  type: Bool
+  default: true
+  desc: Include quickmarks in All.
+
+malgarin.suggest_recent:
+  type: Bool
+  default: true
+  desc: Show recent searches for the selected provider outside private windows.
+
+malgarin.suggest_tabs:
+  type: Bool
+  default: true
+  desc: Include open tabs and Spaces in All.
 
 malgarin.tab_bar:
   type:
@@ -2822,6 +2888,18 @@ url.open_base_url:
 url.searchengines:
   default:
     DEFAULT: https://duckduckgo.com/?q={}
+    '@duckduckgo': https://duckduckgo.com/?q={}
+    '@google': https://www.google.com/search?q={}
+    '@brave': https://search.brave.com/search?q={}
+    '@bing': https://www.bing.com/search?q={}
+    '@perplexity': https://www.perplexity.ai/search?q={}
+    '@ecosia': https://www.ecosia.org/search?q={}
+    '@youtube': https://www.youtube.com/results?search_query={}
+    '@github': https://github.com/search?q={}
+    '@wiki': https://en.wikipedia.org/wiki/Special:Search?search={}
+    '@reddit': https://www.reddit.com/search/?q={}
+    '@images': https://www.google.com/search?udm=2&q={}
+    '@maps': https://www.google.com/maps/search/?api=1&query={}
   type:
     name: Dict
     required_keys: ['DEFAULT']
@@ -3915,9 +3993,9 @@ bindings.default:
   default:
     normal:
       <Escape>: clear-keychain ;; search ;; fullscreen --leave
-      o: cmd-set-text -s :open
+      o: malgarin
       go: cmd-set-text :open {url:pretty}
-      O: cmd-set-text -s :open -t
+      O: malgarin --tab
       gO: cmd-set-text :open -t -r {url:pretty}
       xo: cmd-set-text -s :open -b
       xO: cmd-set-text :open -b -r {url:pretty}
@@ -4034,8 +4112,8 @@ bindings.default:
       wp: open -w -- {clipboard}
       wP: open -w -- {primary}
       m: quickmark-save
-      b: cmd-set-text -s :quickmark-load
-      B: cmd-set-text -s :quickmark-load -t
+      b: malgarin --quickmarks
+      B: malgarin --quickmarks --tab
       wb: cmd-set-text -s :quickmark-load -w
       M: bookmark-add
       gb: cmd-set-text -s :bookmark-load

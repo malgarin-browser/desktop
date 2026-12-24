@@ -37,6 +37,9 @@ def _plain_search(query: str) -> bool:
     """Accept less than :open, without doing DNS lookups on typed text."""
     if not 3 <= len(query) <= 96 or _SENSITIVE.search(query):
         return False
+    # Don't send partial city names while typing an offline clock query.
+    if query.casefold().startswith('time in '):
+        return False
     words = query.split(' ')
     if not words[0].isalpha() or any(
             not (word.isalpha() and len(word) <= 20 or re.fullmatch(r'(?:19|20)[0-9]{2}', word))

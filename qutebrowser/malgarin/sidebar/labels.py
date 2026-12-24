@@ -88,7 +88,7 @@ def paint_logo(painter, box, icon):
 
 
 @lru_cache(maxsize=8)
-def _neutral_mark(local_file, ink):
+def neutral_mark(local_file, ink):
     """A document or globe, never an invented brand or a title initial."""
     pixmap = QPixmap(64, 64)
     pixmap.fill(Qt.GlobalColor.transparent)
@@ -131,7 +131,7 @@ def tab_address(tab):
 _marks = OrderedDict()
 
 
-def _site_mark(icon):
+def site_mark(icon):
     key = icon.cacheKey()
     if key in _marks:
         _marks.move_to_end(key)
@@ -178,11 +178,11 @@ def tab_logo(tab, ink):
     # The native DocumentIcon owns the current page's icon, including on restore.
     icon = tab.icon()
     if not icon.isNull():
-        return _site_mark(icon)
+        return site_mark(icon)
     url = tab_url(tab)
     if url.scheme() in ('qute', 'about') or url.isEmpty():
         return QGuiApplication.windowIcon()
-    return _neutral_mark(url.isLocalFile(), ink.text)
+    return neutral_mark(url.isLocalFile(), ink.text)
 
 
 def title(strip, index):

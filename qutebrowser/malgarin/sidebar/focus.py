@@ -10,7 +10,7 @@ from qutebrowser.qt.widgets import QApplication
 
 from qutebrowser.keyinput import modeman
 from qutebrowser.malgarin.spaces import Space
-from qutebrowser.utils import objreg, usertypes
+from qutebrowser.utils import usertypes
 
 
 class RailBookmark:
@@ -90,7 +90,7 @@ class FolderFocus(QObject):
         if (watched is not window.windowHandle() or self._manager.mode != usertypes.KeyMode.normal
                 or event.key() != Qt.Key.Key_Escape or event.modifiers() != Qt.KeyboardModifier.NoModifier
                 or QApplication.activePopupWidget() is not None or self.strip.spaces.marked
-                or objreg.get('malgarin-glance', scope='window', window=window.win_id).preview is not None):
+                or self._manager.overlay_handler is not None):
             return False
         event.accept()
         if kind == QEvent.Type.KeyPress and not event.isAutoRepeat():

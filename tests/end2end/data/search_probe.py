@@ -1,0 +1,281 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""Drive the original search interactions on real WebEngine pages and local data."""
+
+import os
+from time import monotonic
+from urllib.parse import parse_qs, urlsplit
+
+from qutebrowser.qt import sip
+from qutebrowser.qt.core import Qt, QTimer, QUrl
+from qutebrowser.qt.network import QHostAddress, QTcpServer
+from qutebrowser.qt.test import QTest
+from qutebrowser.qt.webenginewidgets import QWebEngineView
+from qutebrowser.qt.widgets import QWidget
+
+from qutebrowser.browser import history
+from qutebrowser.commands.runners import CommandRunner
+from qutebrowser.config import config
+from qutebrowser.mainwindow.mainwindow import MainWindow
+from qutebrowser.malgarin.glance import Glance
+from qutebrowser.malgarin.splits import SplitController
+from qutebrowser.misc import objects, quitter
+from qutebrowser.utils import objreg
+
+
+host, = objreg.window_registry.values()
+browser = host.tabbed_browser
+tabs = browser.widget
+run = CommandRunner(host.win_id).run
+base = os.environ['MALGARIN_TARGET']
+key, mod = Qt.Key, Qt.KeyboardModifier
+ctrl, shift, alt = mod.ControlModifier, mod.ShiftModifier, mod.AltModifier
+left = Qt.MouseButton.LeftButton
+clip = objects.qapp.clipboard()
+
+
+def until(condition, reason):
+    deadline = monotonic() + 4
+    while not condition():
+        assert monotonic() < deadline, reason
+        QTest.qWait(10)
+
+
+def press(k, mods=mod.NoModifier, window=host):
+    QTest.keyClick(window.windowHandle(), k, mods)
+
+
+def editor(window=host):
+    panel, = (p for p in window.findChildren(QWidget, 'malgarin-navigation') if p.isVisible())
+    until(panel.field.hasFocus, 'No keyboard focus in the editor')
+    return panel
+
+
+def query(text, *, shortcut=key.Key_O, mods=mod.NoModifier):
+    press(shortcut, mods)
+    panel = editor()
+    QTest.keyClicks(panel.field, text)
+    until(lambda: panel._pending is None, text)
+    return panel
+
+
+def click(widget):
+    point = widget.mapTo(host, widget.rect().center())
+    assert host.childAt(point) is widget, (widget, host.childAt(point))
+    QTest.mouseClick(host.windowHandle(), left, pos=point)
+
+
+def choose(label):
+    menu = objects.qapp.activePopupWidget()
+    assert menu and QTest.qWaitForWindowExposed(menu)
+    action, = (a for a in menu.actions() if a.text() == label)
+    QTest.mouseClick(menu.windowHandle(), left, pos=menu.actionGeometry(action).center())
+    objects.qapp.processEvents()
+
+
+def pick(panel, label):
+    click(panel.actions_button)
+    row, = (i for i, item in enumerate(panel.model.items) if item.label == label)
+    view = panel.results
+    index = panel.model.index(row, 0)
+    view.scrollTo(index)
+    pos = view.viewport().mapTo(host, view.visualRect(index).center())
+    QTest.mouseClick(host.windowHandle(), left, pos=pos)
+
+
+def controls(home, server):
+    card = host._tab_area.cove._buttons[home, False]
+    click(card)
+    panel = editor()
+    assert panel.field.selectedText() == base
+    press(key.Key_Escape)
+    view = home.findChild(QWebEngineView)
+    until(lambda: view.isAncestorOf(objects.qapp.focusWidget()) or view.hasFocus(), 'No page focus')
+    panel = query('@gi')
+    assert panel.selected().title == '@github'
+    press(key.Key_Tab)
+    QTest.keyClicks(panel.field, 'C++ & Qt')
+    assert panel.engine_button.text() == 'GitHub'
+    url = panel._target_url(panel.selected()).toString(QUrl.ComponentFormattingOption.FullyEncoded)
+    assert parse_qs(urlsplit(url).query) == {'q': ['C++ & Qt']}
+    press(key.Key_E, alt)
+    choose('Google')
+    assert panel.engine_button.text() == 'Google' and panel.field.text() == 'C++ & Qt'
+    assert panel._target_url(panel.selected()).host() == 'www.google.com'
+    assert not server.hasPendingConnections()
+    press(key.Key_Escape)
+    panel = query('125 * 48', shortcut=key.Key_L, mods=ctrl)
+    assert panel.selected().title == '6,000' and panel.model.items[1].kind == 'search'
+    press(key.Key_Return)
+    assert clip.text() == '6000' and tabs.currentWidget() is home
+    panel = query('#89e8d6')
+    view = panel.results
+    pos = view.viewport().mapTo(host, view.visualRect(view.currentIndex()).center())
+    QTest.mouseClick(host.windowHandle(), left, pos=pos)
+    assert clip.text() == 'rgb(137, 232, 214)'
+    panel = query('@profiles main')
+    assert panel.selected().profile.shortcut == 'main'
+    press(key.Key_Escape)
+    panel = query('@tabs test')
+    assert panel.selected().tab is home
+    press(key.Key_Escape)
+    print('Editor: Cove, shortcuts, providers, answers and focus')
+
+
+def actions(home):
+    marks = objreg.get('quickmark-manager')
+    signed = base + '?utm_source=frost&sig=a%2Fb%2Bz&part=1&part=2#north'
+    marks.quickmark_add(signed, 'Map')
+    marks.quickmark_add(base + '#other', 'map')
+    panel = query('Map', shortcut=key.Key_B)
+    assert panel.selected().title == 'Map'
+    press(key.Key_C, ctrl | shift)
+    assert clip.text() == signed
+    press(key.Key_Return)
+    until(lambda: home.url() == QUrl(signed), 'Changed the signed quickmark')
+    books = objreg.get('bookmark-manager')
+    tracked = base + '?utm_source=frost&id=1&id=2#notes'
+    books.add(QUrl(tracked), 'Polar observations')
+    panel = query('@bookmarks polar')
+    press(key.Key_C, ctrl | shift)
+    assert clip.text() == base + '?id=1&id=2#notes'
+    pick(panel, 'Copy original link')
+    assert clip.text() == tracked
+    pick(panel, 'Preview in Glance')
+    glance = host.findChild(Glance)
+    until(lambda: glance.preview is not None and glance.preview.url() == QUrl(tracked), 'Wrong preview')
+    assert not panel.isVisible() and tabs.count() == 1
+    press(key.Key_Escape)
+    until(panel.field.hasFocus, 'Escape lost the edited query')
+    assert panel.selected().url == tracked and tabs.currentWidget() is home
+    press(key.Key_Return, alt)
+    splits = host.findChild(SplitController)
+    until(lambda: splits.partner(home) and splits.partner(home).url() == QUrl(tracked), 'Wrong split')
+    run('split-separate')
+    tabs.setCurrentWidget(home)
+    panel = query(base + '#survivor')
+    press(key.Key_Return, alt)
+    until(lambda: tabs.currentWidget().url().fragment() == 'survivor', 'Alt+Enter missed new tab')
+    survivor = tabs.currentWidget()
+    tabs.setCurrentWidget(home)
+    panel = query('@tabs survivor')
+    assert panel.selected().tab is survivor
+    tabs.tabBar().moveTab(tabs.indexOf(survivor), 0)
+    press(key.Key_Return)
+    assert tabs.currentWidget() is survivor
+    tabs.setCurrentWidget(home)
+    panel = query('@tabs survivor')
+    press(key.Key_K, ctrl)
+    assert panel.back_button.isVisible()
+    browser.close_tab(survivor, add_undo=False)
+    remaining = list(browser.widgets())
+    press(key.Key_W, ctrl)
+    assert remaining == list(browser.widgets()) and not panel.selected()
+    press(key.Key_Escape)
+    engines = dict(config.val.url.searchengines, docs=base + '?q={}')
+    config.instance.set_obj('url.searchengines', engines)
+    panel = query('@docs polar lights ;; tab-close')
+    press(key.Key_Return, ctrl)
+    until(lambda: any(parse_qs(urlsplit(t.url().toString()).query).get('q') == ['polar lights ;; tab-close']
+                      for t in browser.widgets()), 'Result was not a literal search')
+    assert tabs.currentWidget() is home and tabs.count() == len(remaining) + 1
+    print('Actions: literal links, split, Glance, reordered and closed tabs')
+
+
+def privacy(server):
+    panel = query('garden plants')
+    config.instance.set_obj('malgarin.online_suggestions', True)
+    press(key.Key_E, alt)
+    QTest.qWait(400)
+    assert not server.hasPendingConnections(), 'Opening a picker disclosed the existing input'
+    choose('DuckDuckGo')
+    press(key.Key_D, alt)
+    choose('Private window')
+    panel.field.selectAll()
+    QTest.keyClicks(panel.field, 'winter garden')
+    QTest.qWait(400)
+    assert not server.hasPendingConnections() and panel.destination == 'private'
+    press(key.Key_Return, alt)
+    assert panel.field.hasFocus(), 'Private destination overridden by a shortcut'
+    press(key.Key_Escape)
+    private = MainWindow(private=True)
+    private.tabbed_browser.tabopen(QUrl('about:blank'))
+    private.show()
+    objects.qapp.setActiveWindow(private)
+    CommandRunner(private.win_id).run('malgarin')
+    other = editor(private)
+    QTest.keyClicks(other.field, 'autumn leaves')
+    QTest.qWait(400)
+    assert not server.hasPendingConnections()
+    press(key.Key_4, ctrl, private)
+    assert not other.selected() and 'private' in other.model.items[0].title
+    private.close()
+    until(lambda: sip.isdeleted(private), 'Private shutdown')
+    objects.qapp.setActiveWindow(host)
+    query('garden tools')
+    until(server.hasPendingConnections, 'Opted-in public edit did not reach loopback')
+    peer = server.nextPendingConnection()
+    until(lambda: peer.bytesAvailable() > 0, 'Missing public request')
+    assert bytes(peer.readAll()).startswith(b'GET /?q=garden%20tools ')
+    press(key.Key_Escape)
+    config.instance.set_obj('malgarin.online_suggestions', False)
+
+
+def ranking():
+    visits = history.web_history
+    for i in range(270):
+        visits.add_url(QUrl(base + f'?entry={i}'), f'Field almanac {i}')
+    visits.add_url(QUrl(base + '#winner'), 'Almanac')
+    visits.add_url(QUrl(base + '#unrelated'), 'Former eclipse')
+    panel = query('@history eclipse')
+    until(lambda: panel.selected() and panel.selected().title == 'Former eclipse', 'Index not ready')
+    # Dispatch a real background lookup and supersede it before Qt can
+    # deliver its result. A stale publication must not move the selection.
+    panel.field.selectAll()
+    QTest.keyClicks(panel.field, 'former missing eclipse')
+    panel._flush_edit()
+    for term in ('cinder', 'retreat', 'almanac'):
+        panel.field.selectAll()
+        QTest.keyClicks(panel.field, term)
+    until(lambda: panel._pending is None and panel.selected() and panel.selected().title == 'Almanac',
+          'An older completion won')
+    assert all('almanac' in item.title.casefold() for item in panel.pages)
+    objreg.get('bookmark-manager').add(QUrl(base + '#guide'), 'Almanac guide')
+    press(key.Key_1, ctrl)
+    config.instance.set_obj('malgarin.local_result_limit', 5)
+    config.instance.set_obj('malgarin.result_priority', 'bookmark')
+    until(lambda: panel._pending is None and len(panel.pages) == 5, 'Result limit ignored')
+    assert panel.pages[0].title == 'Almanac guide'
+    press(key.Key_4, ctrl)
+    panel.field.selectAll()
+    QTest.keyClicks(panel.field, 'field')
+    panel._flush_edit()
+    press(key.Key_Escape)
+    until(lambda: sip.isdeleted(panel), 'Pending results kept a dismissed editor alive')
+    query('10 km to miles')
+    press(key.Key_Return)
+    assert clip.text() == '6.214 miles'
+    print('Search: private input, rapid edits, ranking and cancellation')
+
+
+def exercise():
+    host.resize(1150, 740)
+    objects.qapp.setActiveWindow(host)
+    home = tabs.currentWidget()
+    until(lambda: home.title() == 'Test title' and not home.findChild(QWebEngineView).page().isLoading(),
+          'Start page did not load')
+    server = QTcpServer(host)
+    assert server.listen(QHostAddress.SpecialAddress.LocalHost, 0)
+    # config-source unloads modules first imported while sourcing. Install
+    # loopback endpoints on the same lazy module that the running editor sees.
+    from qutebrowser.malgarin.suggestions import _ENDPOINTS
+    for template in _ENDPOINTS:
+        _ENDPOINTS[template] = f'http://127.0.0.1:{server.serverPort()}/?q='
+    controls(home, server)
+    actions(home)
+    privacy(server)
+    ranking()
+    quitter.quit_()
+
+
+QTimer.singleShot(0, exercise)

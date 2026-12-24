@@ -13,6 +13,7 @@ from qutebrowser.mainwindow import mainwindow
 from qutebrowser.malgarin import closed, desktoptheme, loading, motion, palette, status, workspace
 from qutebrowser.malgarin.glance import Glance
 from qutebrowser.malgarin.orbit.registry import Registry
+from qutebrowser.malgarin.search.sources import Library
 from qutebrowser.malgarin.spacecommands import SpaceCommands
 from qutebrowser.malgarin.splitcommands import SplitCommands
 from qutebrowser.malgarin.trails import TrailCommands
@@ -34,6 +35,8 @@ class Profile(QObject):
         super().__init__(application)
         self.settings = settings
         self.orbit = Registry()
+        self.library = Library(self)
+        application.aboutToQuit.connect(self.library.dispose)
         self.motion = motion.DesktopMotion(application)
         self._desktop = desktoptheme.DesktopTheme(self)
         self._desktop.changed.connect(self._update_palette)
@@ -97,6 +100,7 @@ class Profile(QObject):
     def _on_new_window(self, window: mainwindow.MainWindow) -> None:
         if window.is_private:
             log.private_window_opened()
+        self.library.install(window)
         controller = MalgarinWindow(window, self)
         objreg.register('malgarin-window', controller, scope='window', window=window.win_id)
         window._tab_area.install_motion(self)
