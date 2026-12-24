@@ -72,6 +72,8 @@ class EdgeReveal(QObject):
             self._bounds = bounds
             self._rail.resize(bounds.size())
             self._place(self._progress)
+        elif self._area.cove is not None:
+            self._area.cove.reveal_progress = 1.
 
     def _inside(self, point, width):
         if self._edge == 'top':
@@ -87,6 +89,7 @@ class EdgeReveal(QObject):
         self._progress = progress
         pos = self._bounds.topLeft()
         if self._edge == 'top':
+            self._area.cove.reveal_progress = progress
             pos.setY(pos.y() - round(self._bounds.height() * (1 - progress)))
         else:
             offset = round(self._bounds.width() * (1 - progress))
@@ -115,6 +118,20 @@ class EdgeReveal(QObject):
                 self._rail.show()
             self._glide.start()
 
+    def reveal_top(self):
+        """Reveal for keyboard input without changing the saved dock mode."""
+        if self._edge != 'top':
+            return False
+        self._enter.stop()
+        self._slide(True)
+        if not self._held:
+            self._leave.start(config.val.tabs.show_switching_delay)
+        return True
+
+    def release_top(self):
+        if self._edge == 'top' and not self._held:
+            self._leave.start(config.val.malgarin.hide_delay)
+
     def switched(self):
         if self._edge is not None and not self._held:
             self._slide(True)
@@ -135,6 +152,13 @@ class EdgeReveal(QObject):
             self._leave.start(config.val.malgarin.hide_delay)
 
     def _dismiss(self):
+        if self._edge == 'top':
+            cove = self._area.cove
+            if cove.tray.isVisible() or cove.show_addresses or cove.drag:
+                # The pointer already left. Release as soon as the tray or
+                # modifier does, even if the pointer stays over the document.
+                self._held = False
+                return
         popup = QApplication.activePopupWidget()
         if popup is not None:
             popup.installEventFilter(self)

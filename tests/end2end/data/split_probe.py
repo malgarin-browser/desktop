@@ -49,9 +49,16 @@ def pair(label, active, ratio=0.35):
     stack = a.parentWidget()
     handle = stack.findChild(SplitHandle)
     rect = stack.contentsRect()
-    cells = [tab for tab in browser.widgets() if strip.tab_rect(widget.indexOf(tab)).isValid()]
+    if strip.sidebar:
+        cells = [tab for tab in browser.widgets() if strip.tab_rect(widget.indexOf(tab)).isValid()]
+        projected = cells == [active, b]
+    else:
+        # Cove keeps both halves next to each other; Sidebar shows the active one.
+        bar = window._tab_area.cove
+        projected = all((tab, False) in bar._buttons and bar._buttons[tab, False].isVisible()
+                        for tab in (a, c, b)) and bar._buttons[active, False].selected
     print(label, 'Sidebar' if strip.sidebar else 'Cove', focused(active), live([a, c, b]),
-          cells == [active, b],
+          projected,
           a.isVisible() and c.isVisible() and not b.isVisible() and handle.isVisible(),
           a.x() == rect.left() and c.x() - a.geometry().right() == 8 and
           c.geometry().right() == rect.right() and a.y() == c.y() == rect.top() + 2 and

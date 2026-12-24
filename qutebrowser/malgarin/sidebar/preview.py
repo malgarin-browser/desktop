@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""The Sidebar's non-interactive, metadata-only tab and folded Space previews."""
+"""One hover surface per window: side callouts and Cove's drop-down preview."""
 
-from qutebrowser.qt.core import QPoint, QRect, QRectF, Qt
-from qutebrowser.qt.gui import QColor, QFontMetrics, QPainter, QPen, QTextLayout, QTextOption
+from qutebrowser.qt.core import QEvent, QPoint, QRect, QRectF, Qt, QTimer
+from qutebrowser.qt.gui import QColor, QFontMetrics, QPainter, QPainterPath, QPen, QTextLayout, QTextOption
 from qutebrowser.qt.widgets import QGraphicsDropShadowEffect, QWidget
 
+from qutebrowser.config import config
+from qutebrowser.misc import objects
 from qutebrowser.malgarin import closed, icons, typography
 from qutebrowser.malgarin.sidebar import labels
 from qutebrowser.malgarin.sidebar.section_widgets import paint_callout
@@ -27,7 +29,7 @@ def _peek_location(url):
 
 class TabPreview(QWidget):
 
-    """One window child. Never render, show or capture a page for a peek."""
+    """Only reuse Cove's existing thumbnails. Never capture a page for a peek."""
 
     _PAD = 14
     _TIP = 8
@@ -39,7 +41,70 @@ class TabPreview(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self._strip = strip
+        self.top_button = None
+        self._delay = QTimer(self)
+        self._delay.setSingleShot(True)
+        self._delay.timeout.connect(self._reveal_top)
         self.hide()
+
+    def hover_top(self, button):
+        if button is self.top_button or not config.val.tabs.tooltips or not button.can_preview():
+            return
+        self.dismiss()
+        self.top_button = button
+        objects.qapp.installEventFilter(self)
+        self._delay.start(config.val.malgarin.preview_delay)
+
+    def eventFilter(self, watched, event):
+        kind = event.type()
+        if (kind in (QEvent.Type.MouseButtonPress, QEvent.Type.MouseButtonDblClick,
+                     QEvent.Type.Wheel, QEvent.Type.DragEnter)
+                or (kind in (QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress)
+                    and event.key() == Qt.Key.Key_Escape)):
+            self.dismiss()
+        elif kind == QEvent.Type.MouseMove and watched is self.window().windowHandle():
+            button = self.top_button
+            if not button.rect().contains(button.mapFromGlobal(event.globalPosition().toPoint())):
+                self.dismiss()
+        return False
+
+    def dismiss(self):
+        if self.top_button is not None:
+            self._delay.stop()
+            objects.qapp.removeEventFilter(self)
+            self.top_button = None
+            self.hide()
+
+    def refresh_content(self, index=None):
+        if (self.top_button and self.isVisible() and not self._delay.isActive() and
+                (index is None or self._strip._tabs.widget(index) is self.top_button.tab)):
+            self._delay.start(0)
+
+    def _reveal_top(self):
+        button = self.top_button
+        window = self.window()
+        area = window.rect().adjusted(9, 9, -9, -9)
+        self._heading = typography.font(15, 600)
+        self._detail = typography.font(13)
+        self._line = max(20, QFontMetrics(self._heading, self).height())
+        top = button.bar.mapTo(window, QPoint(0, button.bar.height())).y()
+        room = area.bottom() - top + 1
+        if not button.can_preview() or not config.val.tabs.tooltips or area.width() < 160 or room < 28 + 2 * self._line:
+            self.dismiss()
+            return
+        self._rows = None
+        width, height = self._prepare_tab(self._strip._tabs.indexOf(button.tab), area.width(), room)
+        self._caption = height
+        if button.preview_image() is not None:
+            wide = min(area.width(), max(290, width))
+            if height + wide // 2 <= room:
+                width, height = wide, height + wide // 2
+        center = button.mapTo(window, button.rect().center()).x()
+        x = max(area.left(), min(center - width // 2, area.right() - width + 1))
+        self.setGeometry(x, top, width, height)
+        self.show()
+        self.raise_()
+        self.update()
 
     def present(self, slot, pos):
         """Place beside the actual visible row, or beside the folded count badge."""
@@ -163,13 +228,34 @@ class TabPreview(QWidget):
         tail = data[cut:].decode('utf-16-le').lstrip()
         return first, metrics.elidedText(tail, Qt.TextElideMode.ElideRight, width)
 
+    def _paint_top(self, p, ink):
+        p.setBrush(QColor(ink.top))
+        p.setPen(QColor(ink.rim))
+        p.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), 16, 16)
+        if self.height() == self._caption:
+            return
+        image = self.top_button.preview_image()
+        if image is not None:
+            rect = self.rect().adjusted(8, self._caption, -8, -8)
+            clip = QPainterPath()
+            clip.addRoundedRect(QRectF(rect), 10, 10)
+            p.save()
+            p.setClipPath(clip)
+            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            p.drawPixmap(rect, image)
+            p.restore()
+
     def _paint_tab(self, p, ink):
-        width = self.width() - self._TIP
-        if self._points_left:
-            p.translate(self._TIP, 0)
-        paint_callout(p, width, self.height(), self._anchor_y, self._points_left, ink)
+        if self.top_button is not None:
+            width, caption = self.width(), self._caption
+            self._paint_top(p, ink)
+        else:
+            width, caption = self.width() - self._TIP, self.height()
+            if self._points_left:
+                p.translate(self._TIP, 0)
+            paint_callout(p, width, caption, self._anchor_y, self._points_left, ink)
         if self._logo is not None:
-            labels.paint_logo(p, QRect(16, self.height() // 2 - 12, 24, 24), self._logo)
+            labels.paint_logo(p, QRect(16, caption // 2 - 12, 24, 24), self._logo)
 
         row = QRect(self._text_x, 13, width - 16 - self._text_x, self._line)
         p.setPen(QColor(ink.text))

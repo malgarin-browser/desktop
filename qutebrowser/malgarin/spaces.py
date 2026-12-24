@@ -363,6 +363,17 @@ class Spaces(QObject):
         if source.data.pinned:
             self._apply({tab: (True, self.group(source))})
 
+    def set_pinned(self, tab, pinned):
+        """Pin or unpin a card and its coupled pane in a single undo step."""
+        return self._move(tuple(self._with_partners((tab,))), pinned, None)
+
+    def pin_indices(self):
+        """Native order shared by :pinned-tab-focus and the Alt keycaps."""
+        for index in range(self.tabs.count()):
+            tab = self.tabs.widget(index)
+            if tab.data.pinned and self.splits.rail_visible(tab):
+                yield index
+
     def file(self, tabs, destination: Optional[Space]):
         if tabs is self.marked:
             return self.batch('file' if destination is not None else 'unfile', destination)

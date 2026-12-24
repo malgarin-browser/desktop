@@ -37,6 +37,8 @@ def groups():
 
 
 def center(name):
+    if not strip.sidebar:
+        return window._tab_area.cove._buttons[tabs[name], tabs[name].data.pinned].geometry().center()
     point = strip.tab_rect(widget.indexOf(tabs[name])).center()
     if not viewport.visibleRegion().contains(point):
         print('Offscreen:', name)
@@ -57,8 +59,13 @@ def check_spacing():
     for density in ('compact', 'comfortable', 'spacious'):
         config.instance.set_str('malgarin.density', density)
         objects.qapp.processEvents()
-        rect = strip.tab_rect(current)
-        assert viewport.visibleRegion().contains(rect.center())
+        if strip.sidebar:
+            rect = strip.tab_rect(current)
+            assert viewport.visibleRegion().contains(rect.center())
+        else:
+            cove = window._tab_area.cove
+            rect = cove._buttons[widget.currentWidget(), False].geometry()
+            assert cove.visibleRegion().contains(rect.center())
         heights.append(rect.height())
     assert heights == [heights[1] - 6, heights[1], heights[1] + 6], heights
     config.instance.unset('malgarin.density')
@@ -122,18 +129,19 @@ def switch():
 
 
 def edges(side, wrong, correct, middle):
-    closed = not strip.isVisible()
+    surface = strip if strip.sidebar else window._tab_area.cove
+    closed = not surface.isVisible()
     QTest.mouseMove(window.windowHandle(), wrong)
     QTest.qWait(100)  # Observe the wrong edge beyond the 40 ms reveal delay.
-    inert = not strip.isVisible()
+    inert = not surface.isVisible()
     states = []
     for point, expected in ((correct, True), (middle, False)):
         QTest.mouseMove(window.windowHandle(), point)
         for _ in range(100):
-            if strip.isVisible() == expected:
+            if surface.isVisible() == expected:
                 break
             QTest.qWait(10)
-        states.append(strip.isVisible())
+        states.append(surface.isVisible())
     print(f'Edge {side}:', closed, inert, *states)
 
 

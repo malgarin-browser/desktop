@@ -184,21 +184,19 @@ class StationControls(QObject):
         space = self._order[n - 1]
         return space.parent if strip.header_rect(space).bottom() >= seam else space
 
+    def dismiss(self):
+        self.cancel_press()
+        if self.menu is not None:
+            self.menu.close()
+
     def place(self):
         strip = self.strip
-        if strip.sidebar:
-            cabinet = strip.cabinet_rect()
-            self.footer.place()
-            if strip.spaces.focus_root is None:
-                self.tabs.place(cabinet.isEmpty())
-            else:
-                self.tabs.hide()
+        cabinet = strip.cabinet_rect()
+        self.footer.place()
+        if strip.spaces.focus_root is None:
+            self.tabs.place(cabinet.isEmpty())
         else:
-            cabinet = QRect()
             self.tabs.hide()
-            self.footer.hide()
-            if self.menu is not None:
-                self.menu.close()
         if cabinet.isEmpty():
             if self.face is not None:
                 self._key = self.face = self._headers = None

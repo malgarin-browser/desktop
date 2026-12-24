@@ -155,6 +155,14 @@ class MalgarinWindow(QObject):
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
     def malgarin_tab_search(self) -> None:
         """Switch to an open tab in this window by title, address or Space path."""
+        area = self._window._tab_area
+        if area.reveal_cove():
+            self._prepare_overlay()
+            tray = area.cove.tray
+            if not tray.isVisible() or tray.pins:
+                tray.toggle()
+            tray.focus_search()
+            return
         self._navigate('tabs')
 
     def _prepare_overlay(self) -> None:
@@ -177,6 +185,8 @@ class MalgarinWindow(QObject):
     def _navigate(self, scope: str, *, edit: bool = False, tab: bool = False) -> None:
         from qutebrowser.malgarin.navigation import Navigation
 
+        if self._window._tab_area.cove is not None:
+            self._window._tab_area.cove.tray.dismiss()
         self._prepare_overlay()
         Navigation(self._window, scope, edit=edit, tab=tab)
 

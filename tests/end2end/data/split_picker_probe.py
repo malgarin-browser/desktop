@@ -9,7 +9,6 @@ from time import monotonic
 from qutebrowser.qt.core import QPoint, Qt, QTimer, QUrl
 from qutebrowser.qt.test import QSignalSpy, QTest
 from qutebrowser.qt.webenginewidgets import QWebEngineView
-from qutebrowser.qt.widgets import QToolButton
 
 from qutebrowser.api import cmdutils
 from qutebrowser.commands.runners import CommandRunner
@@ -82,9 +81,14 @@ def picker():
 
 
 def menu_item(label):
-    button, = (b for b in window.findChildren(QToolButton) if b.accessibleName() == 'Split view')
+    button = window._tab_area.cove.more
     assert button.isVisible()
     QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+    panel = objects.qapp.activePopupWidget()
+    assert QTest.qWaitForWindowExposed(panel)
+    split, = (action for action in panel.actions() if action.text() == 'Split view')
+    QTest.mouseClick(panel.windowHandle(), Qt.MouseButton.LeftButton,
+                     pos=panel.actionGeometry(split).center())
     menu = objects.qapp.activePopupWidget()
     assert QTest.qWaitForWindowExposed(menu)
     assert all('Archive reference' not in action.text() for action in menu.actions())

@@ -70,9 +70,9 @@ class ChromeEdgeShadow(QWidget):
         depth = 10
         if self._rail:
             if config.val.malgarin.tab_bar == 'top':
-                edge = 'bottom'
-            else:
-                edge = 'left' if config.instance.get_str('tabs.position') == 'right' else 'right'
+                self.hide()  # Cove paints the shadow of each floating capsule.
+                return
+            edge = 'left' if config.instance.get_str('tabs.position') == 'right' else 'right'
         else:
             edge = 'bottom' if config.val.statusbar.position == 'top' else 'top'
         if edge == 'right':

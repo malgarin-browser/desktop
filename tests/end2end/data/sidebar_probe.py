@@ -121,6 +121,7 @@ def exercise():
     objects.qapp.processEvents()
     assert view.devicePixelRatioF() == int(os.environ['QT_SCALE_FACTOR'])
     current = tabs.currentWidget()
+    until(lambda: current.url().isValid() and not current.findChild(QWebEngineView).page().isLoading())
     edges(current, [])
     QTest.mouseClick(view, left, pos=rect(current).center())
     field, = (w for w in window.findChildren(QLineEdit, 'navigation-input') if w.isVisible())
