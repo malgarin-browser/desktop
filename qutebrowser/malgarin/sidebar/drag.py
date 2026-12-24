@@ -7,11 +7,13 @@ from qutebrowser.qt.core import QElapsedTimer, QEvent, QObject, QPoint, QRect, Q
 from qutebrowser.qt.gui import QColor, QGuiApplication
 from qutebrowser.qt.widgets import QWidget
 
+from qutebrowser.api import cmdutils
 from qutebrowser.malgarin.sidebar import cards, drag_layout
 from qutebrowser.malgarin.sidebar.drag_visuals import (
     DragChip, FilingGap, drag_motion, paint_drop_mark,
 )
 from qutebrowser.malgarin.spaces import Space
+from qutebrowser.utils import message
 
 
 _SPRING_MS = 650
@@ -105,7 +107,7 @@ class RailDrag(QObject):
                 self.cancel()
         return False
 
-    def cancel(self):
+    def cancel(self, *, committed=False):
         if self._chip is not None:
             self._chip.stop()
         if self.lifted is not None:
@@ -125,9 +127,18 @@ class RailDrag(QObject):
         self._gap.close_gap()
         self._slide.stop()
         self._offsets = self._destinations = self._origins = {}
+        strip = self.strip
+        if not committed:
+            strip.follow_current = False
+            strip.page = self._start_page
         if self.previewed:
             self.previewed.clear()
-            self.strip.reflow(dragging=True)
+            strip.reflow(dragging=True)
+        elif not committed and strip.bands and strip.bands.page != strip.page:
+            strip.reflow(dragging=True)
+        if not committed:
+            strip.rail.spring.jump(self._start_offset)
+            strip.follow_current = self._follow
         self._view.update()
 
     def _source(self):
@@ -151,6 +162,9 @@ class RailDrag(QObject):
             if not self._past_threshold(pos):
                 return
             self.active = True
+            strip = self.strip
+            self._start_page, self._start_offset = strip.page, strip.rail.offset
+            self._follow, strip.follow_current = strip.follow_current, False
             if self._chip is None:
                 self._chip = DragChip(self)
             self._cursor = self._view.cursor()
@@ -296,13 +310,17 @@ class RailDrag(QObject):
         animate = self.lifted is not None and strip.profile.motion.enabled and slot.mark in ('tile', 'row')
         opened = [node for node in slot.group.ancestors() if node in self.previewed] if slot.group else ()
         # End the gesture before native tabMoved / Spaces.changed cause a reflow.
-        self.cancel()
-        for node in reversed(opened):
-            strip.spaces.toggle(node)
-        drag_layout.commit(strip, tab, slot)
+        self.cancel(committed=True)
+        try:
+            changed = drag_layout.commit(strip, tab, slot)
+        except cmdutils.CommandError as exc:
+            message.error(str(exc))
+            return True
+        if changed and opened:
+            strip.spaces.accept_preview(opened)
         if slot.mark == 'tile' and strip.pages > 1:
-            page = strip._pins.index(strip._tabs.indexOf(tab)) // strip.capacity
-            if page != strip.page:
+            page = strip.bands.page_for(strip._tabs.indexOf(tab))
+            if page is not None and page != strip.page:
                 strip.turn_page(page - strip.page)
         if animate:
             self._chip.land(tab)

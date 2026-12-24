@@ -3927,6 +3927,14 @@ bindings.default:
       <Ctrl-,>: open -t qute://settings/
       <Ctrl-Shift-K>: open -t qute://bindings/
       <F1>: help -t
+      ",a": sounding-tabs
+      ",fr": cmd-set-text -s :space-rename
+      ",fm": cmd-set-text -s :space-move
+      ",ff": cmd-set-text -s :space-focus
+      ",ft": space-mark
+      ",fb": space-file-picker
+      ",fl": space-unfile
+      ",fu": space-unpin
       ",b": open -t qute://bookmarks/
       ",h": open -t qute://history/
       ",m": malgarin-theme

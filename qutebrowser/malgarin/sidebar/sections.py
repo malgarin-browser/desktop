@@ -19,7 +19,7 @@ _Stop = namedtuple('_Stop', 'space label x width')
 _DISCLOSURE = 20
 
 
-def _station_layout(width, space, right):
+def _station_layout(width, space, focus, right):
     """Keep the leaf and the fitting suffix of its ancestors, with their identities."""
     root_font = typography.font(14 if width >= 130 else 13 if width >= 104 else 11, 600)
     label_font = typography.font(11)
@@ -27,11 +27,11 @@ def _station_layout(width, space, right):
     left = 18 if width >= 160 else 12 if width >= 112 else 8
     disclosure = _DISCLOSURE if width >= 112 else 12
     span = max(0, right - left - disclosure - 3)
-    root = 'Spaces'
+    root = '‹ Spaces' if focus else 'Spaces'
     if space is None:
         root = root_fm.elidedText(root, Qt.TextElideMode.ElideRight, span)
     elif span - root_fm.horizontalAdvance(root) - 9 < min(30, fm.horizontalAdvance(space.label)):
-        root = ''  # The dot remains an active way home on narrow rails.
+        root = '‹' if focus else ''  # Keep a way home on narrow rails.
     root_width = max(9, root_fm.horizontalAdvance(root) + 1)
     stops = [_Stop(None, root, left, root_width)]
     room = span - root_width - 8
@@ -39,7 +39,7 @@ def _station_layout(width, space, right):
         leaf = fm.elidedText(space.label, Qt.TextElideMode.ElideMiddle, room)
         labels = [(space, leaf, max(9, fm.horizontalAdvance(leaf) + 1))]
         used = labels[0][2]
-        while space.parent is not None:
+        while space is not focus and space.parent is not None:
             space = space.parent
             w = max(9, fm.horizontalAdvance(space.label) + 1)
             if used + 8 + w > room:
@@ -141,13 +141,17 @@ class StationControls(QObject):
         marked = len(strip.spaces.marked)
         file_label = f'File {marked} marked…' if marked else 'Add current tab…'
         menu.item('Create Space…', 'plus-square', 'c', lambda: run('cmd-set-text -s :space-create'))
-        menu.item(file_label, 'arrow-square-out', 'a', lambda: spacemenu.show(window, strip.spaces, point))
+        file_action = (lambda: run('space-file-picker')) if marked else (
+            lambda: spacemenu.show(window, strip.spaces, point))
+        menu.item(file_label, 'arrow-square-out', 'a', file_action)
         if not self.more.isHidden():
             menu.addSeparator()
-            menu.item('Focus Space…', 'eye', 'f', lambda: run('malgarin --spaces'))
+            menu.item('Focus Space…', 'eye', 'f', lambda: run('cmd-set-text -s :space-focus'))
+            menu.item('Move Space…', 'arrow-square-out', 'm', lambda: run('cmd-set-text -s :space-move'))
             menu.item('Rename Space…', 'pencil-simple', 'r', lambda: run('cmd-set-text -s :space-rename'))
             menu.item('Delete Space…', 'trash-simple', 'd', lambda: run('cmd-set-text -s :space-delete'))
         menu.addSeparator()
+        menu.item('Sounding tabs…', 'speaker-none', 't', lambda: run('sounding-tabs'))
         undo = menu.item('Undo last move', 'arrow-u-up-left', 'u', lambda: run('space-undo'))
         undo.setEnabled(strip.spaces.can_undo)
         menu.item('Split view…', 'columns', 's', lambda: splitcommands.show_menu(window, point))
@@ -172,7 +176,7 @@ class StationControls(QObject):
             self._order = tuple(self._headers)
             self._key = None  # Ancestor labels may have changed on the same objects.
         seam = strip.body_rect().top()
-        if not self._order or strip.new_tab_rect().top() <= seam:
+        if not self._order or (strip.new_tab_rect().isValid() and strip.new_tab_rect().top() <= seam):
             return None
         n = bisect_right(self._order, seam, key=lambda node: strip.header_rect(node).top())
         if not n:
@@ -185,7 +189,10 @@ class StationControls(QObject):
         if strip.sidebar:
             cabinet = strip.cabinet_rect()
             self.footer.place()
-            self.tabs.place(cabinet.isEmpty())
+            if strip.spaces.focus_root is None:
+                self.tabs.place(cabinet.isEmpty())
+            else:
+                self.tabs.hide()
         else:
             cabinet = QRect()
             self.tabs.hide()
@@ -201,8 +208,11 @@ class StationControls(QObject):
                 for button in (self.disclosure, self.more, *self.buttons):
                     button.hide()
             return
+        focus = strip.spaces.focus_root
         route = self._route()
-        key = cabinet, route, strip.collapsed
+        if focus and (not route or focus not in route.ancestors()):
+            route = focus
+        key = cabinet, route, focus, strip.collapsed
         if key == self._key:
             return
         self._key = key
@@ -218,7 +228,7 @@ class StationControls(QObject):
         right = width - (12 if width >= 160 else 6 if width >= 112 else 4) - pitch
         self.more.setGeometry(right, y, pitch, self.label_height)
         self.more.show()
-        self.face = _station_layout(width, route, right)
+        self.face = _station_layout(width, route, focus, right)
         stops = self.face[2]
         self.disclosure.setGeometry(stops[0].x + stops[0].width + 3, y,
                                     _DISCLOSURE if width >= 112 else 12, self.label_height)
@@ -233,8 +243,12 @@ class StationControls(QObject):
                 self.buttons.append(_HeaderButton(self))
             button = self.buttons[i]
             button.space = stop.space
-            button.setAccessibleName('Scroll to ' + (stop.space.label if stop.space else 'top of rail'))
-            button.setAccessibleDescription(stop.space.path if stop.space else '')
+            exiting = focus and stop.space is None
+            name = 'Scroll to ' + (stop.space.label if stop.space else 'top of rail')
+            button.setAccessibleName('Exit folder focus' if exiting else name)
+            button.setAccessibleDescription('Restore the full sidebar' if exiting else (
+                stop.space.path if stop.space else ''))
+            button.setToolTip('Return to all spaces (Esc)' if exiting else '')
             hit_top = self.label_top if stop.label else int(self.track_y) - 4
             end = int(self.track_y) + 5 if route else self.label_top + self.label_height
             button.setGeometry(round(stop.x) - 2, cabinet.top() + hit_top, stop.width + 4, end - hit_top)

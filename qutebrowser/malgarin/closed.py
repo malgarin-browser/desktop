@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Offer a single-use Undo action for one native group of closed tabs."""
+"""Offer one actionable card for the latest close or Space filing."""
 
 from html import escape
 import re
@@ -13,6 +13,7 @@ from qutebrowser.qt.widgets import QHBoxLayout, QLabel, QSizePolicy, QStackedWid
 
 from qutebrowser.config import config
 from qutebrowser.malgarin import icons, typography
+from qutebrowser.malgarin.spaces import Spaces
 from qutebrowser.utils import objreg, qtutils
 
 if TYPE_CHECKING:
@@ -47,10 +48,10 @@ class _UndoCard(QWidget):
 
     """A compact action above the page, independent of ordinary messages."""
 
-    def __init__(self, window, text):
+    def __init__(self, window, text, *, filing=False):
         super().__init__(window)
         self.setObjectName('malgarin-toast-card')
-        self.setAccessibleName('Closed tab')
+        self.setAccessibleName('Space filing' if filing else 'Closed tab')
         self._text = text
         self.body = QLabel(self)
         self.body.setObjectName('malgarin-closed-text')
@@ -61,7 +62,7 @@ class _UndoCard(QWidget):
         self.undo_button = QToolButton(self)
         self.undo_button.setObjectName('undo')
         self.undo_button.setText('Undo')
-        self.undo_button.setAccessibleName('Undo closed tab')
+        self.undo_button.setAccessibleName('Undo Space move' if filing else 'Undo closed tab')
         self.undo_button.setFixedHeight(_ROW)
         self.close_button = QToolButton(self)
         self.close_button.setObjectName('malgarin-closed-dismiss')
@@ -161,6 +162,8 @@ class _CloseNotice(QObject):
         self._browser = window.tabbed_browser
         self._key: weakref.ReferenceType[tabbedbrowser._UndoEntry] | None = None
         self._card: _UndoCard | None = None
+        self._spaces = window.findChild(Spaces)
+        self._spaces.receipt_changed.connect(self._filing)
         self._pending = QTimer(self)
         self._pending.setSingleShot(True)
         self._pending.timeout.connect(self._offer)
@@ -214,7 +217,16 @@ class _CloseNotice(QObject):
             text = f'{len(group)} tabs closed'
         elif not self._browser.is_private and group[0].title:
             text = f'Closed “{tab_title(group[0].title, group[0].url)}”'
-        self._card = _UndoCard(self._window, text)
+        self._show(text)
+
+    def _filing(self, text):
+        if text or self._key is None:
+            self._clear()
+        if text:
+            self._show(text, filing=True)
+
+    def _show(self, text, *, filing=False):
+        self._card = _UndoCard(self._window, text, filing=filing)
         self._card.undo_button.clicked.connect(self._undo)
         self._card.close_button.clicked.connect(self._clear)
         self._card.timer.timeout.connect(self._clear)
@@ -232,6 +244,13 @@ class _CloseNotice(QObject):
             self._card = None
 
     def _undo(self) -> None:
+        if self._card is None or self.sender() is not self._card.undo_button:
+            return
+        if self._key is None:
+            self._clear()
+            if self._spaces.can_undo:
+                self._spaces.parent().command.emit('space-undo')
+            return
         depth = self._depth()
         self._clear()
         if depth is not None:

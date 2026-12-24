@@ -108,6 +108,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<orbit,orbit>>|Choose a profile in Orbit or activate one by shortcut.
 |<<orbit-import,orbit-import>>|Review a workspace import into the current named Orbit profile.
 |<<orbit-open,orbit-open>>|Open the current web page in another profile without closing this tab.
+|<<pin-rows,pin-rows>>|Show or set loose pins per row in the Sidebar.
 |<<print,print>>|Print the current/[count]th tab.
 |<<process,process>>|Manage processes spawned by qutebrowser.
 |<<quickmark-add,quickmark-add>>|Add a new quickmark.
@@ -135,18 +136,26 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<session-save,session-save>>|Save a session.
 |<<set,set>>|Set an option.
 |<<set-mark,set-mark>>|Set a mark at the current scroll position in the current tab.
+|<<sounding-tabs,sounding-tabs>>|Mute or unmute a sounding tab in this window without switching pages.
 |<<space-add,space-add>>|Pin and file the current tab or split in a Space without renumbering tabs.
 |<<space-clear,space-clear>>|Clear all tab marks in this window.
 |<<space-create,space-create>>|Create a Space and any missing parents in this window.
 |<<space-delete,space-delete>>|Remove a leaf Space and keep its tabs pinned under the parent.
 |<<space-file,space-file>>|Pin and move marked tabs in native order, as with a drop on a Space heading.
+|<<space-file-picker,space-file-picker>>|Choose a destination Space for the marked tabs.
+|<<space-focus,space-focus>>|Show only this branch, keeping the current page and all other tabs open.
 |<<space-list,space-list>>|List this window's Spaces and counts, including folded descendants.
 |<<space-mark,space-mark>>|Toggle a tab mark or add a range without changing the current page.
+|<<space-move,space-move>>|Move a Space with its tabs and descendants.
 |<<space-mute,space-mute>>|Mute a Space and its descendants, or unmute if all are muted.
+|<<space-pin,space-pin>>|Pin marked ordinary tabs without moving existing pins out of Spaces.
 |<<space-remove,space-remove>>|Remove the current tab or split from Spaces, keeping its tabs pinned.
 |<<space-rename,space-rename>>|Rename a Space in place, including the path of each child.
 |<<space-toggle,space-toggle>>|Fold or unfold a Space without switching pages.
-|<<space-undo,space-undo>>|Restore the last Space move's memberships and pin states for surviving tabs.
+|<<space-undo,space-undo>>|Undo this window's last Space edit, batch filing or pin drop.
+|<<space-unfile,space-unfile>>|Move marked folder pins to the loose shelf.
+|<<space-unfocus,space-unfocus>>|Return to the full Sidebar at the previous scroll position.
+|<<space-unpin,space-unpin>>|Unpin marked pins without closing them.
 |<<spawn,spawn>>|Spawn an external command.
 |<<split-focus,split-focus>>|Focus the other tab in the current split.
 |<<split-separate,split-separate>>|Separate the current split without closing either tab.
@@ -1183,6 +1192,18 @@ Open the current web page in another profile without closing this tab.
 ==== positional arguments
 * +'shortcut'+: Destination profile in Orbit.
 
+[[pin-rows]]
+=== pin-rows
+Syntax: +:pin-rows ['sizes']+
+
+Show or set loose pins per row in the Sidebar.
+
+==== positional arguments
+* +'sizes'+: Row sizes from 1 to 4, e.g. `1 2 3`, or `auto` to reset.
+
+==== note
+* This command does not split arguments after the last argument and handles quotes literally.
+
 [[print]]
 === print
 Syntax: +:print [*--preview*] [*--pdf* 'file']+
@@ -1514,6 +1535,10 @@ Set a mark at the current scroll position in the current tab.
 ==== positional arguments
 * +'key'+: mark identifier; capital indicates a global mark
 
+[[sounding-tabs]]
+=== sounding-tabs
+Mute or unmute a sounding tab in this window without switching pages.
+
 [[space-add]]
 === space-add
 Syntax: +:space-add 'path'+
@@ -1537,6 +1562,8 @@ Clear all tab marks in this window.
 Syntax: +:space-create 'path'+
 
 Create a Space and any missing parents in this window.
+
+Use `%2F` for a literal slash and `%25` for a percent in a name. Right-click a Sidebar heading to choose its icon and color. Shift-right-click for branch actions.
 
 ==== positional arguments
 * +'path'+: A name or slash-separated path, e.g. `Work/Research`.
@@ -1574,6 +1601,24 @@ Pin and move marked tabs in native order, as with a drop on a Space heading.
 * With this command, +;;+ is interpreted literally instead of splitting off a second command.
 * This command does not replace variables like +\{url\}+.
 
+[[space-file-picker]]
+=== space-file-picker
+Choose a destination Space for the marked tabs.
+
+[[space-focus]]
+=== space-focus
+Syntax: +:space-focus 'path'+
+
+Show only this branch, keeping the current page and all other tabs open.
+
+==== positional arguments
+* +'path'+: Space to focus. Press Escape to return to the full Sidebar.
+
+==== note
+* This command does not split arguments after the last argument and handles quotes literally.
+* With this command, +;;+ is interpreted literally instead of splitting off a second command.
+* This command does not replace variables like +\{url\}+.
+
 [[space-list]]
 === space-list
 List this window's Spaces and counts, including folded descendants.
@@ -1592,6 +1637,20 @@ Ctrl-click toggles a mark. Shift-click extends a visible range. Marking either s
 ==== note
 * This command does not split arguments after the last argument and handles quotes literally.
 
+[[space-move]]
+=== space-move
+Syntax: +:space-move 'path' 'parent'+
+
+Move a Space with its tabs and descendants.
+
+==== positional arguments
+* +'path'+: Existing Space. Quote paths containing spaces.
+* +'parent'+: Destination Space, or `/` for the top level.
+
+==== note
+* With this command, +;;+ is interpreted literally instead of splitting off a second command.
+* This command does not replace variables like +\{url\}+.
+
 [[space-mute]]
 === space-mute
 Syntax: +:space-mute 'path'+
@@ -1605,6 +1664,10 @@ Mute a Space and its descendants, or unmute if all are muted.
 * This command does not split arguments after the last argument and handles quotes literally.
 * With this command, +;;+ is interpreted literally instead of splitting off a second command.
 * This command does not replace variables like +\{url\}+.
+
+[[space-pin]]
+=== space-pin
+Pin marked ordinary tabs without moving existing pins out of Spaces.
 
 [[space-remove]]
 === space-remove
@@ -1626,12 +1689,12 @@ Rename a Space in place, including the path of each child.
 
 [[space-toggle]]
 === space-toggle
-Syntax: +:space-toggle 'path'+
+Syntax: +:space-toggle ['path']+
 
 Fold or unfold a Space without switching pages.
 
 ==== positional arguments
-* +'path'+: Space to toggle.
+* +'path'+: Space to toggle. Omit to toggle the whole Spaces section.
 
 ==== note
 * This command does not split arguments after the last argument and handles quotes literally.
@@ -1640,7 +1703,19 @@ Fold or unfold a Space without switching pages.
 
 [[space-undo]]
 === space-undo
-Restore the last Space move's memberships and pin states for surviving tabs.
+Undo this window's last Space edit, batch filing or pin drop.
+
+[[space-unfile]]
+=== space-unfile
+Move marked folder pins to the loose shelf.
+
+[[space-unfocus]]
+=== space-unfocus
+Return to the full Sidebar at the previous scroll position.
+
+[[space-unpin]]
+=== space-unpin
+Unpin marked pins without closing them.
 
 [[spawn]]
 === spawn

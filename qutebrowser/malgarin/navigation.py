@@ -220,7 +220,13 @@ class Navigation(NavigationView):
     def _activate_space(self, space):
         if space not in self._spaces.walk():
             return
+        if self._spaces.focus_root is not None and self._spaces.focus_root not in space.ancestors():
+            self._spaces.leave_focus()
+        if self._spaces.section_collapsed and self._spaces.focus_root is None:
+            self._spaces.toggle_section()
         for node in space.ancestors():
+            if node is self._spaces.focus_root:
+                break
             if node.folded:
                 self._spaces.toggle(node)
         for index in range(self._tabs.count()):

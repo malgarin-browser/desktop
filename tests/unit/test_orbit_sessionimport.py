@@ -37,6 +37,42 @@ def test_legacy_layout_keeps_indices_and_strips_opaque_data():
     }
 
 
+def test_folder_preferences_survive_legacy_then_native_copy():
+    data = _session({'url': 'about:blank', 'pinned': True})
+    root = '100% / Done'
+    path = [root, 'A%2FB']
+    data['windows'][0]['tabs'][0]['malgarin-workspace'] = {
+        'spaces': [
+            {'name': root, 'tabs': [], 'icon': 'planet', 'color': 'fern',
+             'pin_rows': [2, 4], 'section_collapsed': True, 'collapsed': True},
+            {'path': path, 'tabs': [0], 'icon': [], 'color': 'coral', 'collapsed': 1},
+            {'path': path, 'tabs': [], 'icon': 'star'},
+            {'name': 'Empty', 'tabs': [], 'icon': 'books', 'color': {}},
+            {'name': ' Invalid', 'tabs': [], 'pin_rows': [True]},
+        ],
+        'focus_root': root,
+    }
+    window, = normalize(normalize(data))['windows']
+    assert window['malgarin-workspace'] == {
+        'version': 1, 'splits': [], 'sleeping': [],
+        'spaces': [
+            {'path': [root], 'tabs': [], 'icon': 'planet', 'color': 'fern',
+             'pin_rows': [2, 4], 'section_collapsed': True, 'collapsed': True},
+            {'path': path, 'tabs': [0], 'color': 'coral', 'collapsed': False},
+            {'path': ['Empty'], 'tabs': [], 'icon': 'books', 'collapsed': False},
+        ],
+    }
+
+
+def test_loose_pin_rows_survive_without_folders():
+    data = _session({'url': 'about:blank', 'pinned': True})
+    data['windows'][0]['tabs'][0]['malgarin-workspace'] = {
+        'spaces': [{'pin_rows': [1, 3]}, {'pin_rows': [2, 5], 'section_collapsed': True}],
+    }
+    window, = normalize(normalize(data))['windows']
+    assert window['malgarin-workspace']['spaces'] == [{'pin_rows': [1, 3]}]
+
+
 def test_qt_empty_tab_keeps_its_place_next_to_a_saved_page():
     data = _session({'url': 'https://example.org/'})
     data['windows'][0]['tabs'].insert(0, {'history': [], 'active': True})

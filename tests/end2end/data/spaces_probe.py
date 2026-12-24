@@ -59,6 +59,11 @@ def fold(layout):
     QTest.mouseMove(viewport, strip.header_rect(studio).center())
     speaker = strip.folder_audio_rect(studio).center()
     QTest.mouseClick(viewport, left, pos=speaker)
+    menu = strip.sound.menu
+    assert QTest.qWaitForWindowExposed(menu)
+    mute = next(action for action in menu.actions() if action.data() == 'mute-space')
+    QTest.mouseClick(menu.windowHandle(), left, pos=menu.actionGeometry(mute).center())
+    objects.qapp.processEvents()
     print(f'{layout} mute:', muted(), studio.folded)
     run('space-mute Studio')
     run('space-toggle Studio')
@@ -99,9 +104,9 @@ def exercise():
     QTest.mouseMove(viewport, target)
     QTest.mouseRelease(viewport, left, pos=target)
     print('Dropped:', membership())
-    print('Order:', [widget.widget(i) for i in range(widget.count())] == tabs,
-          strip.header_rect(play).right() < cell(direct).left() <
-          cell(other).left() < cell(ordinary).left())
+    print('Order:', [widget.widget(i) for i in range(widget.count())] == [child, other, direct, ordinary],
+          strip.header_rect(play).right() < cell(other).left() <
+          cell(direct).left() < cell(ordinary).left())
     run('space-undo')
     print('Undo:', membership())
     run('tab-focus --no-last 2')

@@ -597,7 +597,15 @@ Default:
 * +pass:[&#x27;]+: +pass:[mode-enter jump_mark]+
 * +pass:[+]+: +pass:[zoom-in]+
 * +pass:[,V]+: +pass:[cmd-set-text -s :tab-split]+
+* +pass:[,a]+: +pass:[sounding-tabs]+
 * +pass:[,b]+: +pass:[open -t qute://bookmarks/]+
+* +pass:[,fb]+: +pass:[space-file-picker]+
+* +pass:[,ff]+: +pass:[cmd-set-text -s :space-focus]+
+* +pass:[,fl]+: +pass:[space-unfile]+
+* +pass:[,fm]+: +pass:[cmd-set-text -s :space-move]+
+* +pass:[,fr]+: +pass:[cmd-set-text -s :space-rename]+
+* +pass:[,ft]+: +pass:[space-mark]+
+* +pass:[,fu]+: +pass:[space-unpin]+
 * +pass:[,g]+: +pass:[glance]+
 * +pass:[,h]+: +pass:[open -t qute://history/]+
 * +pass:[,m]+: +pass:[malgarin-theme]+

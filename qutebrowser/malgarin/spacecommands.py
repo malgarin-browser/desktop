@@ -11,15 +11,21 @@ from qutebrowser.malgarin.spaces import Spaces
 from qutebrowser.utils import message, objreg
 
 
-def _complete(*, info):
+def _complete(*, info, parents=False):
     from qutebrowser.completion.models import completionmodel, listcategory
 
     commands = objreg.get('malgarin-spaces', scope='window', window=info.win_id)
     spaces = commands.spaces
     model = completionmodel.CompletionModel(column_widths=(80, 20, 0))
+    if parents:
+        model.add_category(listcategory.ListCategory('Top level', [('/', '', '')], sort=False))
     rows = ((node.path, str(spaces.summary(node).count)) for node in spaces.walk())
     model.add_category(listcategory.ListCategory('Spaces', rows, sort=False))
     return model
+
+
+def _parents(*, info):
+    return _complete(info=info, parents=True)
 
 
 def _indices(text: str, count: int):
@@ -44,10 +50,27 @@ class SpaceCommands(QObject):
         super().__init__(window)
         self.spaces = window.findChild(Spaces)
 
+    @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0)
+    def pin_rows(self, sizes: str = ''):
+        """Show or set loose pins per row in the Sidebar.
+
+        Args:
+            sizes: Row sizes from 1 to 4, e.g. `1 2 3`, or `auto` to reset.
+        """
+        if sizes:
+            self.spaces.set_pin_rows(sizes)
+        else:
+            layout = ' '.join(map(str, self.spaces.pin_rows)) or 'auto'
+            message.info(f'Pin rows: {layout}. Use :pin-rows 1 2 3 or :pin-rows auto.')
+
     @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0,
                        no_cmd_split=True, no_replace_variables=True)
     def space_create(self, path: str):
         """Create a Space and any missing parents in this window.
+
+        Use `%2F` for a literal slash and `%25` for a percent in a name.
+        Right-click a Sidebar heading to choose its icon and color. Shift-right-click
+        for branch actions.
 
         Args:
             path: A name or slash-separated path, e.g. `Work/Research`.
@@ -72,6 +95,7 @@ class SpaceCommands(QObject):
 
     @cmdutils.register(instance='malgarin-spaces', scope='window',
                        no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('path', completion=_complete)
     def space_rename(self, path: str, name: str):
         """Rename a Space in place, including the path of each child.
 
@@ -81,16 +105,48 @@ class SpaceCommands(QObject):
         """
         self.spaces.rename(self.spaces.find(path), name)
 
+    @cmdutils.register(instance='malgarin-spaces', scope='window',
+                       no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('path', completion=_complete)
+    @cmdutils.argument('parent', completion=_parents)
+    def space_move(self, path: str, parent: str):
+        """Move a Space with its tabs and descendants.
+
+        Args:
+            path: Existing Space. Quote paths containing spaces.
+            parent: Destination Space, or `/` for the top level.
+        """
+        self.spaces.move(self.spaces.find(path), None if parent == '/' else self.spaces.find(parent))
+
     @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0,
                        no_cmd_split=True, no_replace_variables=True)
     @cmdutils.argument('path', completion=_complete)
-    def space_toggle(self, path: str):
+    def space_focus(self, path: str):
+        """Show only this branch, keeping the current page and all other tabs open.
+
+        Args:
+            path: Space to focus. Press Escape to return to the full Sidebar.
+        """
+        self.spaces.focus_folder(self.spaces.find(path))
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window')
+    def space_unfocus(self):
+        """Return to the full Sidebar at the previous scroll position."""
+        self.spaces.leave_focus()
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0,
+                       no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('path', completion=_complete)
+    def space_toggle(self, path: str = ''):
         """Fold or unfold a Space without switching pages.
 
         Args:
-            path: Space to toggle.
+            path: Space to toggle. Omit to toggle the whole Spaces section.
         """
-        self.spaces.toggle(self.spaces.find(path))
+        if path:
+            self.spaces.toggle(self.spaces.find(path))
+        else:
+            self.spaces.parent().toggle_section()
 
     @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0,
                        no_cmd_split=True, no_replace_variables=True)
@@ -143,8 +199,35 @@ class SpaceCommands(QObject):
         self.spaces.file(self.spaces.marked, self.spaces.find(path))
 
     @cmdutils.register(instance='malgarin-spaces', scope='window')
+    def space_file_picker(self):
+        """Choose a destination Space for the marked tabs."""
+        if not self.spaces.marked:
+            raise cmdutils.CommandError('Ctrl-click tabs or use :space-mark first.')
+        if not any(self.spaces.walk()):
+            raise cmdutils.CommandError('Create a Space with :space-create first.')
+        self.parent().status.cmd.cmd_set_text(':space-file ')
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window')
+    def space_pin(self):
+        """Pin marked ordinary tabs without moving existing pins out of Spaces."""
+        if not self.spaces.batch('pin'):
+            message.info('All marked tabs are pinned.')
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window')
+    def space_unfile(self):
+        """Move marked folder pins to the loose shelf."""
+        if not self.spaces.batch('unfile'):
+            message.info('No marked tabs are in a Space.')
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window')
+    def space_unpin(self):
+        """Unpin marked pins without closing them."""
+        if not self.spaces.batch('unpin'):
+            message.info('No marked tabs are pinned.')
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window')
     def space_undo(self):
-        """Restore the last Space move's memberships and pin states for surviving tabs."""
+        """Undo this window's last Space edit, batch filing or pin drop."""
         self.spaces.undo()
 
     @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0,
@@ -157,6 +240,11 @@ class SpaceCommands(QObject):
             path: A Space, including a folded one.
         """
         self.spaces.mute(self.spaces.find(path))
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window')
+    def sounding_tabs(self):
+        """Mute or unmute a sounding tab in this window without switching pages."""
+        self.spaces.parent().sound.open_menu()
 
     @cmdutils.register(instance='malgarin-spaces', scope='window')
     def space_list(self):

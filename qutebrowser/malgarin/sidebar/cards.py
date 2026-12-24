@@ -2,65 +2,18 @@
 
 """Tabbed Space covers and heading controls, in live rail coordinates."""
 
-from functools import lru_cache
-from zlib import crc32
-
 from qutebrowser.qt.core import QPointF, QRect, QRectF, Qt
 from qutebrowser.qt.gui import QColor, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen
 from qutebrowser.config import config
 from qutebrowser.malgarin import icons, typography
 from .labels import tab_logo, tint
+from .space_appearance import (
+    accent, customize as customize, default_icon, dismiss as dismiss, relative_depth, root,
+)
 
 
-# Save names, not RGB values: a folder should work in both theme modes.
-_INKS = {
-    'rose': ('#ffa8bc', '#a13455'),
-    'amber': ('#ffd091', '#86500c'),
-    'mint': ('#77e0c3', '#006d5a'),
-    'violet': ('#c6acff', '#7140a7'),
-    'blue': ('#96bfff', '#265ba4'),
-    'sky': ('#93ccff', '#216792'),
-    'cyan': ('#97dce8', '#166676'),
-    'slate': ('#b7c4de', '#475777'),
-}
-_COVERS = {
-    'development': ('code', 'blue'),
-    'design': ('pen-nib', 'violet'),
-    'reading list': ('books', 'amber'),
-    'music': ('headphones', 'mint'),
-    'work': ('briefcase', 'sky'),
-    'research': ('planet', 'cyan'),
-    'personal': ('star', 'rose'),
-    'archive': ('archive', 'slate'),
-}
-_ALIASES = {'dev': 'development', 'code': 'development', 'reading': 'reading list',
-            'books': 'reading list', 'audio': 'music'}
-_DEFAULTS = tuple(color for _, color in _COVERS.values())
-
-
-@lru_cache(maxsize=128)
-def _cover(root):
-    key = root.casefold()
-    entry = _COVERS.get(_ALIASES.get(key, key))
-    if entry:
-        return entry
-    # Python's string hash changes between runs. A saved Space should not.
-    return 'folder-simple', _DEFAULTS[crc32(key.encode()) % len(_DEFAULTS)]
-
-
-def _root(space):
-    while space.parent is not None:
-        space = space.parent
-    return space
-
-
-def accent(space, ink):
-    key = _cover(_root(space).label)[1]
-    return QColor(_INKS[key][ink.light])
-
-
-def inset(space, width):
-    return _left(space.depth, width)
+def inset(space, width, *, focus=None):
+    return _left(relative_depth(space, focus), width)
 
 
 def _left(depth, width):
@@ -108,7 +61,7 @@ def folder_peek_rect(strip, space, rect):
     badge = _controls(strip, space, strip.spaces.summary(space), rect)[0]
     if badge.isEmpty():
         # On a compact cover the folder glyph doubles as the peek target.
-        x = inset(space, strip.viewport().width()) - 7
+        x = inset(space, strip.viewport().width(), focus=strip.spaces.focus_root) - 7
         badge = QRect(x - 9, badge.top(), 18, badge.height())
     return badge
 
@@ -186,7 +139,7 @@ def _heading(painter, strip, space, line, ink, paper, active, folded):
     palette = strip.profile.ink
     foreground = QColor(palette.text)
     width = strip.viewport().width()
-    depth = space.depth
+    depth = relative_depth(space, strip.spaces.focus_root)
     label = space.label
     state = strip.spaces.summary(space)
     cy = line.top() + line.height() // 2
@@ -204,13 +157,13 @@ def _heading(painter, strip, space, line, ink, paper, active, folded):
             painter.setBrush(ink)
             painter.drawRoundedRect(QRectF(16 if width >= 232 else 12, cy - 9, 3, 18), 1.5, 1.5)
 
-    glyph = 'folder-simple-fill' if depth else _cover(label)[0]
+    glyph = space.icon or default_icon(space, depth)
     size = 16 if depth or width < 148 else 20
     icons.glyph(glyph, ink.name()).paint(painter, QRect(axis - size // 2, cy - size // 2, size, size))
     left = axis + (18 if width >= 232 else 14 if width >= 148 else 12)
 
     secondary = ink if active else tint(foreground, .8)
-    if caret:
+    if caret and space is not strip.spaces.focus_root:
         glyph = 'caret-right' if folded else 'caret-down'
         icons.glyph(glyph, secondary.name()).paint(painter, QRect(caret - 6, cy - 6, 12, 12))
     if not badge.isEmpty():
@@ -245,11 +198,10 @@ def draw_header(painter, strip, space, rect):
     folded = space.folded and space not in strip.drag.previewed
     active = space is strip._active_header() and folded
     targeted = strip.drag.target is space
-    x = _left(0, width) - 6.5
-    branch = QPen(tint(ink, .32), .85)
+    focus = strip.spaces.focus_root
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    if space.parent is None:
+    if space in strip._card_ends:
         top = rect.top()
         end = top + strip._card_ends[space] - strip._headers[space].top()
         # Keep huge offscreen coordinates out of Qt's rasterizer.
@@ -257,17 +209,29 @@ def draw_header(painter, strip, space, rect):
         _sheet(painter, width, max(top, body.top() - 256), min(end, body.bottom() + 64),
                space.label, ink, paper, active, targeted, palette.light)
         if end > rect.bottom() + 1:
+            # The spine crosses the top of each elbow. Paint it last, and
+            # stop at the final bend when the last folder has no visible pins.
+            x = _left(0, width) - 6.5
+            branch = QPen(tint(ink, .32), .85)
+            stop = end - 22
+            if space.children:
+                clip = QRect(0, rect.bottom() + 1, width, end - rect.bottom() - 1).intersected(body)
+                for node, row in strip.bands.visible(clip.translated(0, strip.rail.drawn)):
+                    if isinstance(node, int):
+                        continue
+                    cy = row.top() - strip.rail.drawn + row.height() // 2
+                    tip = inset(node, width, focus=focus) - 18
+                    if tip > x:
+                        elbow = QPainterPath(QPointF(x, cy - 10))
+                        elbow.quadTo(x, cy, min(tip, x + 10), cy)
+                        elbow.lineTo(tip, cy)
+                        painter.strokePath(elbow, branch)
+                        if row.bottom() + 1 == strip._card_ends[space]:
+                            stop = cy - 10
             painter.setPen(branch)
             painter.drawLine(QPointF(x, max(rect.bottom() - 7, body.top() - 1)),
-                             QPointF(x, min(end - 22, body.bottom() + 1)))
-    else:
-        cy = rect.top() + rect.height() // 2
-        tip = inset(space, width) - 18
-        if tip > x:
-            elbow = QPainterPath(QPointF(x, cy - 10))
-            elbow.quadTo(x, cy, min(tip, x + 10), cy)
-            elbow.lineTo(tip, cy)
-            painter.strokePath(elbow, branch)
+                             QPointF(x, min(stop, body.bottom() + 1)))
     if rect.intersects(strip.body_rect()):
+        active = active or strip.spaces.group(strip.browser.widget.currentWidget()) is space
         _heading(painter, strip, space, rect, ink, paper, active or targeted, folded)
     painter.restore()

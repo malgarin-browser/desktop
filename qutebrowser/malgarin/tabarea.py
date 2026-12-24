@@ -49,8 +49,8 @@ class TabArea(QWidget):
         self._switch = self._button('malgarin-layout')
         self._folders = self._button()
         self._folders.clicked.connect(self._space_menu)
-        self._strip.spaces.marks_changed.connect(self._update_marks)
-        self._update_marks()
+        self._folders.setToolTip('Spaces')
+        self._folders.setAccessibleName('Spaces')
         self._split = self._button()
         self._split.setToolTip('Split view')
         self._split.setAccessibleName('Split view')
@@ -122,15 +122,6 @@ class TabArea(QWidget):
     def _split_menu(self):
         pos = self._split.mapToGlobal(self._split.rect().bottomLeft())
         splitcommands.show_menu(self.window(), pos)
-
-    def _update_marks(self):
-        count = len(self._strip.spaces.marked)
-        label = f'Spaces: {count} marked' if count else 'Spaces'
-        self._folders.setToolTip(label)
-        self._folders.setAccessibleName(label)
-        self._folders.setText(str(count) if count < 100 else '99+')
-        style = Qt.ToolButtonStyle.ToolButtonTextOnly if count else Qt.ToolButtonStyle.ToolButtonIconOnly
-        self._folders.setToolButtonStyle(style)
 
     def _button(self, command=None):
         button = QToolButton(self._rail)
@@ -224,6 +215,8 @@ class TabArea(QWidget):
         if self._edge is not None:
             edge = ('right' if self._right else 'left') if self._strip.sidebar else 'top'
             self._edge.layout(edge if auto else None, bounds)
+            # Reserve the full switching rail even while it glides offscreen.
+            self._strip.batch.place(bounds.width() if auto and self._strip.sidebar else 0)
         if not auto:
             if enabled:
                 self._rail.setGeometry(bounds)

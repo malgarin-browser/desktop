@@ -10,7 +10,7 @@ from qutebrowser.qt.gui import QFontMetrics
 from qutebrowser.config import config
 from qutebrowser.malgarin import typography
 from . import painting
-from .grid import pin_columns, pin_grid
+from .grid import PinRows, pin_columns, pin_grid
 from .viewport_controls import PAGER_HEIGHT
 
 
@@ -24,18 +24,22 @@ class Bands:
 
     def __init__(self, strip, pins, ordinary, groups):
         view = strip.viewport()
+        focus = strip.spaces.focus_root
+        if focus is not None:
+            pins = ordinary = ()
         width, height = view.width(), view.height()
         bottom = height - _FOOTER if width >= 64 and height >= 210 else height
         self.footer = QRect(0, bottom, width, height - bottom)
         # Native font and padding can increase the minimum; URL mode adds one line.
         pitch = max(42, strip._bar._minimum_tab_height()) + typography.spacing()
-        heading = 22 + pitch
+        heading = 22 + pitch if focus is None else 0
         if config.cache['malgarin.tab_layout'] == 'url':
             pitch += QFontMetrics(typography.font(12), view).height() + 2
         self.pitch = pitch
         self.columns = pin_columns(width)
-        grid = pin_grid(width, self.columns)
-        rows = (len(pins) + self.columns - 1) // self.columns
+        self.grid = pin_grid(width, self.columns)
+        self.loose = PinRows(pins, self.columns, strip.spaces.pin_rows)
+        rows = len(self.loose.starts)
         has_spaces = bool(groups)
         tail = _SHELF_TAIL if pins and not has_spaces else 0
         # The last five pixels of the title are a gutter in the scrolling body.
@@ -54,24 +58,25 @@ class Bands:
         # beneath tall shelves, even with a partially filled last pin page.
         reserve = min(body, bottom // 3, 120)
         capacity = rows
-        if rows > 1 and extra + rows * grid.pitch + reserve > bottom:
-            capacity = max(1, (bottom - reserve - extra - PAGER_HEIGHT) // grid.pitch)
+        if rows > 1 and extra + rows * self.grid.pitch + reserve > bottom:
+            capacity = max(1, (bottom - reserve - extra - PAGER_HEIGHT) // self.grid.pitch)
+        self.rows_per_page = max(1, capacity)
         self.capacity = max(1, capacity * self.columns)
-        self.pages = max(1, (len(pins) + self.capacity - 1) // self.capacity)
-        first = strip.page * strip.capacity
-        self.page = min(first // self.capacity, self.pages - 1)
-        current = strip._tabs.currentIndex()
-        self.active_page = pins.index(current) // self.capacity if current in pins else None
+        self.pages = max(1, (rows + self.rows_per_page - 1) // self.rows_per_page)
+        self.page = min(strip.page, self.pages - 1)
+        previous = strip.bands
+        if previous and 0 < strip.page < previous.pages and pins:
+            # Keep the first visible slot in view when resizing changes the wrap.
+            first = previous.loose.starts[strip.page * previous.rows_per_page]
+            self.page = (bisect_right(self.loose.starts, first) - 1) // self.rows_per_page
+        self.active_page = self.page_for(strip._tabs.currentIndex())
         if strip.follow_current and self.active_page is not None:
             self.page = self.active_page
-        first = self.page * self.capacity
-        self.tiles = {}
-        for slot, index in enumerate(pins[first:first + self.capacity]):
-            row, col = divmod(slot, self.columns)
-            x = round((width - grid.height - (self.columns - 1) * grid.step) / 2 + col * grid.step)
-            self.tiles[index] = QRect(x, _LOOSE_TOP + 2 + row * grid.pitch, grid.height, grid.height)
-        y = _LOOSE_TOP + capacity * grid.pitch if pins else 0
+        first = self.page * self.rows_per_page
+        self.page_rows = range(first, min(first + capacity, rows))
+        y = _LOOSE_TOP + capacity * self.grid.pitch if pins else 0
         self.shelf = QRect(0, 0, width, min(bottom, y))
+        self.tiles = dict(self.tile_boxes(self.loose))
         self.pager = QRect(0, y, width, PAGER_HEIGHT if self.pages > 1 else 0)
         y += self.pager.height() + tail
         self.cabinet = QRect(0, y, width, _TITLE_END if has_spaces else 0)
@@ -85,6 +90,7 @@ class Bands:
         if has_spaces:
             y += _SPACES_HEADER
             if not strip.collapsed:
+                root = groups[0][0]
                 for space, members in groups:
                     if space.parent is None:
                         root = space
@@ -93,7 +99,7 @@ class Bands:
                     self.headers[space] = rect
                     y += _FOLDER_HEADER
                     if members:
-                        left = painting.inset(space, width)
+                        left = painting.inset(space, width, focus=focus)
                         right = 20 if width >= 232 else 16
                         for index in members:
                             rect = QRect(left, y + 2, max(0, width - left - right), filed_pitch - 4)
@@ -103,13 +109,28 @@ class Bands:
                         y += 10
                     self.card_ends[root] = y
                 y += _SHELF_TAIL
-        self.new_tab = QRect(0, y, width, heading)
+        self.new_tab = QRect(0, y, width, heading) if heading else QRect()
         y += heading
         for index in ordinary:
             rect = QRect(0, y, width, pitch)
             self.cells[index] = rect
             self._rows.append((index, rect))
             y += pitch
+
+    def page_for(self, index):
+        """Find a loose native tab's page, including offscreen pages."""
+        row = self.loose.row_for(index)
+        return None if row is None else row // self.rows_per_page
+
+    def tile_boxes(self, loose):
+        """Use identical centering for the live layout and drag projections."""
+        grid = self.grid
+        for n, row in enumerate(self.page_rows):
+            left = (self.shelf.width() - grid.height - (loose.capacity(row) - 1) * grid.step) / 2
+            y = _LOOSE_TOP + 2 + n * grid.pitch
+            for col, slot in enumerate(loose.span(row)):
+                x = round(left + col * grid.step)
+                yield loose.pins[slot], QRect(x, y, grid.height, grid.height)
 
     def _row(self, y):
         return bisect_right(self._rows, y, key=lambda pair: pair[1].top()) - 1
