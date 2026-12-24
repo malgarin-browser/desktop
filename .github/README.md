@@ -19,7 +19,9 @@ This is a development build, not a release.
 
 ### Install on Linux
 
-Use your distribution’s Python 3.10+, PyQt6 (WebEngine, Quick and SVG), Qt SQLite driver, Jinja2 and PyYAML. Build with Make and pip. No `sudo` or system-wide `pip install` needed.
+Use your distribution’s Python 3.10+, PyQt6 (WebEngine, Quick and SVG), Qt SQLite driver, Qt SVG image plugin, Jinja2 and PyYAML. On Ubuntu 26.04, install `qt6-svg-plugins` alongside `python3-pyqt6.qtsvg` so the browser can display its icons.
+
+Build with Make and pip. No `sudo` or system-wide `pip install` needed.
 
 ```sh
 make -f misc/Makefile install
@@ -31,6 +33,6 @@ To remove it, quit Malgarin and run `python3 -I ~/.local/lib/malgarin/install_li
 
 ### Run from source
 
-With Python 3.10+, PyQt6, QtWebEngine, Jinja2 and PyYAML installed, run `./malgarin` from the checkout. Malgarin keeps its own profile alongside qutebrowser. Use `./malgarin --temp-basedir` for a disposable session.
+With the runtime dependencies above installed, run `./malgarin` from the checkout. Malgarin keeps its own profile alongside qutebrowser. Use `./malgarin --temp-basedir` for a disposable session.
 
 [Report a bug](https://github.com/malgarin-browser/desktop/issues/new?template=01-bug.yml) · [Share an idea](https://github.com/malgarin-browser/desktop/discussions/categories/ideas) · [Propose a design](https://github.com/malgarin-browser/desktop/issues/new?template=02-rfc.yml) · [Contribute](CONTRIBUTING.asciidoc)

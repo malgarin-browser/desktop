@@ -23,7 +23,9 @@ jobs:
       - name: Install distribution Qt and stock qutebrowser
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends dbus-daemon desktop-file-utils libglib2.0-bin python3-pip python3-pyqt6.qtsvg qt6-qpa-plugins qutebrowser
+          sudo apt-get install -y --no-install-recommends \
+            dbus-daemon desktop-file-utils libglib2.0-bin python3-pip \
+            python3-pyqt6.qtsvg qt6-qpa-plugins qt6-svg-plugins qutebrowser
       - name: Check an isolated installation outside the checkout
         env:
           QT_QPA_PLATFORM: offscreen
