@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Inline Space geometry and painting for the Sidebar and Cove."""
+"""Inline Space geometry and painting for Cove."""
 
 from collections.abc import Iterable, Sequence
 from typing import TYPE_CHECKING
@@ -14,53 +14,34 @@ if TYPE_CHECKING:
     from qutebrowser.malgarin.spaces import Space
 
 
-def layout(width: int, height: int, font_height: int, sidebar: bool,
+def layout(width: int, height: int, font_height: int,
            pins: list[int], ordinary: list[int],
-           groups: Iterable[tuple['Space', Sequence[int]]], *, row: int, spacing: int,
+           groups: Iterable[tuple['Space', Sequence[int]]],
            ) -> tuple[dict[int, QRect], dict['Space', QRect], int]:
     """Project visible preorder groups and native indices into content coordinates."""
     cells: dict[int, QRect] = {}
     headers: dict[Space, QRect] = {}
-    # Loose pin tiles stay stable; filed pins and headings follow the row pitch.
-    tile = max(54, font_height + 36)
-    heading = max(39, font_height + 18) + spacing
 
-    def place_pins(indices: Sequence[int], start: int, indent: int, pitch: int) -> int:
-        if not sidebar:
-            for index in indices:
-                cells[index] = QRect(start, 0, 48, height)
-                start += 48
-            return start
+    def place_pins(indices: Sequence[int], start: int) -> int:
+        for index in indices:
+            cells[index] = QRect(start, 0, 48, height)
+            start += 48
+        return start
 
-        span = width - indent
-        columns = min(3, max(1, span // 48))
-        for pos, index in enumerate(indices):
-            y, x = divmod(pos, columns)
-            left = x * span // columns
-            right = (x + 1) * span // columns
-            cells[index] = QRect(indent + left, start + y * pitch, right - left, pitch)
-        return start + (len(indices) + columns - 1) // columns * pitch
-
-    end = place_pins(pins, 0, 0, tile)
+    end = place_pins(pins, 0)
     for space, members in groups:
-        if sidebar:
-            indent = min(space.depth * 12, max(0, width - 100))
-            headers[space] = QRect(indent, end, width - indent, heading)
-            end = place_pins(members, end + heading, indent, tile + spacing)
-        else:
-            # Reserve room for the controls and a short parent prefix.
-            chars = len(space.label) + (4 if space.parent else 0)
-            extent = min(192, max(120, 80 + chars * font_height // 2))
-            headers[space] = QRect(end, 0, extent, height)
-            end = place_pins(members, end + extent, 0, tile)
+        # Reserve room for the controls and a short parent prefix.
+        chars = len(space.label) + (4 if space.parent else 0)
+        extent = min(192, max(120, 80 + chars * font_height // 2))
+        headers[space] = QRect(end, 0, extent, height)
+        end = place_pins(members, end + extent)
 
     if ordinary:
         if end:
             end += 6
-        chip = row if sidebar else min(224, max(116, (width - end) // len(ordinary)))
+        chip = min(224, max(116, (width - end) // len(ordinary)))
         for index in ordinary:
-            cells[index] = (QRect(0, end, width, chip) if sidebar else
-                            QRect(end, 0, chip, height))
+            cells[index] = QRect(end, 0, chip, height)
             end += chip
     return cells, headers, end
 
@@ -71,7 +52,7 @@ def audio_rect(rect: QRect) -> QRect:
     return QRect(rect.right() + 1 - width, rect.top(), width, rect.height())
 
 
-def draw_header(painter: QPainter, space: 'Space', rect: QRect, *, sidebar: bool,
+def draw_header(painter: QPainter, space: 'Space', rect: QRect, *,
                 count: int, active: bool, hovered: bool, target: bool,
                 muted: bool, audible: bool) -> None:
     """Paint a heading, keeping the aggregate count and audio control out of the title."""
@@ -109,7 +90,7 @@ def draw_header(painter: QPainter, space: 'Space', rect: QRect, *, sidebar: bool
     text.setRight(text.right() - metrics.horizontalAdvance(number) - 5)
     if text.width() > 0:
         title = space.label
-        if not sidebar and space.parent:
+        if space.parent:
             parent = metrics.elidedText(space.parent.label, Qt.TextElideMode.ElideRight,
                                         text.width() // 3)
             title = f'{parent}/{title}'

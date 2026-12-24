@@ -294,6 +294,7 @@
 |<<malgarin.duplicate_tabs,malgarin.duplicate_tabs>>|How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected. Selecting a saved page from Home or the Library switches to its open tab.
 |<<malgarin.hide_delay,malgarin.hide_delay>>|Milliseconds to keep Sidebar or Cove open after the pointer leaves.
 |<<malgarin.online_suggestions,malgarin.online_suggestions>>|Send typed searches from the Malgarin address editor to DuckDuckGo or Google for suggestions when it is the default search engine. Requests start after three characters and a short pause. Private windows, tab searches, Spaces and commands never request suggestions.
+|<<malgarin.preview_delay,malgarin.preview_delay>>|Milliseconds to hover before showing a Sidebar preview. Set `tabs.tooltips` to false to disable previews.
 |<<malgarin.protect_pinned,malgarin.protect_pinned>>|Ask before closing a pinned tab. Use `:tab-close --force` to skip the question once. Link navigation is controlled by `tabs.pinned.frozen`.
 |<<malgarin.remember_window_geometry,malgarin.remember_window_geometry>>|Remember window size and position across launches and session restores. Turning this off clears the last saved window placement.
 |<<malgarin.reveal_delay,malgarin.reveal_delay>>|Milliseconds the pointer must stay at the edge before Sidebar or Cove opens.
@@ -306,6 +307,7 @@
 |<<malgarin.sleep_sites,malgarin.sleep_sites>>|URL patterns to keep awake. Use `*.example.org` for a domain and its subdomains.
 |<<malgarin.sleep_tabs,malgarin.sleep_tabs>>|Free memory by putting idle background tabs to sleep after `malgarin.sleep_minutes`. Select a sleeping tab to reload its page.
 |<<malgarin.tab_bar,malgarin.tab_bar>>|Tab layout for this profile. Use `:malgarin-layout` to switch between Sidebar and Cove. Drag within each group to reorder. Numbers refer to native tab positions, even when pins are displayed together.
+|<<malgarin.tab_layout,malgarin.tab_layout>>|Contents of ordinary Sidebar rows. Click the selected tab to edit its address.
 |<<messages.timeout,messages.timeout>>|Duration (in milliseconds) to show messages in the statusbar for.
 |<<new_instance_open_target,new_instance_open_target>>|How to open links in an existing instance if a new one is launched.
 |<<new_instance_open_target_window,new_instance_open_target_window>>|Which window to choose when opening links as new tabs.
@@ -369,7 +371,7 @@
 |<<tabs.title.format_pinned,tabs.title.format_pinned>>|Format to use for the tab title for pinned tabs. The same placeholders like for `tabs.title.format` are defined.
 |<<tabs.tooltips,tabs.tooltips>>|Show tooltips on tabs.
 |<<tabs.undo_stack_size,tabs.undo_stack_size>>|Number of closed tabs (per window) and closed windows to remember for :undo (-1 for no maximum).
-|<<tabs.width,tabs.width>>|Width (in pixels or as percentage of the window) of the tab bar if it's vertical.
+|<<tabs.width,tabs.width>>|Width of the vertical tab bar in pixels or as a percentage of the window. Drag Sidebar's inner edge to remember a width for this profile. Double-click the edge to return to this setting.
 |<<tabs.wrap,tabs.wrap>>|Wrap when changing tabs.
 |<<url.auto_search,url.auto_search>>|What search to start when something else than a URL is entered.
 |<<url.default_page,url.default_page>>|Page to open with :malgarin-new-tab or when :open -t/-b/-w is used without a URL.
@@ -3902,6 +3904,14 @@ Type: <<types,Bool>>
 
 Default: +pass:[false]+
 
+[[malgarin.preview_delay]]
+=== malgarin.preview_delay
+Milliseconds to hover before showing a Sidebar preview. Set `tabs.tooltips` to false to disable previews.
+
+Type: <<types,Int>>
+
+Default: +pass:[440]+
+
 [[malgarin.protect_pinned]]
 === malgarin.protect_pinned
 Ask before closing a pinned tab. Use `:tab-close --force` to skip the question once. Link navigation is controlled by `tabs.pinned.frozen`.
@@ -4004,6 +4014,20 @@ Valid values:
  * +native+: Use the original qutebrowser tab bar.
 
 Default: +pass:[sidebar]+
+
+[[malgarin.tab_layout]]
+=== malgarin.tab_layout
+Contents of ordinary Sidebar rows. Click the selected tab to edit its address.
+
+Type: <<types,String>>
+
+Valid values:
+
+ * +title+: Show the icon and title.
+ * +url+: Show the address below the title.
+ * +icon+: Show only the icon when available.
+
+Default: +pass:[title]+
 
 [[messages.timeout]]
 === messages.timeout
@@ -4869,7 +4893,7 @@ Default: +pass:[100]+
 
 [[tabs.width]]
 === tabs.width
-Width (in pixels or as percentage of the window) of the tab bar if it's vertical.
+Width of the vertical tab bar in pixels or as a percentage of the window. Drag Sidebar's inner edge to remember a width for this profile. Double-click the edge to return to this setting.
 
 Type: <<types,PercOrInt>>
 

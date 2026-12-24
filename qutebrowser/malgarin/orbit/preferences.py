@@ -16,6 +16,7 @@ from qutebrowser.utils import qtutils, usertypes
 _PORTABLE = {
     'malgarin.accent', 'malgarin.appearance', 'malgarin.duplicate_tabs', 'malgarin.tab_bar',
     'malgarin.density', 'malgarin.remember_window_geometry',
+    'malgarin.tab_layout', 'malgarin.preview_delay', 'tabs.tooltips',
     'malgarin.close_notification', 'malgarin.protect_pinned', 'tabs.pinned.frozen',
     'malgarin.animations', 'malgarin.reveal_on_hover', 'malgarin.reveal_delay', 'malgarin.hide_delay',
     'malgarin.sleep_tabs', 'malgarin.sleep_minutes', 'malgarin.sleep_sites',

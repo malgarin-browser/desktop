@@ -30,7 +30,7 @@ _ROW = 28
 _UNDO_TIMEOUT = 8000
 
 
-def _tab_title(title: str, url: QUrl) -> str:
+def tab_title(title: str, url: QUrl) -> str:
     # A saved or live title can itself be a URL, even before the URL is known.
     title = title.strip()
     if '@' in title and (_USERINFO.search(title) or
@@ -213,7 +213,7 @@ class _CloseNotice(QObject):
         if len(group) > 1:
             text = f'{len(group)} tabs closed'
         elif not self._browser.is_private and group[0].title:
-            text = f'Closed “{_tab_title(group[0].title, group[0].url)}”'
+            text = f'Closed “{tab_title(group[0].title, group[0].url)}”'
         self._card = _UndoCard(self._window, text)
         self._card.undo_button.clicked.connect(self._undo)
         self._card.close_button.clicked.connect(self._clear)
