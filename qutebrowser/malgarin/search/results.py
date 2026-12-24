@@ -7,7 +7,8 @@ from qutebrowser.qt.gui import QColor, QFontMetrics, QPainter, QPen
 from qutebrowser.qt.widgets import QAbstractItemView, QListView, QStyledItemDelegate
 
 from .branding import site_logo
-from .drawing import ALIGN_LEFT, glyph
+from qutebrowser.malgarin.drawing import ALIGN_LEFT
+from .drawing import glyph
 
 
 _GLYPHS = {'tab': 'browsers', 'bookmark': 'bookmark-simple', 'quickmark': 'star',

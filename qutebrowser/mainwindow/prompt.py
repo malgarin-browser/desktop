@@ -7,7 +7,6 @@
 import os.path
 import html
 import collections
-import functools
 import dataclasses
 from typing import Optional, cast
 from collections.abc import MutableSequence
@@ -22,7 +21,7 @@ from qutebrowser.qt.gui import (QFileSystemModel, QIcon)
 from qutebrowser.browser import downloads
 from qutebrowser.config import config, configtypes, configexc, stylesheet
 from qutebrowser.malgarin import prompts
-from qutebrowser.utils import usertypes, log, utils, qtutils, objreg, message
+from qutebrowser.utils import usertypes, log, utils, qtutils, message
 from qutebrowser.keyinput import modeman
 from qutebrowser.api import cmdutils
 from qutebrowser.utils import urlmatch, urlutils
@@ -105,7 +104,7 @@ class PromptQueue(QObject):
     def _pop(self):
         """Pop a question from the queue and ask it, if there are any."""
         log.prompt.debug("Popping from queue {}".format(self._queue))
-        if self._queue:
+        while self._queue and self._question is None:
             question = self._queue.popleft()
             if not question.is_aborted:
                 # the question could already be aborted, e.g. by a cancelled
@@ -113,6 +112,27 @@ class PromptQueue(QObject):
                 # https://github.com/qutebrowser/qutebrowser/issues/415 and
                 # https://github.com/qutebrowser/qutebrowser/issues/1249
                 self.ask_question(question, blocking=False)
+                return
+
+    def connect_window(self, show):
+        """Join an outstanding request without redisplaying it in other windows."""
+        self.show_prompts.connect(show)
+        if self._question is not None:
+            show(self._question)
+
+    def _leave_prompt(self):
+        question = self._question
+        self._question = None
+        mode = (usertypes.KeyMode.yesno if question.mode == usertypes.PromptMode.yesno
+                else usertypes.KeyMode.prompt)
+        message.global_bridge.prompt_done.emit(mode)
+
+    @pyqtSlot()
+    def _on_aborted(self):
+        # A suspended question may lose its tab during another prompt's event loop.
+        if self.sender() is self._question:
+            self._leave_prompt()
+            self.show_prompts.emit(None)
 
     def shutdown(self):
         """Quit all blocking prompts and let their event loops unwind."""
@@ -159,9 +179,11 @@ class PromptQueue(QObject):
                 self._question))
             old_question = self._question
             if old_question is not None:
-                old_question.interrupted = True
+                # Leave the old key mode without cancelling the suspended request.
+                self._leave_prompt()
 
         self._question = question
+        question.aborted.connect(self._on_aborted)
         self.show_prompts.emit(question)
 
         if blocking:
@@ -179,9 +201,10 @@ class PromptQueue(QObject):
             log.prompt.debug("Ending loop.exec() for {}".format(question))
 
             log.prompt.debug("Restoring old question {}".format(old_question))
-            self._question = old_question
-            self.show_prompts.emit(old_question)
-            if old_question is None:
+            if old_question is not None and not old_question.is_aborted:
+                self._question = old_question
+                self.show_prompts.emit(old_question)
+            else:
                 # Nothing left to restore, so we can go back to popping async
                 # questions.
                 if self._queue:
@@ -297,8 +320,11 @@ class PromptContainer(QWidget):
         stylesheet.set_register(self)
 
         message.global_bridge.prompt_done.connect(self._on_prompt_done)
-        prompt_queue.show_prompts.connect(self._on_show_prompts)
         message.global_bridge.mode_left.connect(self._on_global_mode_left)
+
+    def connect_queue(self):
+        """Wait until the window's controllers and mode manager are ready."""
+        prompt_queue.connect_window(self._on_show_prompts)
 
     def __repr__(self):
         return utils.get_repr(self, win_id=self._win_id)
@@ -342,10 +368,6 @@ class PromptContainer(QWidget):
         log.prompt.debug("Displaying prompt {}".format(prompt))
         self._prompt = prompt
 
-        # If this question was interrupted, we already connected the signal
-        if not question.interrupted:
-            question.aborted.connect(
-                functools.partial(self._on_aborted, prompt.KEY_MODE))
         modeman.enter(self._win_id, prompt.KEY_MODE, 'question asked')
 
         self.setSizePolicy(prompt.sizePolicy())
@@ -366,15 +388,6 @@ class PromptContainer(QWidget):
             self._prompt.center_panel()
             return True
         return False
-
-    @pyqtSlot()
-    def _on_aborted(self, key_mode):
-        """Leave KEY_MODE whenever a prompt is aborted."""
-        try:
-            modeman.leave(self._win_id, key_mode, 'aborted', maybe=True)
-        except (objreg.RegistryUnavailableError, RuntimeError):
-            # window was deleted: ignore
-            log.prompt.debug(f"Ignoring leaving {key_mode} as window was deleted")
 
     @pyqtSlot(usertypes.KeyMode)
     def _on_prompt_done(self, key_mode):

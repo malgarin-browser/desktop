@@ -4,16 +4,14 @@
 
 from typing import TYPE_CHECKING
 
-from qutebrowser.qt.core import QPoint, QRect, QRectF, Qt
-from qutebrowser.qt.gui import (
-    QAction, QColor, QFontMetrics, QKeyEvent, QLinearGradient, QPainter,
-    QPainterPath, QPaintEvent, QPen,
-)
+from qutebrowser.qt.core import QPoint, QRect, Qt
+from qutebrowser.qt.gui import QAction, QColor, QFontMetrics, QKeyEvent, QPainter, QPaintEvent
 from qutebrowser.qt.widgets import QMenu
 
 from qutebrowser.config import config
 from qutebrowser.keyinput import modeman
 from qutebrowser.malgarin import icons, typography
+from qutebrowser.malgarin.drawing import draw_frame, draw_keycap
 from qutebrowser.misc import objects
 from qutebrowser.utils import message
 
@@ -36,16 +34,6 @@ def apply(profile: 'Profile', mode: str) -> None:
     if mode != profile.settings.malgarin.appearance:
         config.instance.set_obj('malgarin.appearance', mode, save_yaml=True)
     message.info('Malgarin: ' + _label(mode, profile.system_light), replace='malgarin-theme')
-
-
-def _draw_keycap(p: QPainter, rect: QRect, key: str, color: str) -> None:
-    tint = QColor(color)
-    tint.setAlpha(24)
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(tint)
-    p.drawRoundedRect(rect, 5, 5)
-    p.setPen(QColor(color))
-    p.drawText(rect, Qt.AlignmentFlag.AlignCenter, key)
 
 
 class AppearanceMenu(QMenu):
@@ -131,21 +119,9 @@ class AppearanceMenu(QMenu):
             self.resize(self.sizeHint())
             self.update()
 
-    def _draw_frame(self, p: QPainter) -> None:
-        ink = self._profile.ink
-        bounds = QRectF(self.rect()).adjusted(.5, .5, -.5, -.5)
-        face = QLinearGradient(bounds.topLeft(), bounds.bottomLeft())
-        face.setColorAt(0, QColor(ink.top))
-        face.setColorAt(1, QColor(ink.base))
-        clip = QPainterPath()
-        clip.addRoundedRect(bounds, 16, 16)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.fillPath(clip, face)
-        p.strokePath(clip, QPen(QColor(ink.rim)))
-
     def paintEvent(self, event: QPaintEvent) -> None:
         p = QPainter(self)
-        self._draw_frame(p)
+        draw_frame(p, self.rect(), self._profile.ink, 16)
         for action in self.actions():
             rect = self.actionGeometry(action)
             if rect.isEmpty():
@@ -179,7 +155,7 @@ class AppearanceMenu(QMenu):
             key = mode[0]
             width = max(23, p.fontMetrics().horizontalAdvance(key) + 12)
             cap = QRect(right - width, y - self._key_height // 2, width, self._key_height)
-            _draw_keycap(p, cap, key, tint)
+            draw_keycap(p, cap, key, tint)
             right -= width + 8
             p.setFont(self._bold if hot else self._face)
         icons.glyph(icon, tint).paint(p, QRect(rect.left() + 11, y - 8, 18, 18))

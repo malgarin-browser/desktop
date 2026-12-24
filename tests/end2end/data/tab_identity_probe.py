@@ -15,7 +15,7 @@ from qutebrowser.qt import sip
 from qutebrowser.qt.core import Qt, QTimer, QUrl
 from qutebrowser.qt.test import QTest
 from qutebrowser.qt.webenginewidgets import QWebEngineView
-from qutebrowser.qt.widgets import QLabel, QToolButton
+from qutebrowser.qt.widgets import QToolButton
 from qutebrowser.utils import objreg
 
 
@@ -175,7 +175,9 @@ def check_transfer():
 
 
 def notice(owner=window):
-    return [button for button in owner.findChildren(QToolButton, 'undo') if button.isVisible()]
+    view = objreg.get('message-view', scope='window', window=owner.win_id)
+    return [button for button in view.findChildren(QToolButton)
+            if button.isVisible() and button.accessibleName() == 'Undo closed tab']
 
 
 def offered(owner=window):
@@ -185,8 +187,7 @@ def offered(owner=window):
 
 
 def text(owner=window):
-    label, = [item for item in owner.findChildren(QLabel, 'malgarin-closed-text') if item.isVisible()]
-    return label.text()
+    return offered(owner).parentWidget().body.text()
 
 
 def check_undo(private, discarded):

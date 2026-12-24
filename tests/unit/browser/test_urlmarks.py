@@ -4,12 +4,32 @@
 
 """Tests for bookmarks/quickmarks."""
 
+import logging
 import unittest.mock
 
 import pytest
 from qutebrowser.qt.core import QUrl
 
 from qutebrowser.browser import urlmarks
+
+
+@pytest.mark.parametrize('removed', [True, False])
+def test_stale_quickmark(config_tmpdir, fake_save_manager, message_mock,
+                         caplog, qtbot, removed):
+    marks = urlmarks.QuickmarkManager()
+    marks.quickmark_add('https://old.example/', 'work')
+    marks.quickmark_add('https://pending.example/', 'work')
+    question = message_mock.get_question()
+
+    marks.delete('work')
+    if not removed:
+        marks.quickmark_add('https://new.example/', 'work')
+    question.answer = True
+    with caplog.at_level(logging.ERROR), qtbot.assert_not_emitted(marks.changed):
+        question.done()
+
+    assert marks.marks == ({} if removed else {'work': 'https://new.example/'})
+    assert 'Quickmark changed' in message_mock.getmsg().text
 
 
 @pytest.fixture

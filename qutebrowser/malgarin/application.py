@@ -13,6 +13,7 @@ from qutebrowser.mainwindow import mainwindow
 from qutebrowser.malgarin import closed, desktoptheme, loading, motion, palette, status, workspace
 from qutebrowser.malgarin.commands.palette import CommandPalette
 from qutebrowser.malgarin.glance import Glance
+from qutebrowser.malgarin.menus.tooltips import TooltipStyle
 from qutebrowser.malgarin.orbit.registry import Registry
 from qutebrowser.malgarin.pages.home.preferences import HomePreferences
 from qutebrowser.malgarin.pages.router import PageRouter
@@ -52,6 +53,7 @@ class Profile(QObject):
             self._hints.colorSchemeChanged.connect(self._update_palette)
         config.instance.changed.connect(self._on_setting_changed)
         self._update_palette()
+        application.installEventFilter(TooltipStyle(self))
         # MainWindow emits this synchronously before callers can open or restore tabs.
         application.new_window.connect(self._on_new_window)
 

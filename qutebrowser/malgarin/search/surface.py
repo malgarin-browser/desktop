@@ -6,9 +6,10 @@ from qutebrowser.malgarin.sidebar.section_widgets import _SpaceMenu
 from qutebrowser.qt.core import QPoint, QRect, Qt
 from qutebrowser.qt.gui import QColor, QPainter
 from qutebrowser.qt.widgets import QStyle, QToolButton, QWidget
+from qutebrowser.malgarin.drawing import ALIGN_LEFT
 from qutebrowser.utils import objreg
 
-from .drawing import ALIGN_LEFT, glyph, palette_plate
+from .drawing import glyph, palette_plate
 from .providers import SCOPES
 
 

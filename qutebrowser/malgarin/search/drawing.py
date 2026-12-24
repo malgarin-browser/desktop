@@ -4,23 +4,9 @@
 from functools import lru_cache
 
 from qutebrowser.malgarin import icons
+from qutebrowser.malgarin.drawing import draw_frame
 from qutebrowser.qt.core import QRect, QRectF, Qt
-from qutebrowser.qt.gui import QColor, QLinearGradient, QPainter, QPainterPath, QPixmap, QRegion
-
-
-ALIGN_LEFT = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
-
-
-def draw_frame(p, rect, ink, radius):
-    bounds = QRectF(rect).adjusted(.5, .5, -.5, -.5)
-    face = QLinearGradient(bounds.topLeft(), bounds.bottomLeft())
-    face.setColorAt(0, QColor(ink.top))
-    face.setColorAt(1, QColor(ink.base))
-    clip = QPainterPath()
-    clip.addRoundedRect(bounds, radius, radius)
-    p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.fillPath(clip, face)
-    return clip
+from qutebrowser.qt.gui import QColor, QPainter, QPixmap, QRegion
 
 
 @lru_cache(maxsize=2)
@@ -45,7 +31,7 @@ def palette_plate(w, h, ink, dpr, *, soft=False):
         p.setBrush(QColor(6, 19, 36, 1 + (28 - i) // 9) if soft else QColor(2, 5, 12, 1 + (28 - i) // 3))
         p.drawRoundedRect(QRectF(-i, 7 - i, w + i * 2, h + i * 2), 23 + i, 23 + i)
     p.restore()
-    clip = draw_frame(p, QRect(0, 0, w, h), ink, 22)
+    clip = draw_frame(p, QRect(0, 0, w, h), ink, 22, outline=False)
     p.end()
     return image, clip
 

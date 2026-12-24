@@ -109,6 +109,7 @@ class RuleLists(QObject):
                 raise ValueError(f'Cannot create veto-sources.txt: {error}') from error
         self._operation = Update(action, self._repository, self._finished, self._installed)
         self._operation.start()
+        message.info(f'Veto {action} started.', replace='veto-operation')
         self.changed.emit()
 
     def _stop(self):
@@ -119,15 +120,15 @@ class RuleLists(QObject):
         self._operation = None
         if error is not None:
             self.result = f'Veto {job.action} failed: {error}. Rules unchanged.'
-            message.error(self.result)
+            message.error(self.result, replace='veto-operation')
         elif job.action == 'check':
             self.result = f'Validated {len(installed.rules):,} Veto rules. Rules unchanged.'
-            message.info(self.result)
+            message.info(self.result, replace='veto-operation')
         else:
             self._installed = installed
             self.result = f'Veto {job.action} complete. {len(self.rules):,} rules installed.'
             self._activate()
             hint = '' if self.active else ' Select Veto in Settings to use them.'
-            message.info(self.result + hint)
+            message.info(self.result + hint, replace='veto-operation')
             return
         self.changed.emit()

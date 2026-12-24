@@ -147,20 +147,6 @@ class MainWindow(QWidget):
             padding-bottom: {{ conf.hints.padding['bottom'] }}px;
         }
 
-        QToolTip {
-            padding: 5px 8px;
-            border: {{ conf.colors.prompts.border }};
-            {% if conf.fonts.tooltip %}
-                font: {{ conf.fonts.tooltip }};
-            {% endif %}
-            {% if conf.colors.tooltip.bg %}
-                background-color: {{ conf.colors.tooltip.bg }};
-            {% endif %}
-            {% if conf.colors.tooltip.fg %}
-                color: {{ conf.colors.tooltip.fg }};
-            {% endif %}
-        }
-
         QMenu {
             padding: 5px;
             border: {{ conf.colors.prompts.border }};
@@ -285,7 +271,9 @@ class MainWindow(QWidget):
                         scope='window', window=self.win_id, command_only=True)
         self._prompt_container.hide()
 
-        self._messageview = messageview.MessageView(parent=self)
+        self._messageview = messageview.MessageView(
+            parent=self, profile=objreg.get('malgarin-profile'))
+        objreg.register('message-view', self._messageview, scope='window', window=self.win_id)
         self._add_overlay(self._messageview, self._messageview.update_geometry)
 
         self._init_geometry(geometry)
@@ -304,6 +292,7 @@ class MainWindow(QWidget):
         self.should_raise: bool = False
 
         stylesheet.set_register(self)
+        self._prompt_container.connect_queue()
 
     @property
     def remember_geometry(self) -> bool:
@@ -334,6 +323,9 @@ class MainWindow(QWidget):
     def _update_overlay_geometry(self, widget, centered, padding):
         """Reposition/resize the given overlay."""
         if not widget.isVisible():
+            return
+        if widget is self._messageview:
+            self._messageview.reposition()
             return
         if widget is self._prompt_container and widget.position_panel():
             return
@@ -704,6 +696,7 @@ class MainWindow(QWidget):
             text += (' 1 download will stop.' if downloads == 1 else
                      f' {downloads} downloads will stop.')
         return bool(message.ask(title, text, mode=usertypes.PromptMode.yesno,
+                                confirmation='quit' if all_windows else 'close',
                                 default=False))
 
     def maybe_raise(self) -> None:

@@ -2,8 +2,6 @@
 
 """Preview a link in its window's WebEngine profile, then discard or adopt it."""
 
-import functools
-
 from qutebrowser.qt.core import QEvent, QObject, Qt, QUrl, pyqtSignal
 from qutebrowser.qt.widgets import QApplication
 
@@ -14,7 +12,7 @@ from qutebrowser.malgarin.glancepanel import GlancePanel
 from qutebrowser.malgarin.spaces import Spaces
 from qutebrowser.malgarin.splits import SplitController
 from qutebrowser.misc import sessions
-from qutebrowser.utils import message, objreg, usertypes
+from qutebrowser.utils import message, usertypes
 
 
 def _local(url):
@@ -27,21 +25,9 @@ def _allowed(url, local):
     return (url.scheme() in ('https', 'http') and bool(url.host())) or (local and _local(url))
 
 
-def link_menu(view, tab, event):
-    """Extend Qt's own link menu; leave other context menus entirely native."""
-    request = view.lastContextMenuRequest()
-    if request is None or not _allowed(request.linkUrl(), _local(tab.url())):
-        return False
-    url = request.linkUrl()
-    controller = objreg.get('malgarin-glance', scope='window', window=tab.win_id)
-    menu = view.createStandardContextMenu()
-    menu.setParent(view, menu.windowFlags())
-    menu.aboutToHide.connect(menu.deleteLater)
-    menu.addSeparator()
-    menu.addAction('Preview in Glance', functools.partial(controller.open_link, tab, url))
-    event.accept()
-    menu.popup(event.globalPos())
-    return True
+def can_preview(source, url):
+    """Apply the same local-file boundary to menu actions and navigation."""
+    return _allowed(url, _local(source.url()))
 
 
 class Glance(QObject):

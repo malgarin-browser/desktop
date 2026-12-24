@@ -1,27 +1,29 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Cove's native menu with the same hit rectangles for mouse and keyboard."""
+"""Shared native menus with the same hit rectangles for mouse and keyboard."""
 
 from qutebrowser.malgarin import icons, typography
-from qutebrowser.malgarin.sidebar.section_widgets import _draw_keycap
+from qutebrowser.malgarin.drawing import ALIGN_LEFT, draw_frame, draw_keycap
 from qutebrowser.misc import objects
-from qutebrowser.qt.core import QEvent, QRect, QRectF, Qt
-from qutebrowser.qt.gui import QColor, QFontMetrics, QIcon, QKeySequence, QLinearGradient, QPainter, QWindow
+from qutebrowser.qt.core import QEvent, QRect, Qt
+from qutebrowser.qt.gui import QColor, QFontMetrics, QIcon, QKeySequence, QPainter, QWindow
 from qutebrowser.qt.widgets import QMenu
-
-ALIGN_LEFT = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
+from qutebrowser.utils import objreg
 
 
 class PopupMenu(QMenu):
     """Keep shortcut handling and painting on the same native QActions."""
 
-    def __init__(self, parent, heading, *, wide=False):
+    native_icons = {}
+
+    def __init__(self, parent, heading, *, host=None, wide=False, compact=False):
         super().__init__(parent)
-        self.host = parent.host
+        self.host = parent.host if host is None else host
+        self.profile = objreg.get('malgarin-window', scope='window', window=self.host.win_id).profile
         self.heading = heading
         self.header = self.addAction('Context')
         self.header.setEnabled(False)
-        self.header_rule = self.addSeparator()
+        self.addSeparator()
         self.setAccessibleName(heading[1] + ' context menu')
         self.setObjectName('malgarin-page-menu')
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -29,7 +31,9 @@ class PopupMenu(QMenu):
         self.shortcuts = {}
         self.prefix = ''
         self._wide = wide
-        parent.profile.interface_changed.connect(self.retheme)
+        self._row, self._divider, foot = (37, 13, 9) if compact else (39, 15, 15)
+        self.setContentsMargins(0, 60 - self._row - self._divider, 0, foot)
+        self.profile.interface_changed.connect(self.retheme)
         self.retheme()
 
     def set_legend(self, action, label, icon, key=''):
@@ -62,12 +66,11 @@ class PopupMenu(QMenu):
         self.setFont(self.face)
         self.key_height = max(21, QFontMetrics(self.mono).height() + 2)
         self.setMinimumWidth(round((278 if self._wide else 236) * max(1, typography.pixel_size() / 15)))
-        self.setContentsMargins(0, 19 if self._wide else 10, 0, 9)
-        row = max(37 + typography.spacing(), self.fontMetrics().height() + 6, self.key_height + 4)
+        row = max(self._row + typography.spacing(), self.fontMetrics().height() + 6, self.key_height + 4)
         self.setStyleSheet(f'''
             QMenu {{ padding: 0 8px; border: none; background: transparent; }}
             QMenu::item {{ height: {row}px; padding: 0; }}
-            QMenu::separator {{ height: 13px; }}
+            QMenu::separator {{ height: {self._divider}px; margin: 0; }}
         ''')
         if self.isVisible():
             self.resize(self.sizeHint())
@@ -79,7 +82,7 @@ class PopupMenu(QMenu):
                 QEvent.Type.ShortcutOverride, QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
             return False
         popup = objects.qapp.activePopupWidget()
-        if (popup is self and
+        if (popup is not None and (popup is self or popup is self.header.menu()) and
                 watched in (popup.windowHandle(), self.windowHandle(), self.host.windowHandle())):
             objects.qapp.sendEvent(popup, event)
             return True
@@ -115,15 +118,8 @@ class PopupMenu(QMenu):
 
     def paintEvent(self, event):
         p = QPainter(self)
-        ink = self.parentWidget().ink
-        bounds = QRectF(self.rect()).adjusted(.5, .5, -.5, -.5)
-        face = QLinearGradient(bounds.topLeft(), bounds.bottomLeft())
-        face.setColorAt(0, QColor(ink.top))
-        face.setColorAt(1, QColor(ink.base))
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.setPen(QColor(ink.rim))
-        p.setBrush(face)
-        p.drawRoundedRect(bounds, 16, 16)
+        ink = self.profile.ink
+        draw_frame(p, self.rect(), ink, 16)
         # QMenu can wrap long native menus into columns on short screens.
         # Paint using its actual hit rectangles, including the heading column.
         for action in self.actions():
@@ -140,11 +136,25 @@ class PopupMenu(QMenu):
         y = rect.center().y()
         if action is self.header:
             icon, title = self.heading
+            more = self.header.menu() is not None
+            if more and self.activeAction() is self.header:
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(ink.hover))
+                p.drawRoundedRect(rect.adjusted(0, 1, 0, -1), 9, 9)
             self._icon(p, icon, y, ink.quiet, rect.left())
+            if more:
+                icons.glyph('caret-right', ink.quiet).paint(p, QRect(rect.right() - 21, y - 7, 14, 14))
             p.setFont(self.mono)
-            self._text(p, title, y, rect.left(), rect.right() - 9, ink.quiet)
+            self._text(p, title, y, rect.left(), rect.right() - (26 if more else 9), ink.quiet)
             return
-        label, icon, key = self.legends[action]
+        if action in self.legends:
+            label, icon, key = self.legends[action]
+        else:
+            label = action.iconText()
+            icon = self.native_icons.get(action.data(), 'text-aa')
+            key = action.shortcut().toString()
+        if action.isChecked():
+            icon = 'check-circle'
         hot = action is self.activeAction() and action.isEnabled()
         tint = ink.accent if hot else ink.quiet
         if hot:
@@ -159,7 +169,7 @@ class PopupMenu(QMenu):
             p.setFont(self.mono)
             width = max(23, p.fontMetrics().horizontalAdvance(key) + 12)
             cap = QRect(right - width, y - self.key_height // 2, width, self.key_height)
-            _draw_keycap(p, cap, key, tint)
+            draw_keycap(p, cap, key, tint)
             right -= width + 8
         p.setFont(self.bold if hot else self.face)
         self._text(p, label, y, rect.left(), right, ink.accent if hot else ink.text)

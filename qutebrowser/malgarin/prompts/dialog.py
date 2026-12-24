@@ -6,8 +6,8 @@ import math
 from qutebrowser.api import cmdutils
 from qutebrowser.config import config as runtime_config
 from qutebrowser.mainwindow import prompt
+from qutebrowser.malgarin.drawing import draw_frame
 from qutebrowser.malgarin.icons import glyph as icon
-from qutebrowser.malgarin.search.drawing import draw_frame
 from qutebrowser.malgarin.typography import font
 from qutebrowser.qt.core import QEvent, QSize, QUrl, Qt
 from qutebrowser.qt.gui import QColor, QFontMetricsF, QPainter
