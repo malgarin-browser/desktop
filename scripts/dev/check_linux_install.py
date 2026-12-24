@@ -25,6 +25,38 @@ def run(*args):
     return subprocess.run(args, check=True, timeout=15, text=True, stdout=subprocess.PIPE).stdout
 
 
+def check_artwork(app: Path):
+    # Use only the private installation, as the isolated launcher does.
+    sys.path.insert(0, str(app))
+    from qutebrowser.malgarin import icons
+    from qutebrowser.qt.core import QSize
+    from qutebrowser.qt.gui import QGuiApplication, QImage
+    from qutebrowser.utils import resources
+
+    gui = QGuiApplication([])
+    for name in ('copy', 'columns', 'file-audio', 'books', 'lock', 'palette', 'star-fill'):
+        for tint in ('#152137', '#edf1f7'):
+            icon = icons.glyph(name, tint)
+            for dpr in (1, 2):
+                image = icon.pixmap(QSize(18, 18), dpr).toImage()
+                assert image.size() == QSize(18 * dpr, 18 * dpr), (name, dpr)
+                if name == 'columns':
+                    # The original split glyph has one central divider, not a gap.
+                    pixel = image.pixelColor(9 * dpr, 9 * dpr)
+                    assert pixel.alpha() > 100 and (pixel.red() > 128) == (tint == '#edf1f7'), pixel
+    icons.glyph.cache_clear()
+    gui.quit()
+    for name in ('backgrounds/headers/header-dark.jpg', 'backgrounds/wallpapers/fern.jpg',
+                 'backgrounds/thumbnails/fern.jpg', 'branding/wordmarks/horizon-light.png',
+                 'branding/search/bing.png', 'branding/search/brave.png', 'branding/search/duckduckgo.png',
+                 'branding/search/ecosia.png', 'branding/search/google.png', 'branding/search/perplexity.png',
+                 'effects/capillary.png', 'effects/silk.png', 'recovery/offline-light.png'):
+        data = resources.read_file_binary('malgarin/assets/' + name)
+        assert not QImage.fromData(data).isNull(), name
+    assert 'Phosphor Icons' in resources.read_file('icons/malgarin/LICENSE')
+    assert 'https://unsplash.com/license' in resources.read_file('malgarin/assets/sources.json')
+
+
 def exercise(desktop: Path, session: Path):
     visits = Queue()
 
@@ -71,7 +103,7 @@ def exercise(desktop: Path, session: Path):
     window, = yaml.safe_load(session.read_text(encoding='utf-8'))['windows']
     urls = [tab['history'][-1]['url'] for tab in window['tabs']]
     # The first launch also opens the built-in Help tab.
-    assert [url for url in urls if url.startswith(origin)] == [origin + '/cli', origin + link], urls
+    assert [url for url in urls if url.startswith(origin)] == [origin + link, origin + '/cli'], urls
 
 
 def check(home: Path):
@@ -114,6 +146,7 @@ def check(home: Path):
     info = run('malgarin', '--version')
     assert f'Imported from {app}/qutebrowser' in info and 'Using Python from /usr/bin/python3' in info, info
     assert 'Backend: QtWebEngine 6.' in info
+    check_artwork(app)
     exercise(desktop, session)
     saved = session.read_bytes()
     assert defaults.read_text(encoding='utf-8') == policy

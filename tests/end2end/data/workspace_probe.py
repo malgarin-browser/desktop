@@ -75,7 +75,7 @@ def check_copy(tab, name, path):
 def save():
     first = tabs.currentWidget()
     loaded(first, 'first')
-    second = browser.tabopen(url('second'), background=False)
+    second = browser.tabopen(url('second'), background=False, idx=1)
     loaded(second, 'second')
     for tab, name, path in ((first, 'first', 'Parent/One'), (second, 'second', 'Two')):
         tabs.setCurrentWidget(tab)
@@ -92,9 +92,9 @@ def save():
     loaded(sleeper, 'sleep')
     sleeper.findChild(IdleTimer).start(1)
     until(lambda: page(sleeper).lifecycleState() == QWebEnginePage.LifecycleState.Discarded)
-    left = browser.tabopen(url('left'), background=False, related=False)
+    left = browser.tabopen(url('left'), background=False, related=False, idx=tabs.count())
     loaded(left, 'left')
-    right = browser.tabopen(url('right'), background=True, related=False)
+    right = browser.tabopen(url('right'), background=True, related=False, idx=tabs.count())
     loaded(right, 'right')
     run(f'tab-split {tabs.indexOf(right) + 1}')
     left.parentWidget().findChild(SplitHandle).moved.emit(0.64)

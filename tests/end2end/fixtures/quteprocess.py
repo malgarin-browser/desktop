@@ -589,6 +589,9 @@ class QuteProc(testprocess.Process):
         settings = [
             ('messages.timeout', '0'),
             ('auto_save.interval', '0'),
+            # The upstream feature scenarios specify Chromium-style placement.
+            ('tabs.new_position.related', 'next'),
+            ('tabs.new_position.unrelated', 'last'),
             ('new_instance_open_target_window', 'last-opened')
         ]
 

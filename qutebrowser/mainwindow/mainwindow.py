@@ -20,8 +20,7 @@ from qutebrowser.qt.gui import QPalette
 from qutebrowser.commands import runners
 from qutebrowser.api import cmdutils
 from qutebrowser.config import config, configfiles, stylesheet, websettings
-from qutebrowser.utils import (message, log, usertypes, qtutils, objreg, utils,
-                               jinja, debug)
+from qutebrowser.utils import message, log, usertypes, qtutils, objreg, utils, debug
 from qutebrowser.mainwindow import messageview, prompt
 from qutebrowser.completion import completionwidget, completer
 from qutebrowser.keyinput import modeman
@@ -306,9 +305,16 @@ class MainWindow(QWidget):
 
         stylesheet.set_register(self)
 
+    @property
+    def remember_geometry(self) -> bool:
+        """Use the same placement policy for state and session files."""
+        return not self.is_private and config.val.malgarin.remember_window_geometry
+
     def _init_geometry(self, geometry):
         """Initialize the window geometry or load it from disk."""
-        if geometry is not None:
+        if not self.remember_geometry:
+            self._set_default_geometry()
+        elif geometry is not None:
             self._load_geometry(geometry)
         elif self.win_id == 0:
             self._load_state_geometry()
@@ -486,6 +492,8 @@ class MainWindow(QWidget):
 
     def _save_geometry(self):
         """Save the window geometry to the state config."""
+        if not self.remember_geometry:
+            return
         data = self.saveGeometry().data()
         geom = base64.b64encode(data).decode('ASCII')
         configfiles.state['geometry']['mainwindow'] = geom
@@ -667,45 +675,41 @@ class MainWindow(QWidget):
         super().showEvent(e)
         objreg.register('last-visible-main-window', self, update=True)
 
-    def _confirm_quit(self):
-        """Confirm that this window should be closed.
+    def confirm_quit(self, *, all_windows: bool = False) -> bool:
+        """Decide once for this window or for every window affected by :quit."""
+        # Late import: quitter imports sessions, which imports mainwindow.
+        from qutebrowser.misc import quitter
 
-        Return:
-            True if closing is okay, False if a closeEvent should be ignored.
-        """
-        tab_count = self.tabbed_browser.widget.count()
-        window_count = len(objreg.window_registry)
-        download_count = self._download_model.running_downloads()
-        quit_texts = []
-        # Ask if multiple-tabs are open
-        if 'multiple-tabs' in config.val.confirm_quit and tab_count > 1:
-            quit_texts.append("{} tabs are open.".format(tab_count))
-        # Ask if downloads running
-        if ('downloads' in config.val.confirm_quit and download_count > 0 and
-                window_count <= 1):
-            quit_texts.append("{} {} running.".format(
-                download_count,
-                "download is" if download_count == 1 else "downloads are"))
-        # Process all quit messages that user must confirm
-        if quit_texts or 'always' in config.val.confirm_quit:
-            msg = jinja.environment.from_string("""
-                <ul>
-                {% for text in quit_texts %}
-                   <li>{{text}}</li>
-                {% endfor %}
-                </ul>
-            """.strip()).render(quit_texts=quit_texts)
-            confirmed = message.ask('Really quit?', msg,
-                                    mode=usertypes.PromptMode.yesno,
-                                    default=True)
+        if quitter.instance.is_shutting_down:
+            return True
+        flags = config.val.confirm_quit
+        if not flags or 'never' in flags:
+            return True
 
-            # Stop asking if the user cancels
-            if not confirmed:
-                log.destroy.debug("Cancelling closing of window {}".format(
-                    self.win_id))
-                return False
+        windows = objreg.window_registry.values()
+        if all_windows:
+            if not any(not w.tabbed_browser.is_shutting_down and w.isVisible()
+                       for w in windows):
+                return True
+            count = sum(w.tabbed_browser.widget.count() for w in windows
+                        if not w.tabbed_browser.is_shutting_down)
+        else:
+            count = self.tabbed_browser.widget.count()
+        downloads = 0
+        # Download managers are shared and survive closing a single window.
+        if 'downloads' in flags and (all_windows or not any(
+                w is not self and not w.tabbed_browser.is_shutting_down for w in windows)):
+            downloads = self._download_model.running_downloads()
+        if not ('always' in flags or ('multiple-tabs' in flags and count > 1) or downloads):
+            return True
 
-        return True
+        title = 'Quit Malgarin?' if all_windows else 'Close this window?'
+        text = 'This will close 1 tab.' if count == 1 else f'This will close {count} tabs.'
+        if downloads:
+            text += (' 1 download will stop.' if downloads == 1 else
+                     f' {downloads} downloads will stop.')
+        return bool(message.ask(title, text, mode=usertypes.PromptMode.yesno,
+                                default=False))
 
     def maybe_raise(self) -> None:
         """Raise the window if self.should_raise is set."""
@@ -719,7 +723,7 @@ class MainWindow(QWidget):
             e.accept()
             return
 
-        if not self._confirm_quit():
+        if not self.confirm_quit():
             e.ignore()
             return
 

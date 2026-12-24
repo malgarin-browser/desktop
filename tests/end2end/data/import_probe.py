@@ -85,7 +85,7 @@ def exercise():
             assert config.val.malgarin.sleep_minutes == 15
             click('import-back')
             click('back')
-            run('session-load research')
+            run('session-load --temp research')
         workspace()
     print('Import:', phase, flush=True)
     quitter.quit_()

@@ -53,9 +53,9 @@ def exercise():
     first = tabs.currentWidget()
     title = 'Mirror ;; malgarin-new-tab'
     loaded(first, title)
-    copy = browser.tabopen(first.url(), background=False)
+    copy = browser.tabopen(first.url(), background=False, idx=1)
     loaded(copy, title)
-    notes = browser.tabopen(first.url().resolved(QUrl('notes.html')), background=False)
+    notes = browser.tabopen(first.url().resolved(QUrl('notes.html')), background=False, idx=2)
     loaded(notes, 'Notes')
     other = MainWindow(private=True)
     foreign = other.tabbed_browser.tabopen(first.url(), background=False)

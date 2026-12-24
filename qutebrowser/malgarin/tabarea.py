@@ -42,6 +42,8 @@ class TabArea(QWidget):
         self._layout = QBoxLayout(QBoxLayout.Direction.TopToBottom, self._rail)
         self._layout.setSpacing(3)
         self._tools = QHBoxLayout()
+        # Five 32 px buttons, four gaps and the sidebar margins fit in 178 px.
+        self._tools.setSpacing(1)
         self._switch = self._button('malgarin-layout')
         self._folders = self._button()
         self._folders.clicked.connect(self._space_menu)
@@ -166,7 +168,8 @@ class TabArea(QWidget):
                 size = str(config.cache['tabs.width'])
                 width = self.width() * int(size[:-1]) // 100 if size.endswith('%') else int(size)
                 minimum = self._tools.minimumSize().width() + 2 * self._layout.contentsMargins().left()
-                width = min(max(minimum, width), self.width() // 2)
+                limit = self.width() if auto else self.width() // 2
+                width = min(self.width(), max(minimum, min(width, limit)))
                 x = self.width() - width if self._right else 0
                 self._rail.setGeometry(x, 0, width, self.height())
                 if not auto:

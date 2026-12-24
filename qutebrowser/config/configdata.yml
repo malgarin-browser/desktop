@@ -450,7 +450,7 @@ auto_save.interval:
 
 auto_save.session:
   type: Bool
-  default: false
+  default: true
   desc: >-
     Restore regular windows, tab histories, Spaces and splits on startup.
     Private windows are excluded. Starting in private mode leaves the saved
@@ -1369,7 +1369,7 @@ completion.height:
     minperc: 0
     maxperc: 100
     minint: 1
-  default: 50%
+  default: 35%
   desc: Height (in pixels or as percentage of the window) of the completion.
 
 completion.quick:
@@ -1389,7 +1389,7 @@ completion.show:
   desc: When to show the autocompletion window.
 
 completion.shrink:
-  default: false
+  default: true
   type: Bool
   desc: Shrink the completion to be smaller than the configured size if
     there are no scrollbars.
@@ -2106,6 +2106,13 @@ malgarin.online_suggestions:
     Requests start after three characters and a short pause. Private
     windows, tab searches, Spaces and commands never request suggestions.
 
+malgarin.remember_window_geometry:
+  type: Bool
+  default: true
+  desc: >-
+    Remember window size and position across launches and session restores.
+    Turning this off clears the last saved window placement.
+
 malgarin.site_permissions:
   type:
     name: Dict
@@ -2183,7 +2190,7 @@ messages.timeout:
   type:
     name: Int
     minval: 0
-  default: 3000
+  default: 6000
   desc: >-
     Duration (in milliseconds) to show messages in the statusbar for.
 
@@ -2295,7 +2302,7 @@ spellcheck.languages:
 ## statusbar
 
 statusbar.show:
-  default: always
+  default: in-mode
   type:
     name: String
     valid_values:
@@ -2307,15 +2314,15 @@ statusbar.show:
 statusbar.padding:
   type: Padding
   default:
-    top: 5
-    bottom: 5
+    top: 6
+    bottom: 6
     left: 10
     right: 10
   desc: Padding (in pixels) for the statusbar.
 
 statusbar.position:
   type: VerticalPosition
-  default: bottom
+  default: top
   desc: Position of the status bar.
 
 statusbar.widgets:
@@ -2339,7 +2346,7 @@ statusbar.widgets:
          https://docs.python.org/3/library/datetime.html#strftime-and-strptime-format-codes[the
          Python datetime documentation]."
     none_ok: true
-  default: ['keypress', 'search_match', 'url', 'scroll', 'history', 'tabs', 'progress']
+  default: ['keypress', 'search_match', 'url', 'progress']
   desc: "List of widgets displayed in the statusbar."
 
 ## tabs
@@ -2371,7 +2378,7 @@ tabs.close_mouse_button_on_bar:
   desc: How to behave when the close mouse button is pressed on the tab bar.
 
 tabs.favicons.scale:
-  default: 1.0
+  default: 0.95
   type:
     name: Float
     minval: 0.0
@@ -2412,12 +2419,12 @@ tabs.last_close:
     always identical to the `close` value.
 
 tabs.mousewheel_switching:
-  default: true
+  default: false
   type: Bool
   desc: Switch between tabs using the mouse wheel.
 
 tabs.new_position.related:
-  default: next
+  default: first
   type: NewTabPosition
   desc: >-
     Position of new tabs opened from another tab.
@@ -2425,7 +2432,7 @@ tabs.new_position.related:
     See `tabs.new_position.stacking` for controlling stacking behavior.
 
 tabs.new_position.unrelated:
-  default: last
+  default: first
   type: NewTabPosition
   desc: >-
     Position of new tabs which are not opened from another tab.
@@ -2443,10 +2450,10 @@ tabs.new_position.stacking:
 
 tabs.padding:
   default:
-    top: 0
-    bottom: 0
-    left: 5
-    right: 5
+    top: 8
+    bottom: 8
+    left: 10
+    right: 10
   type: Padding
   desc: Padding (in pixels) around text for tabs.
 
@@ -2461,7 +2468,7 @@ tabs.mode_on_change:
   desc: When switching tabs, what input mode is applied.
 
 tabs.position:
-  default: top
+  default: left
   type: Position
   desc: >-
     Position of the native tab bar. Sidebar uses the right edge for `right`
@@ -2473,7 +2480,7 @@ tabs.select_on_remove:
   desc: Which tab to select when the focused tab is removed.
 
 tabs.show:
-  default: always
+  default: switching
   type:
     name: String
     valid_values:
@@ -2486,7 +2493,7 @@ tabs.show:
   desc: When to show the tab bar.
 
 tabs.show_switching_delay:
-  default: 800
+  default: 1200
   type:
     name: Int
     minval: 0
@@ -2510,7 +2517,7 @@ tabs.title.elide:
   desc: Position of ellipsis in truncated title of tabs.
 
 tabs.title.format:
-  default: '{audio}{index}: {current_title}'
+  default: '{audio}{current_title}'
   type:
     name: FormatString
     fields:
@@ -2551,7 +2558,7 @@ tabs.title.format:
     * `{audio}`: Indicator for audio/mute status.
 
 tabs.title.format_pinned:
-  default: '{index}'
+  default: '{audio}{current_title}'
   type:
     name: FormatString
     fields:
@@ -2577,7 +2584,7 @@ tabs.width.bar:
   renamed: tabs.width
 
 tabs.width:
-  default: 232
+  default: 178
   type:
     name: PercOrInt
     minperc: 0
@@ -2622,7 +2629,7 @@ tabs.width.indicator:
   renamed: tabs.indicator.width
 
 tabs.indicator.width:
-  default: 3
+  default: 2
   type:
     name: Int
     minval: 0
@@ -2633,10 +2640,10 @@ tabs.indicator_padding:
 
 tabs.indicator.padding:
   default:
-    top: 2
-    bottom: 2
+    top: 8
+    bottom: 8
     left: 0
-    right: 4
+    right: 6
   type: Padding
   desc: Padding (in pixels) for tab indicators.
 
@@ -2644,7 +2651,7 @@ tabs.width.pinned:
   deleted: true
 
 tabs.pinned.shrink:
-  default: true
+  default: false
   type: Bool
   desc: Shrink pinned tabs down to their contents.
 
@@ -2813,7 +2820,7 @@ window.title_format:
 
 window.transparent:
   type: Bool
-  default: false
+  default: true
   desc: |
     Set the main window background to transparent.
 

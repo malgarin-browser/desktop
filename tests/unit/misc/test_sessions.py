@@ -42,7 +42,7 @@ class TestInit:
             pass
 
     @pytest.mark.parametrize('create_dir', [True, False])
-    def test_with_standarddir(self, tmp_path, monkeypatch, create_dir):
+    def test_with_standarddir(self, tmp_path, monkeypatch, create_dir, config_stub):
         monkeypatch.setattr(sessions.standarddir, 'data',
                             lambda: str(tmp_path))
         session_dir = tmp_path / 'sessions'

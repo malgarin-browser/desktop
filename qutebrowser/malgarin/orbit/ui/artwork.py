@@ -8,11 +8,12 @@ from math import cos, radians, sin
 
 from qutebrowser.qt.core import QEasingCurve, QPointF, QRectF, QRect, Qt, QVariantAnimation
 from qutebrowser.qt.gui import (
-    QColor, QFont, QFontDatabase, QFontMetricsF, QHideEvent, QIcon, QPaintEvent,
+    QColor, QFont, QFontDatabase, QFontMetricsF, QHideEvent, QPaintEvent,
     QPainter, QPen, QPixmap, QRadialGradient, QResizeEvent,
 )
 from qutebrowser.qt.widgets import QAbstractButton, QStyle, QWidget
 
+from qutebrowser.malgarin import icons
 from qutebrowser.utils import resources
 
 
@@ -35,14 +36,6 @@ def font(size: float, weight: int = 400, mono: bool = False) -> QFont:
     face.setWeight(QFont.Weight(weight))
     face.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, -size * (.015 if mono else .029))
     return face
-
-
-@functools.cache
-def icon(name: str, tint: str = TEXT) -> QIcon:
-    svg = resources.read_file_binary(f'{_ASSETS}icons/{name}.svg')
-    pixmap = QPixmap()
-    pixmap.loadFromData(svg.replace(b'currentColor', tint.encode('ascii')))
-    return QIcon(pixmap)
 
 
 def _picture(path: str) -> QPixmap:
@@ -248,7 +241,7 @@ class World(QAbstractButton):
         painter.setPen(QColor('#536379'))
         painter.drawLine(QPointF(x + 12, y - 6), QPointF(x + 12, y + 6))
         if self.default:
-            icon('star-fill', '#efd289').paint(painter, round(x + 21), round(y - 8), 16, 16)
+            icons.glyph('star-fill', '#efd289').paint(painter, round(x + 21), round(y - 8), 16, 16)
         else:
             painter.setPen(QPen(QColor(ACCENT), 1.5))
             painter.setBrush(Qt.BrushStyle.NoBrush)

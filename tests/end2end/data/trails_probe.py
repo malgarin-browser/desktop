@@ -68,6 +68,7 @@ def exercise(home):
     source.run_js_async('document.links[0].click()')
     yield
     copy, = (tab for tab in browser.widgets() if tab is not source and tab.url().isLocalFile())
+    assert widget.widget(0) is copy
     widget.setCurrentWidget(copy)
     branch = list(trails.rows())
     child = branch[-1]

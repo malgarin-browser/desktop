@@ -124,7 +124,7 @@ def loaded(ok):
         browser.cur_load_finished.disconnect(loaded)
         QTimer.singleShot(0, exercise)
     else:
-        QTimer.singleShot(0, lambda: run('open -t ' + tab.url().toString()))
+        QTimer.singleShot(0, lambda: browser.tabopen(tab.url(), background=False, idx=len(tabs)))
 
 
 browser.cur_load_finished.connect(loaded)

@@ -8,8 +8,9 @@ from qutebrowser.qt.core import Qt
 from qutebrowser.qt.gui import QResizeEvent
 from qutebrowser.qt.widgets import QWidget
 
+from qutebrowser.malgarin import icons
 from qutebrowser.malgarin.orbit.registry import Profile, Snapshot
-from qutebrowser.malgarin.orbit.ui.artwork import MUTED, World, font, icon
+from qutebrowser.malgarin.orbit.ui.artwork import MUTED, TEXT, World, font
 from qutebrowser.malgarin.orbit.ui.controls import button, text_label
 
 if TYPE_CHECKING:
@@ -86,7 +87,7 @@ class Picker(QWidget):
         title = 'Default profile' if default else 'Set as default'
         self.default.setText('' if self.width() < 465 else title)
         self.default.setAccessibleName(title)
-        self.default.setIcon(icon('star-fill' if default else 'star'))
+        self.default.setIcon(icons.glyph('star-fill' if default else 'star', TEXT))
         self.open.setAccessibleName('Open ' + self.selected.name)
         self.page.update()
 

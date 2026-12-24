@@ -58,6 +58,7 @@ def test_set_pattern_no_model(completionview):
 
 def test_maybe_update_geometry(completionview, config_stub, qtbot):
     """Ensure completion is resized only if shrink is True."""
+    config_stub.val.completion.shrink = False
     with qtbot.assert_not_emitted(completionview.update_geometry):
         completionview._maybe_update_geometry()
     config_stub.val.completion.shrink = True

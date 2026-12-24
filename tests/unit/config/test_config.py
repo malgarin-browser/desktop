@@ -418,7 +418,7 @@ class TestConfig:
         with qtbot.wait_signal(conf.changed):
             conf.unset(name, save_yaml=save_yaml)
 
-        assert conf.get(name) == 'always'
+        assert conf.get(name) == conf.get_opt(name).default
         if save_yaml:
             assert yaml_value(name) is usertypes.UNSET
         else:
@@ -426,12 +426,12 @@ class TestConfig:
 
     def test_unset_never_set(self, conf, qtbot):
         name = 'tabs.show'
-        assert conf.get(name) == 'always'
+        initial = conf.get(name)
 
         with qtbot.assert_not_emitted(conf.changed):
             conf.unset(name)
 
-        assert conf.get(name) == 'always'
+        assert conf.get(name) == initial
 
     @pytest.mark.parametrize('save_yaml', [True, False])
     def test_clear(self, conf, qtbot, yaml_value, save_yaml):
