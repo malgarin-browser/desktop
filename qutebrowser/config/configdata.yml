@@ -2103,6 +2103,22 @@ malgarin.appearance:
     Color scheme for the browser interface. This does not change website colors.
     Use `:malgarin-theme` to choose a palette or return to System.
 
+malgarin.auto_search:
+  type: Bool
+  default: true
+  desc: >-
+    Focus Malgarin search on new tabs and when launching into Home.
+    Restored sessions and explicit URLs keep their own focus.
+
+malgarin.background:
+  type:
+    name: String
+    regex: '^(?:[a-z][a-z-]*|custom-[0-9a-f]{64})$'
+  default: hush-bay
+  desc: >-
+    Background for Malgarin Home and built-in pages.
+    Use Customize on Home to choose a wallpaper or import an image.
+
 malgarin.close_notification:
   type: Bool
   default: true

@@ -24,7 +24,7 @@ def draw_frame(p, rect, ink, radius):
 
 
 @lru_cache(maxsize=2)
-def palette_plate(w, h, ink, dpr):
+def palette_plate(w, h, ink, dpr, *, soft=False):
     # Only cache the two most recent frame sizes, never text or page content.
     image = QPixmap(round((w + 56) * dpr), round((h + 56) * dpr))
     image.setDevicePixelRatio(dpr)
@@ -42,7 +42,7 @@ def palette_plate(w, h, ink, dpr):
         edge -= QRegion(1, 22, w - 2, h - 44)
     p.setClipRegion(edge, Qt.ClipOperation.IntersectClip)
     for i in range(28, 0, -1):
-        p.setBrush(QColor(2, 5, 12, 1 + (28 - i) // 3))
+        p.setBrush(QColor(6, 19, 36, 1 + (28 - i) // 9) if soft else QColor(2, 5, 12, 1 + (28 - i) // 3))
         p.drawRoundedRect(QRectF(-i, 7 - i, w + i * 2, h + i * 2), 23 + i, 23 + i)
     p.restore()
     clip = draw_frame(p, QRect(0, 0, w, h), ink, 22)

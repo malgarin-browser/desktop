@@ -3,14 +3,14 @@
 """Wallpaper, controls and navigation for native Malgarin pages."""
 from functools import lru_cache, partial
 
-from qutebrowser.config import configfiles
+from qutebrowser.config import config, configfiles
 from qutebrowser.qt.core import QEasingCurve, QRect, QRectF, Qt, QVariantAnimation
 from qutebrowser.qt.gui import QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPixmap
 from qutebrowser.qt.widgets import QAbstractButton, QAbstractItemView, QApplication
 from qutebrowser.utils import objreg
 
 from ..base import Page, _HeaderButton
-from .artwork import cover, photograph
+from ..backgrounds.rendering import cover, photograph
 from .drawing import box, glyph, text
 from qutebrowser.malgarin.typography import font, spacing
 from qutebrowser.malgarin.icons import glyph as icon
@@ -29,20 +29,20 @@ _MOVES = {
 
 
 @lru_cache(maxsize=2)
-def _frost(light):
+def _frost(key, light):
     # Keep only the broad colors of the photo under text. The full-size image
     # stays in the same cache as Home, even during a resize or animation.
-    return photograph(light).scaled(48, 48, Qt.AspectRatioMode.KeepAspectRatio,
+    return photograph(key, light).scaled(48, 48, Qt.AspectRatioMode.KeepAspectRatio,
                                          Qt.TransformationMode.SmoothTransformation)
 
 
 @lru_cache(maxsize=2)
-def _landscape(light):
+def _landscape(key, light):
     # Fade the photo itself so the glass behind it stays continuous.
     layer = QPixmap(400, 300)
     layer.fill(Qt.GlobalColor.transparent)
     with QPainter(layer) as p:
-        cover(p, layer.rect(), photograph(light))
+        cover(p, layer.rect(), photograph(key, light))
         fade = QLinearGradient(0, 0, 0, layer.height())
         for stop, alpha in ((0, 0), (.25, 22), (.6, 108), (1, 27)):
             fade.setColorAt(stop, QColor(0, 0, 0, alpha))
@@ -108,6 +108,14 @@ class FrameButton(QAbstractButton):
 
 
 class WallpaperFrame(Page):
+    def __init__(self, tab, window):
+        super().__init__(tab, window)
+        config.instance.changed.connect(self._background_changed)
+
+    @config.change_filter('malgarin.background')
+    def _background_changed(self):
+        self.update()
+
     def _init_search(self, prompt):
         self.field = Search(self, prompt)
         # The platform clear icon can be dark even when Malgarin is in dark mode.
@@ -148,14 +156,15 @@ class WallpaperFrame(Page):
         box(p, rect, '#00000000', '#aaffffff' if self.light else '#45f1ebff', radius)
 
     def _paint_frame(self, p, rect, *, landscape=False):
-        frost = _frost(self.light)
+        key = config.val.malgarin.background
+        frost = _frost(key, self.light)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        cover(p, self.rect(), photograph(self.light))
+        cover(p, self.rect(), photograph(key, self.light))
         p.fillRect(rect, QColor('#20ffffff' if self.light else '#22101830'))
         self._surface(p, self.panel, 28 if self.rail else 16, frost, '#e4f8faff' if self.light else '#d4101424')
         if self.rail:
             self._surface(p, self.dock, 29, frost, '#dcf5f9ff' if self.light else '#cd111528',
-                          _landscape(self.light) if landscape else None)
+                          _landscape(key, self.light) if landscape else None)
 
 
 class LibraryFrame(WallpaperFrame):

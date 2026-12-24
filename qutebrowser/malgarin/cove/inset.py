@@ -3,10 +3,14 @@
 """Page clearance, scroll-triggered floating and edge sampling for Cove."""
 from qutebrowser.config import config as runtime
 from qutebrowser.keyinput import modeman
+from qutebrowser.malgarin.pages.router import home_page
 from qutebrowser.qt.core import QEasingCurve, QEvent, QRect, Qt, QTimer, QVariantAnimation
 from qutebrowser.qt.gui import QColor, QPainter
 from qutebrowser.qt.widgets import QWidget
 from qutebrowser.utils import usertypes
+
+from .controls import with_alpha
+
 
 class PageInset(QWidget):
     """Reserve room above WebEngine without moving the floating controls."""
@@ -36,6 +40,7 @@ class PageInset(QWidget):
         bar.browser.cur_load_finished.connect(self.reset)
         bar.browser.cur_search_match_changed.connect(self.reveal)
         bar.host.status.installEventFilter(self)
+        bar.tabs.installEventFilter(self)
 
     def set_docked(self, docked):
         if self.docked != docked:
@@ -99,7 +104,11 @@ class PageInset(QWidget):
             self.reveal()
 
     def eventFilter(self, watched, event):
-        if event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
+        if watched is self.bar.tabs:
+            # A height-only resize changes the wallpaper crop, not the inset's size.
+            if event.type() == QEvent.Type.Resize and self.docked and self._home() is not None:
+                self.update()
+        elif event.type() == QEvent.Type.KeyPress and event.key() in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
             self.reveal()
         elif event.type() == QEvent.Type.Show and watched is self.bar.host.status:
             self.reveal()
@@ -171,9 +180,20 @@ class PageInset(QWidget):
         if self.docked and not self.bar.host.is_private and self.bar.isVisible():
             self.sample.start()
 
+    def _home(self):
+        tab = self.bar.active
+        return home_page(tab) if tab is not None else None
+
     def paintEvent(self, event):
+        page = self._home()
         with QPainter(self) as p:
-            p.fillRect(self.rect(), self.edge or QColor(self.bar.ink.base))
+            if page is not None and page.isVisible() and page.width() == self.width():
+                from qutebrowser.malgarin.pages.backgrounds.rendering import wallpaper
+                area = QRect(0, 0, self.width(), page.height() + self.height())
+                if wallpaper(p, area, self.bar.profile.settings.malgarin.background, page.light):
+                    p.fillRect(self.rect(), with_alpha(page.ink.bg, 218))
+            else:
+                p.fillRect(self.rect(), self.edge or QColor(self.bar.ink.base))
 
     def dispose(self):
         self.set_docked(False)

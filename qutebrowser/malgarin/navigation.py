@@ -12,6 +12,8 @@ from qutebrowser.keyinput import modeman
 from qutebrowser.malgarin import tabs
 from qutebrowser.malgarin.glance import Glance
 from qutebrowser.malgarin.orbit.listing import ProfileList
+from qutebrowser.malgarin.pages.addresses import native_kind
+from qutebrowser.malgarin.pages.router import home_page
 from qutebrowser.malgarin.search import actions, answers
 from qutebrowser.malgarin.search.catalog import Catalog
 from qutebrowser.malgarin.search.keyboard import handle_key
@@ -36,10 +38,20 @@ class Navigation(SearchView):
 
     _edited = pyqtSignal()
 
-    def __init__(self, window, scope, *, edit, tab):
+    def __init__(self, window, scope, *, edit, tab, home=False):
         current = window.tabbed_browser.widget.currentWidget()
+        page = home_page(current) if current is not None else None
+        # Ctrl+T can open the editor before WebEngine has even published its
+        # requested URL. Ctrl+L can arrive between that and the native mount.
+        self.on_home = home or page is not None
+        url = None
+        if current is not None and not self.on_home:
+            url = current.url()
+            if url.isEmpty():
+                url = current.url(requested=True)
+            self.on_home = native_kind(url) == 'start'
         topbar = window._tab_area.cove
-        self.topbar = topbar if scope == 'all' and topbar and topbar.isVisible() else None
+        self.topbar = topbar if scope == 'all' and topbar and (self.on_home or topbar.isVisible()) else None
         super().__init__(window)
         self.active = True
         self._modes = modeman.instance(window.win_id)
@@ -75,10 +87,7 @@ class Navigation(SearchView):
         self.actions_button.clicked.connect(lambda: self._request('menu'))
         self.back_button.clicked.connect(self._back)
         self.results.clicked.connect(self._click)
-        if edit and current is not None:
-            url = current.url()
-            if url.isEmpty():
-                url = current.url(requested=True)
+        if edit and url is not None and not self.on_home:
             display = (url.scheme() + ':…' if url.scheme() in ('data', 'javascript')
                        else url.toDisplayString(QUrl.UrlFormattingOption.RemoveUserInfo))
             self.field.setText(display)
@@ -101,6 +110,8 @@ class Navigation(SearchView):
         if self.topbar:
             self.topbar.set_searching(True)
         self.refresh()
+        if page is not None:
+            page.set_searching(True)
         self.show()
         self.raise_()
         self.field.setFocus(Qt.FocusReason.ShortcutFocusReason)
@@ -109,8 +120,40 @@ class Navigation(SearchView):
         self.results.viewport().installEventFilter(self)
         self._modes.overlay_handler = self._forward
 
+    def mount_home(self, page):
+        """Join the existing editor to its newly mounted (or reloaded) Home."""
+        if not self.active or self._source_tab is not page.tab:
+            return False
+        page.set_searching(True)
+        if not self.on_home:
+            self._enable_home()
+            self.retheme()
+            if self.scope == 'all' and not self.field.text().strip():
+                self.refresh(clear=True)
+        self.fit()
+        if not (self.menu or self.quick or self._previewing):
+            self.field.setFocus(Qt.FocusReason.OtherFocusReason)
+        return True
+
+    def _home_shortcut(self, event):
+        key, mods = event.key(), event.modifiers()
+        if not mods:
+            return key == Qt.Key.Key_F1
+        if mods & Qt.KeyboardModifier.ControlModifier and key in (
+                Qt.Key.Key_T, Qt.Key.Key_W, Qt.Key.Key_Tab, Qt.Key.Key_Backtab,
+                Qt.Key.Key_PageUp, Qt.Key.Key_PageDown):
+            return True
+        if key == Qt.Key.Key_L and mods == Qt.KeyboardModifier.ControlModifier:
+            return False  # Select the current text, don't recreate the editor.
+        from qutebrowser.malgarin.pages.base import browser_shortcut
+        return browser_shortcut(event, self.host.win_id)
+
     def _forward(self, event):
         # The window's ModeManager sees keys before child widgets.
+        if self.on_home and event.type() == QEvent.Type.KeyPress and self._home_shortcut(event):
+            # Release our handler before dispatching through the active keymap.
+            self.dismiss()
+            return self._modes.handle_event(event)
         objects.qapp.sendEvent(self.field, event)
         return True
 
@@ -133,7 +176,10 @@ class Navigation(SearchView):
         if not self.active:
             return
         if name == 'malgarin.tab_bar' and self.topbar is not self.host._tab_area.cove:
-            self.topbar = None
+            self.topbar = self.host._tab_area.cove if self.on_home and self.scope == 'all' else None
+            if self.topbar and not self._previewing:
+                self.topbar.set_searching(True)
+            self._pressed_header = None
             self.unsetCursor()
         if name == 'malgarin.search_destination':
             if not self._follow_destination:
@@ -174,6 +220,8 @@ class Navigation(SearchView):
         if self.topbar and not self._previewing:
             self.topbar.set_searching(False)
             self.topbar.area._edge.release_top()
+        if self.on_home and (page := home_page(self._source_tab)) is not None:
+            page.set_searching(False)
         restore = self.field.hasFocus() or self.back_button.hasFocus()
         self.hide()
         if restore and not self.browser.is_shutting_down:
@@ -308,6 +356,11 @@ class Navigation(SearchView):
             else:
                 self.model.replace([])
                 self.fit()
+            return
+        if self.on_home and self.scope == 'all' and not self.query:
+            # No duplicate Home action, exposed history or index warmup on launch.
+            self.model.replace([])
+            self.fit()
             return
         if self.scope == 'profiles':
             if self._profiles is None:

@@ -11,7 +11,7 @@ from qutebrowser.qt.gui import QColor, QFontMetrics, QImage, QKeyEvent, QPainter
 from qutebrowser.qt.widgets import QApplication, QAbstractButton, QListWidgetItem, QTextBrowser
 from qutebrowser.utils import message
 
-from qutebrowser.config import config
+from qutebrowser.malgarin import shortcuts
 from qutebrowser.malgarin.typography import font
 
 from ..addresses import HELP_TITLE
@@ -25,39 +25,15 @@ _EXAMPLE = ':open -t https://qutebrowser.org'
 _HEADING_POSITION = itemgetter(0)
 
 
-_KEY_NAMES = {'Return': 'Enter', 'Escape': 'Esc', 'PgUp': 'Page Up', 'PgDown': 'Page Down', 'Ins': 'Insert'}
-
-
-def _chord(info):
-    label = str(info)
-    if not info.is_special():
-        return ('Shift', label) if label.isascii() and label.isupper() else (label,)
-    # A literal plus (e.g. Ctrl++) is a key, not another separator.
-    body = label[1:-1]
-    if body.endswith('++'):
-        return (*body[:-2].split('+'), '+')
-    *mods, key = body.split('+')
-    return (*mods, key.upper() if len(key) == 1 else _KEY_NAMES.get(key, key))
-
-
-def _shortcut(mode, command):
-    """Prefer a still-active default, then a user shortcut for the same action."""
-    custom = config.val.bindings.commands[mode]
-    for seq, action in config.val.bindings.default[mode].items():
-        if action == command and seq not in custom:
-            return seq
-    return next((seq for seq, action in custom.items() if action == command), None)
-
-
 def _keycap(match):
     mode, command = match.groups()
     mode = mode or 'normal'
-    sequence = _shortcut(mode, command)
-    if not sequence:
+    chords = shortcuts.chords(mode, command)
+    if not chords:
         return f'(<a href="{SHORTCUTS}#{mode}">no shortcut assigned</a>)'
     return ' → '.join(
         f'<img src="key:{quote(chord, safe="")}" alt="{escape(chord)}" style="vertical-align:middle">'
-        for chord in ('+'.join(_chord(info)) for info in sequence))
+        for chord in chords)
 
 
 class CopyExample(QAbstractButton):

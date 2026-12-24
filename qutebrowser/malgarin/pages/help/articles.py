@@ -47,11 +47,16 @@ GUIDES = {
         <h2><a name="new-tabs"></a>New tab page</h2>
         <p>In Settings, change <a href="qute://settings/#input-url.default_page">url.default_page</a> to
         <code>qute://start/</code> for Malgarin Home, <code>about:blank</code> for a blank page or your own address.</p>
+        <p>Turn off <a href="qute://settings/#input-malgarin.auto_search">malgarin.auto_search</a>
+        to see the page before you type. Press Esc to dismiss search just this once.</p>
+        <p>On Home, choose <strong>Add favorite</strong> to add a shortcut. Right-click a favorite
+        to edit or remove it. Favorites are separate from your bookmarks.</p>
         <p>To change what opens when you launch Malgarin, see <a href="tabs-and-spaces.html#startup">Startup pages</a>.</p>
         <h2><a name="appearance"></a>Theme and wallpaper</h2>
         <p>Open <a href="qute://settings/#input-malgarin.appearance">Settings → Appearance</a> or run
         <code>:malgarin-theme</code> [malgarin-theme]. Choose <strong>System</strong> to follow your desktop
-        or choose Light or Dark. The illustrated background follows your theme.</p>
+        or choose Light or Dark. On Home, choose <strong>Customize → Background</strong> to
+        select a wallpaper or import an image. Hush Bay and six other scenes follow your theme.</p>
         <p>To change how sites look, see <a href="advanced-reference.html#page-display">Website display</a>.</p>
         <h2><a name="interface"></a>Browser controls</h2>
         <p>Change the interface font or size to make tabs, menus and results easier to read.

@@ -193,6 +193,8 @@ def _process_args(args):
     if new_window is not None and not args.nowindow:
         new_window.show()
         objects.qapp.setActiveWindow(new_window)
+        if not args.command and not args.session:
+            objreg.get('malgarin-window', scope='window', window=new_window.win_id).launch_home()
 
     delta = datetime.datetime.now() - earlyinit.START_TIME
     log.init.debug("Init finished after {}s".format(delta.total_seconds()))
@@ -226,6 +228,8 @@ def process_pos_args(args, via_ipc=False, cwd=None, target_arg=None):
         window = mainwindow.get_window(via_ipc=True, target=target)
         _open_startpage(window)
         window.show()
+        if not args and not target_arg:
+            objreg.get('malgarin-window', scope='window', window=window.win_id).launch_home(relaunch=True)
         window.maybe_raise()
         return
 

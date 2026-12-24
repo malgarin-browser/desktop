@@ -312,14 +312,13 @@ def run_malgarin(short_tmpdir):
         'PATH': f'{Path(sys.executable).parent}{os.pathsep}{os.environ["PATH"]}',
     }
     args = [str(root / 'malgarin'), '--no-err-windows', '--basedir', str(home / 'profile'),
-            '--backend', 'webengine', '--qt-wrapper', 'PyQt6',
-            '--set', 'url.start_pages', 'about:blank']
+            '--backend', 'webengine', '--qt-wrapper', 'PyQt6']
     args += testutils.SOFTWARE_RENDERING_ARGS
 
-    def run(*commands, extra_env=None):
+    def run(*commands, extra_env=None, start_pages='about:blank'):
         child_env = env if extra_env is None else env | extra_env
         result = subprocess.run(
-            [*args, *commands],
+            [*args, '--set', 'url.start_pages', start_pages, *commands],
             cwd=home, env=child_env, check=True, text=True, stdout=subprocess.PIPE, timeout=30)
         return result.stdout.splitlines()
 
@@ -963,6 +962,40 @@ def test_malgarin_commands(run_malgarin):
     assert 'Tabs: moved, closed and deleted selections stayed bound to their pages' in report
     assert 'Closed: source window, grouped undo, stack rotation, eviction and privacy' in report
     assert 'Trails: branch badges, hidden IDs, double-click, empty and private' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_home(server, run_malgarin):
+    """Exercise a bare launch and a restored session, without positional commands."""
+    probe = Path(__file__).resolve().parent / 'data' / 'home_probe.py'
+    for stage in ('fresh', 'restored'):
+        report = run_malgarin('--config-py', str(probe), start_pages='qute://start/',
+                              extra_env={'MALGARIN_STAGE': stage,
+                                         'MALGARIN_TARGET': f'http://localhost:{server.port}/data/title.html'})
+        if stage == 'fresh':
+            assert 'Home: keyboard, search, clock, history and Cove' in report
+            assert 'Favorites: shared edits, stale changes, private history and bookmarks' in report
+        else:
+            assert 'Restored: work kept focus, bare relaunch reused Home' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_home_gallery(run_malgarin):
+    """Apply wallpapers to a second Home and reopen after deleting the original."""
+    probe = Path(__file__).resolve().parent / 'data' / 'home_gallery_probe.py'
+    for stage in ('choose', 'reopen'):
+        report = run_malgarin('--override-restore', 'qute://start/', f':config-source "{probe}"',
+                              extra_env={'MALGARIN_STAGE': stage})
+        if stage == 'choose':
+            assert 'Gallery: 19 scenes, 7 pairs, thumbnails, cancel and apply' in report
+        else:
+            assert 'Restart: only the applied copy survived' in report
 
 
 @pytest.mark.linux

@@ -110,6 +110,11 @@ def exercise():
     new = tabs.currentWidget()
     assert new not in (first, copy, notes) and tabs.count() == 4
     loaded(new, 'Notes')
+    # A custom new-tab URL also opens the empty search editor. Escape
+    # returns to the document before Ctrl+L edits the actual address.
+    field = objects.qapp.focusWidget()
+    assert field.objectName() == 'navigation-input' and not field.text()
+    press(Qt.Key.Key_Escape)
     print('Commands: one foreground tab')
 
     target = os.environ['MALGARIN_TARGET']

@@ -56,6 +56,7 @@ class Palette(QWidget):
 
     destination_button = None
     engine_button = None
+    on_home = False
 
     def __init__(self, window):
         super().__init__(window)
@@ -132,10 +133,13 @@ class Palette(QWidget):
         if self.menu is not None:
             self._style_menu()
             self.menu.resize(self.menu.sizeHint())
+        placeholder = f'placeholder-text-color: {ink.quiet};' if self.on_home else ''
         self.setStyleSheet(f'''
             QLineEdit, QToolButton, QListView, QTreeView {{ background: transparent; border: none;
                 padding: 0px; color: {ink.text}; }}
-            QLineEdit {{ selection-background-color: {ink.edge}; selection-color: {ink.text}; }}
+            QLineEdit {{ selection-background-color: {ink.edge}; selection-color: {ink.text}; {placeholder} }}
+            QToolButton#home-escape {{ border: 1px solid {ink.rule}; background: {ink.key}; }}
+            QToolButton#home-escape:hover {{ border-color: {ink.accent}; color: {ink.accent}; }}
             QTreeView {{ outline: 0; }}
             QToolButton {{ color: {ink.quiet}; border-radius: 7px; }}
             QToolButton:hover {{ background: {ink.hover}; }}
@@ -194,6 +198,9 @@ class Palette(QWidget):
         h = self.head + (height + 22 if height else 0)
         if search:
             top = max(0, (self.height() - h) // 2)
+            if self.on_home:
+                # Lift the launch field; ease back toward center as results fill the window.
+                top -= min(self.height() // 12, top // 3)
         self.surface.setGeometry((self.width() - w) // 2, top, w, h)
         self.results.setGeometry(10, self.head + 11, max(1, w - 20), height)
         if previous is None and self.results.currentIndex().isValid():
@@ -204,6 +211,13 @@ class Palette(QWidget):
         if previous and previous[:-1] == layout_key[:-1]:
             return
         self.scope_button.setVisible(not self.quick)
+        end = w
+        if self.on_home:
+            self.escape_button.setVisible(not small and self.scope == 'all' and not height and not self.quick)
+            if not self.escape_button.isHidden():
+                width = max(40, self.escape_button.fontMetrics().horizontalAdvance('Esc') + 12)
+                self.escape_button.setGeometry(w - width - 20, self.cy - 14, width, 28)
+                end -= width + 14
         if self.quick:
             self.back_button.setGeometry(10, 0, w - 20, self.head)
             return
@@ -211,7 +225,7 @@ class Palette(QWidget):
         button = self.scope_button
         padding = 40 if self.scope in ('all', 'commands') else 66
         width = 44 if small and self.scope != 'all' else max(60, button.fontMetrics().horizontalAdvance(label) + padding)
-        end = w - width - (8 if small else 16)
+        end -= width + (8 if small else 16)
         button.setGeometry(end, self.cy - 17, width, 34)
         start, end = self._place_controls(end, small)
         self.field.setGeometry(start, self.cy - 22, max(1, end - start - 8), 44)
@@ -220,7 +234,7 @@ class Palette(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.fillRect(event.rect(), QColor(3, 9, 20, 94))
+        p.fillRect(event.rect(), QColor(3, 9, 20, 32 if self.on_home else 94))
         rect = self.surface.geometry()
         dirty = event.region()
         if not dirty.intersects(rect.adjusted(-28, -21, 28, 35)):
@@ -229,7 +243,7 @@ class Palette(QWidget):
         p.translate(rect.topLeft())
         ink = self.ink
         w, h = rect.width(), rect.height()
-        image, clip = palette_plate(w, h, ink, self.devicePixelRatioF())
+        image, clip = palette_plate(w, h, ink, self.devicePixelRatioF(), soft=self.on_home)
         p.drawPixmap(-28, -21, image)
         if dirty.intersects(QRect(rect.left(), rect.top(), w, self.head + 2)):
             p.setClipPath(clip)

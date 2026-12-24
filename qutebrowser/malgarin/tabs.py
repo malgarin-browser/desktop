@@ -113,16 +113,6 @@ def _find(widget: 'TabWidget', address: QUrl) -> 'AbstractTab | None':
     return sleeping
 
 
-def activate_saved(tab: 'AbstractTab', navigation: usertypes.NavigationRequest) -> bool:
-    """Follow saved links in their existing window, not a second copy of the page."""
-    if not navigation.is_main_frame or navigation.navigation_type != navigation.Type.link_clicked:
-        return False
-    source = tab.url()
-    if source.scheme() != 'qute' or source.host() != 'start':
-        return False
-    return activate_saved_url(tab, navigation.url)
-
-
 def activate_saved_url(tab: 'AbstractTab', url: QUrl) -> bool:
     """Select a saved destination in this window without reloading it."""
     address = url if url.isLocalFile() else _address(url)

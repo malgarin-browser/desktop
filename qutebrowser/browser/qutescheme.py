@@ -630,9 +630,3 @@ def qute_resource(url: QUrl) -> _HandlerRet:
     except FileNotFoundError as e:
         raise NotFoundError(str(e))
     return mimetype, data
-
-
-@add_handler('start')
-def qute_start(_url: QUrl) -> _HandlerRet:
-    """Handler for qute://start."""
-    return 'text/html', documents.home()

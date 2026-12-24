@@ -13,6 +13,7 @@ from qutebrowser.qt.widgets import QToolTip, QWidget
 from qutebrowser.utils import log, message, resources, usertypes
 
 from qutebrowser.malgarin import closed, icons, splitcommands, typography
+from qutebrowser.malgarin.pages.addresses import HOME_TITLE, HOME_URL, native_kind
 from qutebrowser.malgarin.sidebar.labels import tab_logo, tab_url
 
 from . import links
@@ -29,7 +30,7 @@ from .tray import TopTray
 
 
 _PAGES = {
-    'start': ('Malgarin Home', 'house'),
+    'start': (HOME_TITLE, 'house'),
     'tabs': ('Open tabs', 'browsers'),
     'history': ('History', 'clock-counter-clockwise'),
     'bookmarks': ('Bookmarks', 'bookmark-simple'),
@@ -106,7 +107,7 @@ class TopBar(Strip):
         self._changes = set()
         self.transition = StripMotion(self)
         self.overflow = Overflow(self)
-        self.home = Control(self, 'Malgarin Home', objects.qapp.windowIcon(), self._home)
+        self.home = Control(self, HOME_TITLE, objects.qapp.windowIcon(), self._home)
         self.back = Control(self, 'Back', 'arrow-left', partial(self.run, 'back'))
         self.forward = Control(self, 'Forward', 'arrow-right', partial(self.run, 'forward'))
         self.reload = Control(self, 'Reload', 'arrow-clockwise', self._reload)
@@ -250,6 +251,8 @@ class TopBar(Strip):
         if key in ('tabs.favicons.show', 'tabs.favicons.scale', 'tabs.indicator.width',
                    'malgarin.sleep_indicator'):
             self.schedule()
+        elif key == 'malgarin.background':
+            self.inset.update()
 
     def schedule(self, *_):
         self._refresh_all = True
@@ -417,10 +420,10 @@ class TopBar(Strip):
         super().hideEvent(event)
 
     def _home(self):
-        if self.active and self.active.url().host() == 'start' and self.active.url().scheme() == 'qute':
+        if self.active is not None and native_kind(tab_url(self.active)) == 'start':
             self.run('malgarin')
         else:
-            self.run('open -t qute://start/')
+            self.run(f'open -t {HOME_URL}')
 
     def eventFilter(self, watched, event):
         kind = event.type()

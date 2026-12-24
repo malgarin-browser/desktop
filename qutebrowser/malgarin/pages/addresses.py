@@ -45,7 +45,7 @@ def native_kind(url):
         from .help.articles import GUIDES
         if path.removeprefix('/') in GUIDES:
             return host
-    if host in ('bookmarks', 'history') and path in ('', '/'):
+    if host in ('start', 'bookmarks', 'history') and path in ('', '/'):
         return host
     return None
 

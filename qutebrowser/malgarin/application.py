@@ -14,6 +14,7 @@ from qutebrowser.malgarin import closed, desktoptheme, loading, motion, palette,
 from qutebrowser.malgarin.commands.palette import CommandPalette
 from qutebrowser.malgarin.glance import Glance
 from qutebrowser.malgarin.orbit.registry import Registry
+from qutebrowser.malgarin.pages.home.preferences import HomePreferences
 from qutebrowser.malgarin.pages.router import PageRouter
 from qutebrowser.malgarin.search.sources import Library
 from qutebrowser.malgarin.spacecommands import SpaceCommands
@@ -38,6 +39,7 @@ class Profile(QObject):
         self.settings = settings
         self.orbit = Registry()
         self.library = Library(self)
+        self.home = HomePreferences(self)
         application.aboutToQuit.connect(self.library.dispose)
         self.motion = motion.DesktopMotion(application)
         self._desktop = desktoptheme.DesktopTheme(self)
