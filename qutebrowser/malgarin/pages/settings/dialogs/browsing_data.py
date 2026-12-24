@@ -5,7 +5,7 @@ from qutebrowser.qt.core import QRect, Qt
 from qutebrowser.qt.gui import QPainter
 from qutebrowser.qt.widgets import QCheckBox, QSizePolicy, QSpacerItem, QWidget
 
-from .. import browsing_data as data, cookies
+from .. import browsing_data as data
 from ...shared.widgets import Sheet
 from .. import interface as ui
 from ...shared.drawing import box, glyph, text
@@ -42,6 +42,7 @@ class BrowsingData(Sheet):
         self.item = item
         self.on_exit = item.key == data.ON_EXIT
         self.before = page.value(item.key)
+        self.session_only = page.site_data.session_only
         super().__init__(page, item.title, 'Save' if self.on_exit else 'Clear selected',
                          self._save, danger=not self.on_exit)
         self.body.setSpacing(6)
@@ -58,12 +59,12 @@ class BrowsingData(Sheet):
             if page.site_data.private and key not in ('cookies', 'cache'):
                 continue
             check = Choice(self, title)
-            check.setChecked(key in selected)
-            if key == 'cookies' and not page.site_data.private and page.value(cookies.STORE) == 'false':
+            if key == 'cookies' and not page.site_data.private and self.session_only:
                 note = 'Only current session cookies. Turn on Keep cookies between sessions to clear saved cookies too.'
             if key == 'cache' and self.on_exit and not data.CACHE_SIGNAL:
                 check.setEnabled(False)
                 note = 'Clearing the cache on exit requires Qt WebEngine 6.7 or newer.'
+            check.setChecked(check.isEnabled() and key in selected)
             check.setAccessibleDescription(note)
             self.body.addWidget(check)
             detail = self.label(note, 'explanation')
@@ -72,7 +73,7 @@ class BrowsingData(Sheet):
             self.checks[key] = check
             check.toggled.connect(self._changed)
         footer = ('Only on normal quit after using a regular window. Not on restart or crash.' if self.on_exit else
-                  'Bookmarks and downloaded files won’t change.')
+                  'Bookmarks, saved sessions and downloaded files won’t change.')
         self.body.addWidget(self.label(footer, 'footnote'))
         QWidget.setTabOrder(self.checks['cache'], self.cancel)
         self._changed()
@@ -95,6 +96,8 @@ class BrowsingData(Sheet):
 
     def _save(self):
         chosen = self._chosen()
+        if 'cookies' in chosen and self.session_only != self.page.site_data.session_only:
+            raise ValueError('Cookie storage changed in another window. Reopen to review what will be cleared.')
         if self.on_exit:
             if self.before != self.page.value(self.item.key):
                 raise ValueError('Exit settings changed in another window. Reopen to review them.')

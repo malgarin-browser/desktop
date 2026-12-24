@@ -20,6 +20,10 @@ from qutebrowser.utils import usertypes
     (False, 'de, en', {}, {b'DNT': b'0', b'Accept-Language': b'de, en'}),
     # Custom headers
     (False, None, {'X-Qute': 'yes'}, {b'DNT': b'0', b'X-Qute': b'yes'}),
+    (True, None, None, {b'DNT': b'1'}),
+    (True, None, {'dNt': '0'}, {b'DNT': b'0'}),
+    (True, None, {'DnT': None}, {b'DNT': b''}),
+    (None, None, {'sec-GPC': '1', 'Sec-GPC': '0'}, {b'Sec-GPC': b'1'}),
     # Mixed
     (False, 'de, en', {'X-Qute': 'yes'}, {b'DNT': b'0',
                                           b'Accept-Language': b'de, en',

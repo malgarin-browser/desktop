@@ -33,7 +33,7 @@ def register(group):
     add(cookies.LOCAL, 'Allow local storage',
         'Let sites save preferences on this device. Turning this off doesn’t erase saved data.')
     add(cookies.MANAGE, 'Stored cookies',
-        'Find a domain and remove its cookies without signing out of unrelated sites.',
+        'Find a domain and remove one cookie or all its cookies without affecting other sites.',
         kind='manage')
 
     add = group(blocking.GROUP, 'ad-blocking')

@@ -115,7 +115,9 @@ def _build_question(title: str,
                     abort_on: Iterable[pyqtBoundSignal] = (),
                     url: str = None,
                     option: str = None,
-                    permission: 'permissions.Request' = None) -> usertypes.Question:
+                    permission: 'permissions.Request' = None,
+                    site_message: str = None,
+                    certificate_error: int = None) -> usertypes.Question:
     """Common function for ask/ask_async."""
     question = usertypes.Question()
     question.title = title
@@ -131,6 +133,8 @@ def _build_question(title: str,
             raise ValueError("Need 'url' given when 'option' is given")
     question.option = option
     question.permission = permission
+    question.site_message = site_message
+    question.certificate_error = certificate_error
 
     for sig in abort_on:
         sig.connect(question.abort)

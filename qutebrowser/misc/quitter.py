@@ -26,7 +26,7 @@ except ImportError:
 
 import qutebrowser
 from qutebrowser.api import cmdutils
-from qutebrowser.utils import log, objreg, qtlog, usertypes
+from qutebrowser.utils import log, message, objreg, qtlog, usertypes
 from qutebrowser.misc import sessions, ipc, objects
 from qutebrowser.mainwindow import prompt
 from qutebrowser.completion.models import miscmodels
@@ -241,12 +241,13 @@ class Quitter(QObject):
         log.destroy.debug("Stage 2 of shutting down...")
         finish = functools.partial(self._finish_shutdown, status, is_restart)
         manager = sessions.session_manager
-        if (not status and not is_restart and manager is not None and
-                objects.backend is usertypes.Backend.QtWebEngine and
-                (manager.has_regular_window() or manager.has_regular_window(last_window=True))):
+        if (not status and manager is not None and
+                objects.backend is usertypes.Backend.QtWebEngine):
             # WebEngine and the save manager must outlive any pending clear.
             from qutebrowser.malgarin.pages.settings import browsing_data
-            browsing_data.on_exit(finish)
+            regular = not is_restart and (manager.has_regular_window() or
+                                          manager.has_regular_window(last_window=True))
+            browsing_data.on_exit(finish, clear_regular=regular)
         else:
             finish()
 
@@ -303,9 +304,24 @@ def quit_(save: bool = False,
     instance.shutdown(session=session)
 
 
+def _restart_after_clear() -> None:
+    # The deferred command no longer has a CommandRunner to report errors.
+    try:
+        restart()
+    except cmdutils.CommandError as e:
+        message.error(str(e))
+
+
 @cmdutils.register()
 def restart() -> None:
     """Restart the browser, restoring regular windows but not private ones."""
+    if instance.is_shutting_down:
+        return
+    if objects.backend is usertypes.Backend.QtWebEngine:
+        # The replacement process opens the same profile before shutdown stage 2.
+        from qutebrowser.malgarin.pages.settings import browsing_data
+        if browsing_data.defer_if_busy(_restart_after_clear):
+            return
     try:
         ok = instance.restart(session='_restart')
     except sessions.SessionError as e:

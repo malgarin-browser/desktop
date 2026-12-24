@@ -187,10 +187,14 @@ class RequestInterceptor(QWebEngineUrlRequestInterceptor):
             self._protection.filter_request(request)
         if request.is_blocked:
             info.block(True)
+            return
 
+        hide_referer = config.cache['content.headers.referer'] == 'never'
         for header, value in shared.custom_headers(
             url=url, fallback_accept_language=not is_xhr
         ):
+            if hide_referer and header.lower() == b'referer':
+                continue  # Don't send a second, differently cased Referer.
             if header.lower() == b'accept' and is_xhr:
                 # https://developer.mozilla.org/en-US/docs/Web/API/XMLHttpRequest/setRequestHeader
                 # says: "If no Accept header has been set using this, an Accept header
@@ -201,7 +205,7 @@ class RequestInterceptor(QWebEngineUrlRequestInterceptor):
                 continue
             info.setHttpHeader(header, value)
 
-        if config.cache['content.headers.referer'] == 'never':
+        if hide_referer:
             info.setHttpHeader(b'Referer', b'')
 
         user_agent = websettings.user_agent(url)

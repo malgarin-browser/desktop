@@ -371,6 +371,8 @@ class Question(QObject):
         url: Any URL referenced in prompts.
         option: Boolean option to be set when answering always/never.
         permission: Originating WebEngine request for site permission prompts.
+        site_message: Plain text for a JavaScript, HTTP authentication or permission dialog.
+        certificate_error: WebEngine error number for an overridable main-frame warning.
         answer: The value the user entered (as password for user_pwd).
         is_aborted: Whether the question was aborted.
         interrupted: Whether the question was interrupted by another one.
@@ -404,6 +406,8 @@ class Question(QObject):
         self.url: Optional[str] = None
         self.option: Optional[str] = None
         self.permission: Optional[permissions.Request] = None
+        self.site_message: Optional[str] = None
+        self.certificate_error: Optional[int] = None
         self.answer: Union[str, bool, None] = None
         self.is_aborted = False
         self.interrupted = False
@@ -521,6 +525,9 @@ class AbstractCertificateErrorWrapper:
 
     def __init__(self) -> None:
         self._certificate_accepted: Optional[bool] = None
+        self.main_frame: Optional[bool] = None
+        self.error_number: Optional[int] = None
+        self.return_to_safety = False
 
     def __str__(self) -> str:
         raise NotImplementedError

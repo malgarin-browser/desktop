@@ -102,7 +102,9 @@ class _WebClear(QTimer):
         self._completed()
 
     def _finish(self):
-        self.parent().job = None
+        site_data = self.parent()
+        site_data.job = None
+        site_data.idle.emit()
         self.deleteLater()
         if self.resume:
             QTimer.singleShot(0, self.resume)
@@ -144,18 +146,40 @@ def clear(site_data, keys, *, resume=None):
         message.info('Selected data cleared.')
 
 
-def on_exit(resume):
-    """Continue a confirmed normal quit once the regular profile is idle."""
+def defer_if_busy(retry):
+    """Let pending profile operations finish before shutdown or launching a successor."""
     from qutebrowser.browser.webengine import webenginesettings
-    site_data = webenginesettings.default_profile.findChild(SiteData)
-    if site_data.busy:
-        site_data.job.resume = partial(on_exit, resume)
+    for profile in (webenginesettings.default_profile, webenginesettings.private_profile):
+        if profile is None:
+            continue
+        site_data = profile.findChild(SiteData)
+        if not site_data.busy:
+            continue
+
+        # Keep this profile alive if the last private window closes in the meantime.
+        def ready(_profile=profile):
+            site_data.disconnect(connection)
+            QTimer.singleShot(0, retry)
+
+        connection = site_data.idle.connect(ready)
+        return True
+    return False
+
+
+def on_exit(resume, *, clear_regular):
+    """Drain both profiles, then apply the regular profile's normal-quit policy."""
+    if defer_if_busy(partial(on_exit, resume, clear_regular=clear_regular)):
+        return
+    if not clear_regular:
+        resume()
         return
     keys = config.instance.get_obj(ON_EXIT) or []
     if 'cache' in keys and not CACHE_SIGNAL:
         log.destroy.warning('Clearing the cache on exit requires Qt WebEngine 6.7 or newer.')
         keys = [key for key in keys if key != 'cache']
     if keys:
+        from qutebrowser.browser.webengine import webenginesettings
+        site_data = webenginesettings.default_profile.findChild(SiteData)
         clear(site_data, keys, resume=resume)
     else:
         resume()

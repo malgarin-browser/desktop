@@ -21,6 +21,7 @@ from qutebrowser.qt.gui import (QFileSystemModel, QIcon)
 
 from qutebrowser.browser import downloads
 from qutebrowser.config import config, configtypes, configexc, stylesheet
+from qutebrowser.malgarin import prompts
 from qutebrowser.utils import usertypes, log, utils, qtutils, objreg, message
 from qutebrowser.keyinput import modeman
 from qutebrowser.api import cmdutils
@@ -325,9 +326,7 @@ class PromptContainer(QWidget):
             self.hide()
             return
         elif widget is not None:
-            # We have more prompts to show, just hide the old one.
-            # This needs to happen *after* we possibly hid the entire prompt container,
-            # so that keyboard focus can be reassigned properly via release_focus.
+            # Leave focus on the retiring prompt until release_focus above.
             widget.hide()
 
         classes = {
@@ -337,8 +336,8 @@ class PromptContainer(QWidget):
             usertypes.PromptMode.download: DownloadFilenamePrompt,
             usertypes.PromptMode.alert: AlertPrompt,
         }
-        klass = classes[question.mode]
-        prompt = klass(question)
+        panel = prompts.create(question, self._win_id)
+        prompt = panel if panel is not None else classes[question.mode](question)
 
         log.prompt.debug("Displaying prompt {}".format(prompt))
         self._prompt = prompt
@@ -351,10 +350,22 @@ class PromptContainer(QWidget):
 
         self.setSizePolicy(prompt.sizePolicy())
         self._layout.addWidget(prompt)
+        margin = panel.margin if panel is not None else 10
+        self._layout.setContentsMargins(margin, margin, margin, margin)
+        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, panel is None)
         prompt.show()
         self.show()
         prompt.setFocus()
         self.update_geometry.emit()
+        if panel is not None:
+            self.raise_()
+
+    def position_panel(self):
+        """Let centered site panels set their own bounds instead of docking."""
+        if self._prompt is not None and hasattr(self._prompt, 'center_panel'):
+            self._prompt.center_panel()
+            return True
+        return False
 
     @pyqtSlot()
     def _on_aborted(self, key_mode):

@@ -1048,6 +1048,7 @@ class _WebEnginePermissions(QObject):
             profile=self._widget.page().profile(),
             url=request.origin().adjusted(remove.RemovePath | remove.RemoveQuery | remove.RemoveFragment),
             option='content.register_protocol_handler',
+            scheme=request.scheme(),
             msg='open all {} links'.format(html_utils.escape(request.scheme())),
             yes_action=request.accept, no_action=request.reject,
             abort_on=[self._tab.abort_questions],
@@ -1333,6 +1334,7 @@ class WebEngineTab(browsertab.AbstractTab):
                          parent=parent)
         widget = webview.WebEngineView(tab=self, private=private)
         self.history = WebEngineHistory(tab=self)
+        self._rejected_page = None
         self.scroller = WebEngineScroller(tab=self, parent=self)
         self.caret = WebEngineCaret(mode_manager=mode_manager,
                                     tab=self, parent=self)
@@ -1619,6 +1621,15 @@ class WebEngineTab(browsertab.AbstractTab):
         if not self._needs_qtbug65223_workaround or not ok:
             # With the workaround, this should only run with ok=False
             self._update_load_status(ok)
+        rejected, self._rejected_page = self._rejected_page, None
+        if not ok and rejected is not None and self.url() == rejected and not self.pending_removal:
+            # Only the originating tab can go back. An unrelated active
+            # window can answer the same prompt, or a navigation can abort it.
+            if self._widget.history().canGoBack():
+                self._widget.back()
+            else:
+                self.load_url(QUrl('qute://start/'))
+            return
 
         if not ok:
             self.dump_async(functools.partial(
@@ -1646,6 +1657,8 @@ class WebEngineTab(browsertab.AbstractTab):
                 error=error,
                 abort_on=[self.abort_questions],
             )
+            if error.return_to_safety:
+                self._rejected_page = url
         else:
             log.network.error("Non-overridable certificate error: "
                               "{}".format(error))

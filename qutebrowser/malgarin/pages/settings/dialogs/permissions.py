@@ -28,6 +28,8 @@ class _Decision:
 
     @property
     def answer(self):
+        if self.key == permissions.HANDLER and self.allowed:
+            return 'Inactive'  # Old blanket approvals are no longer honored.
         return 'Allow' if self.allowed else 'Block'
 
     @property
@@ -42,7 +44,8 @@ class _Decision:
 def _decisions(entries):
     entries.sort()
     for site, key, title, allowed in entries:
-        yield _Decision(site, key, title, permissions.PROMPTS[key][1], allowed)
+        option = key.partition(':')[0]
+        yield _Decision(site, key, title, permissions.PROMPTS[option][1], allowed)
 
 
 class _Rows(Rows):
@@ -235,6 +238,8 @@ class SavedPermissions(Sheet):
         note = 'Future requests will follow your current settings and site rules.'
         if any(key in (permissions.CAMERA, permissions.MICROPHONE, permissions.SCREEN) for key in keys):
             note += ' This won’t stop active sharing.'
+        if any(key.startswith(permissions.HANDLER) for key in keys):
+            note += ' Existing link handlers stay registered for this session.'
         self.effect.setText(note)
 
     def _cancel(self):

@@ -1100,6 +1100,61 @@ def test_malgarin_permissions(run_malgarin, server, server2):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_site_dialogs(run_malgarin, server):
+    probe = Path(__file__).resolve().parent / 'data' / 'site_dialogs_probe.py'
+    env = {'MALGARIN_TEST_ORIGIN': f'http://localhost:{server.port}'}
+    report = run_malgarin('about:blank', f':config-source "{probe}"', extra_env=env)
+    assert 'Site dialogs: plaintext, response, cancel, authentication' in report
+    assert 'Link handlers: distinct schemes and registration policy' in report
+    assert 'External links: blocked, closing, explicit override and trusted click' in report
+    env['MALGARIN_TEST_RESTART'] = '1'
+    again = run_malgarin('about:blank', f':config-source "{probe}"', extra_env=env)
+    assert 'Link handlers: distinct schemes and registration policy' in again
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_certificates(run_malgarin, server, ssl_server):
+    probe = Path(__file__).resolve().parent / 'data' / 'certificate_probe.py'
+    origins = f'http://localhost:{server.port} https://localhost:{ssl_server.port}'
+    report = run_malgarin('about:blank', f':config-source "{probe}"',
+                          extra_env={'MALGARIN_TEST_ORIGINS': origins})
+    assert 'Certificates: page, resource, safe default, revoked, strict, explicit proceed' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_exit_privacy(run_malgarin):
+    probe = Path(__file__).resolve().parent / 'data' / 'exit_privacy_probe.py'
+    for stage in ('restart', 'private', 'quit', 'verify'):
+        args = ['--config-py', str(probe), '--override-restore']
+        if stage == 'private':
+            args += ['--target', 'private-window']
+        report = run_malgarin(*args, 'qute://settings/', extra_env={'MALGARIN_STAGE': stage})
+        assert f'Exit: {stage}' in report
+        if stage == 'restart':
+            assert 'Exit: cancellation' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_tracking(run_malgarin):
+    probe = Path(__file__).resolve().parent / 'data' / 'tracking_probe.py'
+    source = f':config-source "{probe}"'
+    assert 'Tracking: requests, overrides and private pages' in run_malgarin('qute://settings/', source)
+    assert 'Tracking: restart and reset' in run_malgarin('qute://settings/', source)
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_glance(short_tmpdir, run_malgarin):
     """Only keeping a preview creates a tab and a non-private research branch."""
     home = Path(str(short_tmpdir))

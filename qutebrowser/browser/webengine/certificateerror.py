@@ -24,6 +24,9 @@ class CertificateErrorWrapper(usertypes.AbstractCertificateErrorWrapper):
         super().__init__()
         self._error = error
         self.ignore = False
+        if hasattr(error, 'isMainFrame'):
+            self.main_frame = error.isMainFrame()
+            self.error_number = error.type().value
 
     def __str__(self) -> str:
         if machinery.IS_QT5:
