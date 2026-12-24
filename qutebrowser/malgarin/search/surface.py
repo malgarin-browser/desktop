@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Search popup geometry, scope selector, themes and keyboard switching."""
+"""Shared palette geometry, scope selector, theme and keyboard switching."""
 from qutebrowser.malgarin import icons, typography
 from qutebrowser.malgarin.sidebar.section_widgets import _SpaceMenu
 from qutebrowser.qt.core import QPoint, QRect, Qt
@@ -23,7 +23,7 @@ class Selector(QToolButton):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         cy = self.height() // 2
-        scope = self is self.panel.scope_button and self.panel.scope == 'all'
+        scope = self is self.panel.scope_button and self.panel.scope in ('all', 'commands')
         default = self is self.panel.engine_button and self.panel.engine == 'DEFAULT'
         destination = self is self.panel.destination_button and self.panel.scope == 'quickmarks'
         if self.underMouse() or not (scope or default or destination):
@@ -52,7 +52,10 @@ class Selector(QToolButton):
 
 
 class Palette(QWidget):
-    """The search surface and its menus, parented to the owning browser window."""
+    """Search owns a list; commands host the native editor and tree."""
+
+    destination_button = None
+    engine_button = None
 
     def __init__(self, window):
         super().__init__(window)
@@ -96,7 +99,7 @@ class Palette(QWidget):
             action.setData(key)
             action.setCheckable(True)
             action.setChecked(key == active)
-        if button is self.scope_button and self.scope != 'profiles':
+        if button is self.scope_button and self.destination_button is not None and self.scope != 'profiles':
             menu.addSeparator()
             menu.addAction('Open in…').triggered.connect(self._choose_destination)
         menu.triggered.connect(lambda a: apply(a.data()) if a.data() is not None else None)
@@ -130,9 +133,10 @@ class Palette(QWidget):
             self._style_menu()
             self.menu.resize(self.menu.sizeHint())
         self.setStyleSheet(f'''
-            QLineEdit, QToolButton, QListView {{ background: transparent; border: none;
+            QLineEdit, QToolButton, QListView, QTreeView {{ background: transparent; border: none;
                 padding: 0px; color: {ink.text}; }}
             QLineEdit {{ selection-background-color: {ink.edge}; selection-color: {ink.text}; }}
+            QTreeView {{ outline: 0; }}
             QToolButton {{ color: {ink.quiet}; border-radius: 7px; }}
             QToolButton:hover {{ background: {ink.hover}; }}
             QScrollBar:vertical {{ width: 5px; background: transparent; margin: 0; }}
@@ -170,11 +174,14 @@ class Palette(QWidget):
 
     def fit(self):
         self.setGeometry(self.host.rect())
-        w = min(860, max(1, self.width() - 24))
+        search = self.destination_button is not None
+        w = min(860 if search else 760, max(1, self.width() - 24))
         small = w < 540
         self.cy = (30 if small else 35) + typography.spacing() // 2
         self.head = self.cy * 2
-        room = max(1, min(MAX_RESULTS, self.height() - self.head - 42))
+        # Unlike search, the command field stays put as its tree changes height.
+        top = 12 if search else max(6, (self.height() - 414) // 2 - 9)
+        room = max(1, min(MAX_RESULTS, self.height() - self.head - top - 30))
         height = self._result_height(room)
         # Most edits change only the rows. Leave the editor and controls alone
         # so they keep their caret, horizontal offset and focus while typing.
@@ -185,12 +192,14 @@ class Palette(QWidget):
         self._layout_key = layout_key
         old = self.surface.geometry()
         h = self.head + (height + 22 if height else 0)
-        top = max(0, (self.height() - h) // 2)
+        if search:
+            top = max(0, (self.height() - h) // 2)
         self.surface.setGeometry((self.width() - w) // 2, top, w, h)
         self.results.setGeometry(10, self.head + 11, max(1, w - 20), height)
         if previous is None and self.results.currentIndex().isValid():
             self.results.scrollTo(self.results.currentIndex())
-        self.place_actions()
+        if search:
+            self.place_actions()
         self.update(old.united(self.surface.geometry()).adjusted(-28, -21, 28, 35))
         if previous and previous[:-1] == layout_key[:-1]:
             return
@@ -200,7 +209,7 @@ class Palette(QWidget):
             return
         label = self._scope_label()
         button = self.scope_button
-        padding = 40 if self.scope == 'all' else 66
+        padding = 40 if self.scope in ('all', 'commands') else 66
         width = 44 if small and self.scope != 'all' else max(60, button.fontMetrics().horizontalAdvance(label) + padding)
         end = w - width - (8 if small else 16)
         button.setGeometry(end, self.cy - 17, width, 34)
@@ -222,10 +231,13 @@ class Palette(QWidget):
         w, h = rect.width(), rect.height()
         image, clip = palette_plate(w, h, ink, self.devicePixelRatioF())
         p.drawPixmap(-28, -21, image)
-        if self.results.height() and dirty.intersects(QRect(rect.left(), rect.top() + self.head - 3, w, 5)):
+        if dirty.intersects(QRect(rect.left(), rect.top(), w, self.head + 2)):
             p.setClipPath(clip)
-            p.setPen(QColor(ink.rule))
-            p.drawLine(0, self.head, w, self.head)
+            if self.results.height():
+                p.setPen(QColor(ink.rule))
+                p.drawLine(0, self.head, w, self.head)
+            if self.scope == 'commands':
+                glyph(p, 'terminal-window', ink.accent, 27 if w < 540 else 33, self.cy, 25)
         if not rect.adjusted(2, 22, -2, -22).contains(event.rect()):
             p.setClipping(False)
             p.setPen(QColor(ink.rim))

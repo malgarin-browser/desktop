@@ -184,6 +184,9 @@ class Command(misc.CommandLineEdit):
         Args:
             rapid: Run the command without closing or clearing the command bar.
         """
+        command = self._accepted_text()
+        if command is None:
+            return
         was_search = self._handle_search()
 
         text = self.text()
@@ -195,7 +198,11 @@ class Command(misc.CommandLineEdit):
                           'cmd accept')
 
         if not was_search:
-            self.got_cmd[str].emit(text[1:])
+            self.got_cmd[str].emit(command[1:])
+
+    def _accepted_text(self) -> Optional[str]:
+        """Resolve a selection without changing history, or keep editing on None."""
+        return self.text()
 
     @cmdutils.register(instance='status-command', scope='window',
                        deprecated_name='edit-command')

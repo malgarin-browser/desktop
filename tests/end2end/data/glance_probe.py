@@ -33,7 +33,7 @@ def focused(tab):
 
 def trail(win):
     rows = win.findChild(TrailCommands).rows()
-    return sorted(QUrl(url).fileName() for _, _, url in rows)
+    return sorted(QUrl(url).fileName() for _, _, url, _ in rows)
 
 
 def js(tab, code):

@@ -5,7 +5,6 @@
 from html import escape
 import re
 from typing import TYPE_CHECKING
-import weakref
 
 from qutebrowser.qt.core import QEvent, QObject, QPoint, QRect, QRectF, QSize, Qt, QTimer, QUrl
 from qutebrowser.qt.gui import QColor, QPainter
@@ -42,6 +41,14 @@ def tab_title(title: str, url: QUrl) -> str:
     if url.scheme() in ('data', 'javascript'):
         return url.scheme() + ':…'
     return url.fileName() or url.host() or 'Untitled tab'
+
+
+def closed_depth(browser: 'tabbedbrowser.TabbedBrowser', key: str) -> int | None:
+    """Find a group's current depth without retaining or comparing tab histories."""
+    for depth, group in enumerate(reversed(browser.undo_stack), 1):
+        if group[0].closed_key == key:
+            return depth
+    return None
 
 
 class _UndoCard(QWidget):
@@ -160,7 +167,7 @@ class _CloseNotice(QObject):
         super().__init__(window)
         self._window = window
         self._browser = window.tabbed_browser
-        self._key: weakref.ReferenceType[tabbedbrowser._UndoEntry] | None = None
+        self._key: str | None = None
         self._card: _UndoCard | None = None
         self._spaces = window.findChild(Spaces)
         self._spaces.receipt_changed.connect(self._filing)
@@ -184,16 +191,11 @@ class _CloseNotice(QObject):
         if not self._pending.isActive():
             self._clear()
             self._pending.start(0)
-        self._key = weakref.ref(self._browser.undo_stack[-1][0])
+        self._key = self._browser.undo_stack[-1][0].closed_key
 
     def _depth(self) -> int | None:
-        # Depths shift on append, eviction and :undo. Never compare histories.
         if self._key is not None and self._enabled():
-            first = self._key()
-            if first is not None:
-                for depth, group in enumerate(reversed(self._browser.undo_stack), 1):
-                    if group[0] is first:
-                        return depth
+            return closed_depth(self._browser, self._key)
         return None
 
     def _refresh(self) -> None:

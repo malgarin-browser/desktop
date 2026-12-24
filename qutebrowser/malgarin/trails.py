@@ -154,18 +154,33 @@ class _Cursor(QObject):
         self._index = index
 
 
-def _model(rows):
-    from qutebrowser.completion.models import completionmodel, listcategory
+def _model(trails, *, render):
+    from qutebrowser.completion.models import listcategory
+    from qutebrowser.malgarin.commands.models import PickerModel, TabResult
 
-    # Native completion inserts only column zero, never page-controlled text.
-    model = completionmodel.CompletionModel(column_widths=(0, 50, 50))
-    model.add_category(listcategory.ListCategory('Research trail', rows, sort=False))
+    # Titles and URLs are searchable, but only the opaque ID reaches the editor.
+    entries = []
+    results = {} if render else None
+    if render:
+        current = trails._current()
+        opened = {cursor.current for tab, cursor in trails.tabs.items() if not tab.pending_removal}
+    for token, title, url, prefix in trails.rows():
+        entries.append((token, f'{title} {url}'))
+        if render:
+            state = 'Current' if trails.visits[token] is current else 'Open' if token in opened else 'Reopen'
+            results[token] = TabResult(title or 'Untitled page', url, badges=(state,), branch=prefix)
+    empty = 'Trails are off in private windows' if trails.window.is_private else 'No trail for this page'
+    model = PickerModel(results=results, accept_double_click=True,
+                        labels=('Research trail', empty, 'No matching trail pages' if entries else empty))
+    category = listcategory.ListCategory('Research trail', entries, sort=False)
+    category.setFilterKeyColumn(1)
+    model.add_category(category)
     return model
 
 
 def _complete(*, info):
     commands = objreg.get('malgarin-trails', scope='window', window=info.win_id)
-    return _model(commands.rows())
+    return _model(commands, render=True)
 
 
 class TrailCommands(QObject):
@@ -226,7 +241,7 @@ class TrailCommands(QObject):
         while stack:
             token, prefix, stem = stack.pop()
             visit = self.visits[token]
-            yield token, prefix + visit.title, visit.url
+            yield token, visit.title, visit.url, prefix
             for child in reversed(visit.children):
                 last = child == visit.children[-1]
                 stack.append((child, stem + ('└─ ' if last else '├─ '),
@@ -246,7 +261,7 @@ class TrailCommands(QObject):
             self.window.status.cmd.cmd_set_text(':trail ')
             return
         if not query.startswith('@trail/'):
-            model = _model(self.rows())
+            model = _model(self, render=False)
             model.set_pattern(query)
             query = model.first_item().data()
             if not query:

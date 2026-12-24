@@ -22,7 +22,7 @@ from qutebrowser.api import cmdutils
 from qutebrowser.config import config, configfiles, stylesheet, websettings
 from qutebrowser.utils import message, log, usertypes, qtutils, objreg, utils, debug
 from qutebrowser.mainwindow import messageview, prompt
-from qutebrowser.completion import completionwidget, completer
+from qutebrowser.malgarin.commands import completions
 from qutebrowser.keyinput import modeman
 from qutebrowser.browser import downloadview, hints, downloads
 from qutebrowser.misc import crashsignal, keyhintwidget, sessions, objects
@@ -404,17 +404,10 @@ class MainWindow(QWidget):
                         command_only=True)
 
     def _init_completion(self):
-        self._completion = completionwidget.CompletionView(cmd=self.status.cmd,
-                                                           win_id=self.win_id,
-                                                           parent=self)
-        completer_obj = completer.Completer(cmd=self.status.cmd,
-                                            win_id=self.win_id,
-                                            parent=self._completion)
-        self._completion.selection_changed.connect(
-            completer_obj.on_selection_changed)
+        self._completion = completions.CommandView(cmd=self.status.cmd,
+                                                   win_id=self.win_id, parent=self)
         objreg.register('completion', self._completion, scope='window',
                         window=self.win_id, command_only=True)
-        self._add_overlay(self._completion, self._completion.update_geometry)
 
     def _init_command_dispatcher(self):
         # Lazy import to avoid circular imports
