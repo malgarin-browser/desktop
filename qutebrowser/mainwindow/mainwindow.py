@@ -335,6 +335,8 @@ class MainWindow(QWidget):
         """Reposition/resize the given overlay."""
         if not widget.isVisible():
             return
+        if widget is self._prompt_container and widget.position_panel():
+            return
 
         if widget.sizePolicy().horizontalPolicy() == QSizePolicy.Policy.Expanding:
             width = self.width() - 2 * padding

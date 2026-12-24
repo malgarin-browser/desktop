@@ -10,9 +10,11 @@ LOCATION = 'content.geolocation'
 SCREEN = 'content.desktop_capture'
 NOTIFICATIONS = 'content.notifications.enabled'
 CLIPBOARD = 'content.javascript.clipboard'
+MOUSE = 'content.mouse_lock'
 QUOTA = 'content.persistent_storage'
 HANDLER = 'content.register_protocol_handler'
-DEVICES = (CAMERA, MICROPHONE, LOCATION, SCREEN)
+MEDIA = (CAMERA, MICROPHONE)
+DEVICES = (*MEDIA, LOCATION, SCREEN)
 PROMPTS = {
     CAMERA: ('Video camera', 'video-camera'),
     MICROPHONE: ('Microphone', 'microphone'),
@@ -21,7 +23,7 @@ PROMPTS = {
     SCREEN: ('Screen sharing', 'browsers'),
     NOTIFICATIONS: ('Notifications', 'bell-simple'),
     CLIPBOARD: ('Clipboard access', 'clipboard-text'),
-    'content.mouse_lock': ('Mouse pointer', 'lock'),
+    MOUSE: ('Mouse pointer', 'lock'),
     QUOTA: ('Site storage', 'archive'),
     HANDLER: ('Link handling', 'arrow-square-out'),
 }

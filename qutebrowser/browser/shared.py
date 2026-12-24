@@ -38,16 +38,23 @@ def custom_headers(
     """
     headers = {}
 
-    dnt_config = config.instance.get('content.headers.do_not_track', url=url)
-    if dnt_config is not None:
-        dnt = b'1' if dnt_config else b'0'
-        headers[b'DNT'] = dnt
-
     conf_headers = config.instance.get('content.headers.custom', url=url)
-    for header, value in conf_headers.items():
-        encoded_header = header.encode('ascii')
-        encoded_value = b"" if value is None else value.encode('ascii')
-        headers[encoded_header] = encoded_value
+    if conf_headers:
+        for header, value in conf_headers.items():
+            # Signal names are case-insensitive. Use the first explicit value
+            # (including removal), just as Settings and navigator do.
+            name = header.lower()
+            if name == 'dnt':
+                header = 'DNT'
+            elif name == 'sec-gpc':
+                header = 'Sec-GPC'
+            encoded_value = b"" if value is None else value.encode('ascii')
+            headers.setdefault(header.encode('ascii'), encoded_value)
+
+    if b'DNT' not in headers:
+        dnt_config = config.instance.get('content.headers.do_not_track', url=url)
+        if dnt_config is not None:
+            headers[b'DNT'] = b'1' if dnt_config else b'0'
 
     # On QtWebEngine, we have fallback_accept_language set to False here for XHR
     # requests, so that we don't end up overriding headers that are set via the XHR API.
@@ -77,7 +84,7 @@ def authentication_required(url, authenticator, abort_on):
     urlstr = url.toString(QUrl.UrlFormattingOption.RemovePassword | QUrl.ComponentFormattingOption.FullyEncoded)
     answer = message.ask(title="Authentication required", text=msg,
                          mode=usertypes.PromptMode.user_pwd,
-                         abort_on=abort_on, url=urlstr)
+                         abort_on=abort_on, url=urlstr, site_message=realm)
     if answer is not None:
         authenticator.setUser(answer.user)
         authenticator.setPassword(answer.password)
@@ -100,7 +107,7 @@ def javascript_confirm(url, js_msg, abort_on):
     urlstr = url.toString(QUrl.UrlFormattingOption.RemovePassword | QUrl.ComponentFormattingOption.FullyEncoded)
     ans = message.ask('Javascript confirm', msg,
                       mode=usertypes.PromptMode.yesno,
-                      abort_on=abort_on, url=urlstr)
+                      abort_on=abort_on, url=urlstr, site_message=js_msg)
     return bool(ans)
 
 
@@ -118,7 +125,7 @@ def javascript_prompt(url, js_msg, default, abort_on):
     answer = message.ask('Javascript prompt', msg,
                          mode=usertypes.PromptMode.text,
                          default=default,
-                         abort_on=abort_on, url=urlstr)
+                         abort_on=abort_on, url=urlstr, site_message=js_msg)
 
     if answer is None:
         return (False, "")
@@ -139,7 +146,7 @@ def javascript_alert(url, js_msg, abort_on):
                                           _format_msg(js_msg))
     urlstr = url.toString(QUrl.UrlFormattingOption.RemovePassword | QUrl.ComponentFormattingOption.FullyEncoded)
     message.ask('Javascript alert', msg, mode=usertypes.PromptMode.alert,
-                abort_on=abort_on, url=urlstr)
+                abort_on=abort_on, url=urlstr, site_message=js_msg)
 
 
 # Needs to line up with the values allowed for the
@@ -227,13 +234,25 @@ def handle_certificate_error(
 
     assert error.is_overridable(), repr(error)
 
-    # We get the first party URL with a heuristic - with HTTP -> HTTPS redirects, the
-    # scheme might not match.
-    is_resource = (
+    # Never promote an embedded request to a page warning, even if both
+    # URLs are identical. Keep the conservative heuristic for redirects.
+    is_resource = error.main_frame is False or (
         first_party_url.isValid() and
         not request_url.matches(first_party_url, urlutils.FormatOption.REMOVE_SCHEME))
 
     if conf == 'ask' or conf == 'ask-block-thirdparty' and not is_resource:
+        number = (error.error_number if error.main_frame and not is_resource
+                  and request_url.scheme() == 'https' and request_url.host() else None)
+
+        def approve() -> None:
+            # A modal WebEngine question runs a nested event loop. Settings
+            # (including a per-site block) can change while it is visible.
+            current = config.instance.get('content.tls.certificate_errors', url=request_url)
+            if current == 'block' or (current == 'ask-block-thirdparty' and is_resource):
+                error.reject_certificate()
+            else:
+                error.accept_certificate()
+
         err_template = jinja.environment.from_string("""
             {% if is_resource %}
             <p>
@@ -271,10 +290,11 @@ def handle_certificate_error(
             # Show blocking question prompt
             ignore = message.ask(title=title, text=msg,
                                  mode=usertypes.PromptMode.yesno, default=False,
-                                 abort_on=abort_on, url=urlstr)
+                                 abort_on=abort_on, url=urlstr, certificate_error=number)
             if ignore:
-                error.accept_certificate()
+                approve()
             else:  # includes None, i.e. prompt aborted
+                error.return_to_safety = number is not None
                 error.reject_certificate()
         else:
             # Show non-blocking question prompt
@@ -283,7 +303,9 @@ def handle_certificate_error(
                 text=msg,
                 abort_on=abort_on,
                 url=urlstr,
-                yes_action=error.accept_certificate,
+                certificate_error=number,
+                default=False,
+                yes_action=approve,
                 no_action=error.reject_certificate,
                 cancel_action=error.reject_certificate,
             )
@@ -303,7 +325,7 @@ def handle_certificate_error(
 
 
 def feature_permission(url, option, msg, yes_action, no_action, abort_on,
-                       blocking=False, *, profile=None):
+                       blocking=False, *, profile=None, scheme=''):
     """Handle a feature permission request.
 
     Args:
@@ -315,6 +337,7 @@ def feature_permission(url, option, msg, yes_action, no_action, abort_on,
         abort_on: A list of signals which interrupt the question.
         blocking: If True, ask a blocking question.
         profile: The originating WebEngine profile, independent of prompt focus.
+        scheme: The specific link type from a WebEngine registration request.
 
     Return:
         The Question object if a question was asked (and blocking=False),
@@ -327,9 +350,9 @@ def feature_permission(url, option, msg, yes_action, no_action, abort_on,
         if not url.isValid() or url.userInfo():
             no_action()
             return None
-        request = permissions.Request(profile, url, option)
+        request = permissions.Request(profile, url, option, scheme=scheme)
         url = request.url
-        answer, keys = request.resolve()
+        answer, keys = request.answer, request.keys
         if answer is not None:
             (yes_action if answer else no_action)()
             return None
@@ -362,7 +385,7 @@ def _ask_feature_permission(url, option, msg, yes_action, no_action,
                             abort_on, blocking, request):
     def approve():
         # Another tab can block a queued request before the user answers it.
-        if request is not None and request.resolve()[0] is False:
+        if request is not None and not request.approvable():
             no_action()
         else:
             yes_action()
@@ -378,14 +401,16 @@ def _ask_feature_permission(url, option, msg, yes_action, no_action,
         option = None
         text = "Allow the website to {}?".format(msg)
 
+    action = html.unescape(msg) + '?' if request is not None else None
     if blocking:
         answer = message.ask(abort_on=abort_on, title=title, text=text, url=urlstr,
-                             option=option, permission=request, mode=usertypes.PromptMode.yesno)
+                             option=option, permission=request, site_message=action,
+                             mode=usertypes.PromptMode.yesno)
         (approve if answer else no_action)()
         return None
     return message.confirm_async(
         yes_action=approve, no_action=no_action, cancel_action=no_action, abort_on=abort_on,
-        title=title, text=text, url=urlstr, option=option, permission=request)
+        title=title, text=text, url=urlstr, option=option, permission=request, site_message=action)
 
 
 def get_tab(win_id, target, *, opener=None):

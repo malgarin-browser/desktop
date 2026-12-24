@@ -78,11 +78,11 @@ def exceptions(page):
     assert not engine._accept_cookie(request)
 
 
-def seed(page, host, path='/', domain=''):
+def seed(page, host, path='/', domain='', name=b'login-name'):
     inventory = page.site_data
     group = domain.lstrip('.') or host
     before = inventory.count(group)
-    cookie = QNetworkCookie(b'login-name', b'fixture-value')
+    cookie = QNetworkCookie(name, b'fixture-value')
     cookie.setExpirationDate(QDateTime.currentDateTimeUtc().addDays(1))
     cookie.setSecure(True)
     cookie.setHttpOnly(True)
@@ -91,6 +91,7 @@ def seed(page, host, path='/', domain=''):
         cookie.setDomain(domain)
     inventory.parent().cookieStore().setCookie(cookie, QUrl('https://' + host + path))
     until(lambda: inventory.count(group) == before + 1, 'Cookie insertion')
+    return cookie
 
 
 def manage(page):
@@ -121,6 +122,58 @@ def manage(page):
     sheet.dismiss()
 
 
+def individual(page):
+    inventory = page.site_data
+    store = inventory.parent().cookieStore()
+    sibling = 'news.example.test'
+    seed(page, sibling, '/cart')
+    seed(page, child)
+    target = seed(page, child, '/cart')
+    seed(page, child, '/cart', domain='.' + child)
+    seed(page, child, '/cart', name=b'other')
+    sheet = edit(page, cookies.MANAGE)
+    sheet.search.setText('SHOP')
+    sheet.domains.setCurrentRow(0)
+    sheet.view.click()
+    assert sheet.entries.count() == 4 and child in sheet.scope.text()
+
+    def select_cart():
+        rows = [sheet.entries.item(i) for i in range(sheet.entries.count())]
+        assert all('fixture-value' not in row.text() and 'fixture-value' not in row.toolTip() for row in rows)
+        cart, = [row for row in rows if 'login-name' in row.text() and '/cart' in row.text()
+                 and 'Host only' in row.text()]
+        sheet.entries.setCurrentItem(cart)
+        QTest.keyClick(sheet.entries, Qt.Key.Key_Delete)
+        assert sheet.submit.isEnabled() and child in sheet.warning.text() and '/cart' in sheet.warning.text()
+        assert all('fixture-value' not in label.text() for label in sheet.findChildren(QLabel))
+
+    select_cart()
+    sheet.cancel.click()
+    assert inventory.count(child) == 4 and not sheet.submit.isEnabled()
+    select_cart()
+    sheet.entries.setCurrentRow((sheet.entries.currentRow() + 1) % 4)
+    assert not sheet.submit.isEnabled()
+    select_cart()
+    target.setValue(b'rotated-fixture-value')
+    store.setCookie(target, QUrl('https://' + child + '/cart'))
+    until(lambda: not sheet.submit.isEnabled() and inventory.count(child) == 4, 'Same-key replacement')
+    sheet.submit.click()
+    until(sheet.remove.isEnabled, 'Updated cookie list')
+    select_cart()
+    removed = []
+    connection = store.cookieRemoved.connect(lambda c: removed.append((c.domain(), bytes(c.name()), c.path())))
+    sheet.submit.click()
+    until(lambda: not inventory.busy and sheet.entries.count() == 3, 'Single cookie removal')
+    assert removed == [(child, b'login-name', '/cart')]
+    store.disconnect(connection)
+    assert inventory.count(parent) == inventory.count(sibling) == 1
+    assert set(inventory.identities(child)) == {
+        (child, b'login-name', '/'), (child, b'other', '/cart'), ('.' + child, b'login-name', '/cart')}
+    sheet.view.click()
+    assert '3 cookies' in sheet.domains.currentItem().text()
+    sheet.cancel.click()
+
+
 def private_data(page):
     window = MainWindow(private=True)
     window.show()
@@ -132,7 +185,15 @@ def private_data(page):
     seed(private, child)
     sheet = edit(private, cookies.MANAGE)
     assert sheet.domains.count() == 1 and sheet.domains.item(0).data(Qt.ItemDataRole.UserRole) == child
+    sheet.domains.setCurrentRow(0)
+    sheet.view.click()
+    assert sheet.entries.count() == 1
+    sheet.remove.click()
+    sheet.submit.click()
+    until(lambda: not private.site_data.busy and not private.site_data.count(child), 'Private cookie removal')
+    assert page.site_data.count(child) == 3
     sheet.dismiss()
+    seed(private, child)
     sheet = edit(private, data.CLEAR)
     assert set(sheet.checks) == {'cookies', 'cache'}
     sheet.checks['cookies'].click()
@@ -153,13 +214,14 @@ def exercise():
         assert visit not in history.web_history and visit in marks.marks
         # The new cookie acknowledges the reopened jar's initial load.
         seed(page, child)
-        assert not page.site_data.count(parent)
+        assert page.site_data.domains() == [child]
         print('Settings: normal quit cleared selected data')
         quitter.quit_()
         return
 
     exceptions(page)
     manage(page)
+    individual(page)
     history.web_history.add_url(QUrl(visit), 'Disposable visit')
     marks.add(QUrl(visit), 'Keep this bookmark')
     private_data(page)

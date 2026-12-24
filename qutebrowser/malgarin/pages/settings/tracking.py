@@ -94,10 +94,19 @@ class PageSignals(QWebEngineUrlRequestInterceptor):
     def __init__(self, page):
         super().__init__(page)
         self.script = None
+        self.enabled = False
+        self.auxiliary = None
 
-    def navigate(self, url):
+    def prepare(self, url):
         override = header_override(GPC, config.instance.get(HEADERS, url=url))
         enabled = config.cache[GPC] if override is None else override == 'true'
+        self._set_script(enabled)
+        return enabled
+
+    def restore(self):
+        self._set_script(self.enabled)
+
+    def _set_script(self, enabled):
         script = _signal_script(enabled)
         if self.script is script:
             return
@@ -106,10 +115,15 @@ class PageSignals(QWebEngineUrlRequestInterceptor):
             page.scripts().remove(self.script)
         self.script = script
         page.scripts().insert(script)
-        # Qt runs this after the profile interceptor (Veto and custom headers).
-        page.setUrlRequestInterceptor(self if enabled else None)
+
+    def commit(self, enabled):
+        if enabled != self.enabled:
+            self.enabled = enabled
+            self.parent().setUrlRequestInterceptor(self.auxiliary)
 
     def interceptRequest(self, info):
+        if self.auxiliary is not None:
+            self.auxiliary.interceptRequest(info)
         url = info.requestUrl()
         if url.scheme() in ('http', 'https') and header_override(GPC, config.instance.get(HEADERS, url=url)) is None:
             info.setHttpHeader(b'Sec-GPC', b'1')

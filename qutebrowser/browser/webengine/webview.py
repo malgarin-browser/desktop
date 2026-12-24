@@ -60,6 +60,9 @@ class WebEngineView(QWebEngineView):
         page = WebEnginePage(theme_color=theme_color, profile=profile,
                              parent=self)
         self.setPage(page)
+        # Chromium can snapshot DocumentCreation scripts for a cross-site
+        # renderer before acceptNavigationRequest runs. Stage them before load().
+        tab.before_load_started.connect(page.prepare_scripts)
 
     def render_widget(self):
         """Get the RenderWidgetHostViewQt for this view."""
@@ -247,6 +250,7 @@ class WebEnginePage(QWebEnginePage):
         self._is_shutting_down = False
         self._protection = profile.findChild(veto.Protection)
         self._veto_script = None
+        self._active_veto_script = None
         self._privacy = tracking.PageSignals(self)
         self._theme_color = theme_color
         self._set_bg_color()
@@ -254,6 +258,11 @@ class WebEnginePage(QWebEnginePage):
         if machinery.IS_QT6:
             self.certificateError.connect(self._handle_certificate_error)
             # Qt 5: Overridden method instead of signal
+
+    def setUrlRequestInterceptor(self, interceptor):
+        """Share Qt's one page slot with request observers, after profile filtering."""
+        self._privacy.auxiliary = interceptor
+        super().setUrlRequestInterceptor(self._privacy if self._privacy.enabled else interceptor)
 
     @config.change_filter('colors.webpage.bg')
     def _set_bg_color(self):
@@ -312,6 +321,21 @@ class WebEnginePage(QWebEnginePage):
         """Log javascript messages to qutebrowser's log."""
         shared.javascript_log_message(self._JS_LOG_LEVEL_MAPPING[level], source, line, msg)
 
+    def prepare_scripts(self, url):
+        """Stage document scripts without changing the current page's request policy."""
+        if self._protection is not None:
+            self._set_veto_script(self._protection.page_script(url))
+        return self._privacy.prepare(url)
+
+    def _set_veto_script(self, script):
+        if script is self._veto_script:
+            return
+        if self._veto_script is not None:
+            self.scripts().remove(self._veto_script)
+        if script is not None:
+            self.scripts().insert(script)
+        self._veto_script = script
+
     def acceptNavigationRequest(self,
                                 url: QUrl,
                                 typ: QWebEnginePage.NavigationType,
@@ -325,18 +349,18 @@ class WebEnginePage(QWebEnginePage):
                 typ, usertypes.NavigationRequest.Type.other),
             is_main_frame=is_main_frame)
         self.navigation_request.emit(navigation)
-        if not is_main_frame or not navigation.accepted:
+        if not is_main_frame:
             return navigation.accepted
-        self._privacy.navigate(url)
-        if self._protection is not None:
-            script = self._protection.page_script(url)
-            if script is not self._veto_script:
-                if self._veto_script is not None:
-                    self.scripts().remove(self._veto_script)
-                if script is not None:
-                    self.scripts().insert(script)
-                self._veto_script = script
-        return navigation.accepted
+        if not navigation.accepted:
+            self._set_veto_script(self._active_veto_script)
+            self._privacy.restore()
+            return False
+        # Also handle renderer-initiated links, redirects and reloads, which
+        # don't go through the tab's before_load_started signal.
+        enabled = self.prepare_scripts(url)
+        self._active_veto_script = self._veto_script
+        self._privacy.commit(enabled)
+        return True
 
     def chooseFiles(
         self,

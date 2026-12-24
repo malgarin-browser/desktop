@@ -178,6 +178,7 @@ def test_veto(profiles):
     """A broken second download must not replace Work's installed lists or affect Home."""
     downloads = []
     scripts = []
+    requests = {}
 
     class Page(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -191,6 +192,7 @@ def test_veto(profiles):
                 mime, body = 'application/javascript', b'window.sponsorRan = true;'
             else:
                 mime = 'text/html'
+                requests[self.path] = self.headers
                 body = (f'<!doctype html><p class="sponsor">Sponsor</p>'
                         f'<script src="{origin}/malgarin-sponsor.js?{self.path[1:]}"></script>').encode()
             self.send_response(200)
@@ -227,6 +229,12 @@ def test_veto(profiles):
             thread.join()
     assert downloads == ['/list', '/list']
     assert scripts == ['paused', 'private-paused', 'other']
+    for path in ('/protected', '/paused', '/detached', '/private', '/private-paused',
+                 '/after-failure', '/other', '/restart'):
+        headers = requests[path]
+        assert headers.get_all('Sec-GPC', []) == ([] if path == '/after-failure' else ['1']), path
+        assert headers.get_all('DNT') == ['0'], path
+        assert headers.get_all('X-Malgarin-Probe') == ['kept'], path
 
 
 def test_workspace_import(profiles, tmp_path):

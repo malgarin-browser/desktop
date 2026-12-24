@@ -10,8 +10,10 @@ from qutebrowser.qt.test import QSignalSpy, QTest
 from qutebrowser.qt.widgets import QPushButton, QToolButton
 
 from qutebrowser.commands.runners import CommandRunner
+from qutebrowser.config import config
 from qutebrowser.mainwindow.mainwindow import MainWindow
 from qutebrowser.malgarin import veto
+from qutebrowser.malgarin.glance import Glance
 from qutebrowser.malgarin.pages.settings import blocking
 from qutebrowser.misc import objects, quitter
 from qutebrowser.utils import objreg, usertypes
@@ -60,10 +62,21 @@ def js(tab, code):
     return result[0]
 
 
-def page(window, origin, name, *, blocked):
-    tab = open_tab(window, f'{origin}/{name}')
+def page(window, origin, name, *, blocked, preview=False):
+    url = f'{origin}/{name}'
+    if preview:
+        glance = window.findChild(Glance)
+        glance.open(window.tabbed_browser.widget.currentWidget(), QUrl(url))
+        tab = glance.preview
+        loaded = QSignalSpy(tab.load_finished)
+        assert loaded.wait(5000) and loaded[0][0] and tab.data.is_preview
+    else:
+        tab = open_tab(window, url)
+    assert js(tab, 'navigator.globalPrivacyControl') is config.val.malgarin.global_privacy_control
     result = js(tab, '''[!!window.sponsorRan, getComputedStyle(document.querySelector('.sponsor')).display]''')
     assert result == ([False, 'none'] if blocked else [True, 'block']), (name, result)
+    if preview:
+        glance.dismiss()
 
 
 def shield(window):
@@ -120,6 +133,7 @@ def private_session(protection):
 
 def exercise():
     protection = veto.for_window(regular)
+    config.instance.set_obj('content.headers.custom', {'X-Malgarin-Probe': 'kept', 'dNt': '0'})
     if phase == 'install':
         view = settings(regular)
         activate(view, blocking.LISTS)
@@ -142,10 +156,12 @@ def exercise():
         toggle(regular)
         page(regular, first, 'paused', blocked=False)
         page(regular, second, 'second', blocked=True)
+        page(regular, second, 'detached', blocked=True, preview=True)
         private_session(protection)
         CommandRunner(regular.win_id).run('adblock-update')
         until(lambda: not protection.updating, 'Invalid list never completed')
         assert 'failed' in protection.lists.result, protection.lists.result
+        config.instance.set_obj('malgarin.global_privacy_control', False)
         page(regular, second, 'after-failure', blocked=True)
     elif phase == 'other':
         page(regular, first, 'other', blocked=False)

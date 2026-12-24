@@ -10,11 +10,12 @@ from qutebrowser.qt.test import QSignalSpy, QTest
 from qutebrowser.qt.webenginewidgets import QWebEngineView
 
 from qutebrowser.commands.runners import CommandRunner
+from qutebrowser.config import config as runtime
 from qutebrowser.mainwindow import prompt
 from qutebrowser.mainwindow.mainwindow import MainWindow
 from qutebrowser.malgarin.pages.settings import browsing_data, permissions
 from qutebrowser.misc import objects, quitter
-from qutebrowser.utils import objreg, usertypes
+from qutebrowser.utils import objreg, urlmatch, usertypes
 
 
 regular, = objreg.window_registry.values()
@@ -45,20 +46,28 @@ def js(tab, code):
     return result[0]
 
 
-def camera(window, origin, expected, *, answer=None, remember=False):
+def camera(window, origin, expected, *, answer=None, remember=False,
+           microphone=False, before_answer=None):
     tab = open_tab(window, origin + '/data/title.html')
     questions = QSignalSpy(prompt.prompt_queue.show_prompts)
-    js(tab, '''navigator.mediaDevices.getUserMedia({video: true}).then(stream => {
-        window.result = stream.active ? 'allowed' : 'inactive';
+    js(tab, '''const constraints = {video: true, audio: %s};
+    navigator.mediaDevices.getUserMedia(constraints).then(stream => {
+        const devices = stream.getVideoTracks().length === 1 &&
+                        stream.getAudioTracks().length === Number(constraints.audio);
+        window.result = stream.active && devices ? 'allowed' : 'missing device';
         stream.getTracks().forEach(track => track.stop());
     }, error => {
         // QtWebEngine can abort the media request on denial rather than
         // reporting Chromium's usual NotAllowedError.
         window.result = ['AbortError', 'NotAllowedError'].includes(error.name) ? 'denied' : error.name;
-    }); void 0''')
+    }); void 0''' % ('true' if microphone else 'false'))
     if answer:
         until(lambda: questions, f'No camera prompt for {origin}')
         assert len(questions) == 1
+        question, = questions[0]
+        assert question.permission.option == (permissions.JOINT if microphone else permissions.CAMERA)
+        if before_answer:
+            before_answer(question.permission)
         flag = '--save ' if remember else ''
         CommandRunner(window.win_id).run(f'prompt-accept {flag}{answer}')
     until(lambda: js(tab, '!!window.result'), f'Camera unanswered for {origin}')
@@ -99,6 +108,30 @@ def review(sheet, site, key):
     assert sheet.target.key == key and sheet.submit.text() == 'Forget'
 
 
+def check_combined():
+    # The first origin has a saved camera grant; only its microphone is undecided.
+    pattern = urlmatch.UrlPattern(first + '/*')
+
+    def block_microphone(request):
+        assert request.keys == (permissions.MICROPHONE,)
+        runtime.instance.set_obj(permissions.MICROPHONE, False, pattern=pattern)
+
+    camera(regular, first, 'denied', microphone=True, answer='yes', before_answer=block_microphone)
+    runtime.instance.set_obj(permissions.JOINT, True)
+    camera(regular, first, 'denied', microphone=True)  # Explicit microphone block.
+    camera(regular, second, 'denied', microphone=True)  # Saved camera block on another port.
+    runtime.instance.unset(permissions.JOINT)
+    runtime.instance.unset(permissions.MICROPHONE, pattern=pattern)
+    camera(regular, first, 'allowed', microphone=True, answer='yes', remember=True)
+    camera(regular, first, 'allowed', microphone=True)
+    sheet = saved(regular)
+    assert answers(sheet) == {(first, permissions.CAMERA): 'Allow',
+                              (first, permissions.MICROPHONE): 'Allow',
+                              (second, permissions.CAMERA): 'Block'}
+    review(sheet, first, permissions.MICROPHONE)
+    sheet.submit.click()
+
+
 def check_frame_reset():
     # Qt can remember notifications in a live frame even with AskEveryTime.
     tab = open_tab(regular, first + '/data/title.html')
@@ -136,6 +169,8 @@ def check_private():
     assert set(clear.checks) == {'cookies', 'cache'}
     clear.cancel.click()
     assert second not in js(open_tab(private, 'qute://configdiff/'), 'document.body.innerText')
+    camera(private, second, 'allowed', answer='yes')
+    assert not answers(saved(private))
     camera(private, second, 'allowed', answer='yes', remember=True)
     camera(private, second, 'allowed')
     sheet = saved(private)
@@ -166,6 +201,7 @@ def exercise():
         camera(regular, first, 'allowed', answer='yes', remember=True)
         camera(regular, second, 'denied', answer='no', remember=True)
         camera(regular, first, 'allowed')
+        check_combined()
         check_private()
         check_frame_reset()
         sheet = saved(regular)

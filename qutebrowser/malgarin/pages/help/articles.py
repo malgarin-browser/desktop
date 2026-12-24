@@ -273,7 +273,7 @@ GUIDES = {
         Reopen a saved workspace with <code>:session-load</code>.</p>
         <h2><a name="cookies"></a>Clear site data</h2>
         <p>In <a href="qute://settings/#clear-data">Settings → Privacy &amp; security</a>, open
-        <strong>Stored cookies</strong> to remove cookies by domain. This can sign you out of that site.</p>
+        <strong>Stored cookies</strong> to remove one cookie or all cookies for a domain. This can sign you out of that site.</p>
         <p>Choose <strong>Clear browsing data</strong> to remove history, searches, cookies or cached files.
         Changing the <a href="qute://settings/#input-content.cookies.accept">cookie policy</a> controls future access.</p>
         <p>Keeping cookies between sessions can keep you signed in. Removing cookies does not clear
@@ -318,7 +318,8 @@ GUIDES = {
         <p>For external apps, choose <strong>Only after interaction</strong> so a site cannot request an app launch
         until you interact with the page. Choose Block to prevent those requests.</p>
         <p>Link handlers let a website offer to open a particular kind of link, such as email.
-        Blocking new requests does not remove handlers already registered.</p>'''),
+        A saved choice applies only to that site and link type. Blocking new requests does not remove
+        handlers already registered.</p>'''),
 
     TROUBLESHOOTING: ('Troubleshooting', 'question', f'''
         <h2><a name="missing-sidebar"></a>Missing sidebar or top bar</h2>

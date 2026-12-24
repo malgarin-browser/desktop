@@ -95,6 +95,20 @@ class _HeaderButton(QAbstractButton):
         p.end()
 
 
+def page_ink(profile):
+    c = copy(profile.ink)
+    light = c.light
+    c.bg, c.panel = ('#f7f9fc', '#ffffff') if light else ('#101620', '#1b222d')
+    c.label, c.muted = ('#40536a', '#566980') if light else ('#bbc7d7', '#99a9bf')
+    c.strong, c.rule = ('#101b2b', '#dfe6ee') if light else ('#f9fbfe', '#283341')
+    if not c.custom:
+        c.selected, c.selectededge = ('#dbf3ef', '#b6ded8') if light else ('#1b353b', '#2b5054')
+    else:
+        c.selectededge = c.edge
+    c.key, c.edge = ('#e9eff6', '#cfd9e4') if light else ('#26303e', '#384353')
+    return c
+
+
 class Page(QWidget):
     def __init__(self, tab, window):
         super().__init__(tab)
@@ -118,17 +132,8 @@ class Page(QWidget):
             self.options = _HeaderButton(self, 'Malgarin appearance', 'circle-half')
 
     def _palette(self):
-        c = copy(self.profile.ink)
-        light = c.light
-        c.bg, c.panel = ('#f7f9fc', '#ffffff') if light else ('#101620', '#1b222d')
-        c.label, c.muted = ('#40536a', '#566980') if light else ('#bbc7d7', '#99a9bf')
-        c.strong, c.rule = ('#101b2b', '#dfe6ee') if light else ('#f9fbfe', '#283341')
-        if not c.custom:
-            c.selected, c.selectededge = ('#dbf3ef', '#b6ded8') if light else ('#1b353b', '#2b5054')
-        else:
-            c.selectededge = c.edge
-        c.key, c.edge = ('#e9eff6', '#cfd9e4') if light else ('#26303e', '#384353')
-        self.ink, self.light = c, light
+        self.ink = page_ink(self.profile)
+        self.light = self.ink.light
 
     def retheme(self):
         self._palette()
