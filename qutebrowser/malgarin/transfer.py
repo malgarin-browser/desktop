@@ -30,14 +30,13 @@ class TabState:
     zoom: float | None = None
 
     @classmethod
-    def capture(cls, browser, tab, **fields):
+    def capture(cls, browser, tab, *, url, **fields):
         if tab.data.sleeping or tab.data.pending_session is not None:
             history = sessions.session_manager.parked_session(tab)
             url = history.url
             zoom = history.current.get('zoom')
         else:
             history = tab.history.private_api.serialize()
-            url = tab.url()
             zoom = tab.zoom.factor()
         spaces = browser.widget.window().findChild(Spaces)
         return cls(url=url, history=history, zoom=zoom, pinned=tab.data.pinned,
@@ -75,11 +74,12 @@ def move(source, tab, destination, *, keep, private=False):
         raise cmdutils.CommandError('The destination is closing.')
     if not private and bool(source.is_private) != bool(destination.is_private):
         raise cmdutils.CommandError('Cannot transfer tabs between regular and private windows.')
-    if not tab.url().isValid():
+    url = tab.url()
+    if not url.isValid():
         raise cmdutils.CommandError('The tab has no restorable address.')
     if not tab.data.sleeping and (
             tab.load_status() == usertypes.LoadStatus.loading or
-            tab.url() != tab.history.current_item().url()):
+            url != tab.history.current_item().url()):
         raise cmdutils.CommandError('Wait for the page to finish loading before moving it.')
 
     # In particular, a private source can never export its native session.
@@ -91,7 +91,7 @@ def move(source, tab, destination, *, keep, private=False):
         if address_only:
             url = private_address(tab)
         else:
-            state = TabState.capture(source, tab)
+            state = TabState.capture(source, tab, url=url)
             expected = len(tab.history), tab.history.current_idx()
         # Allocate without a URL: no duplicate prompt, trail or intermediate request.
         copy = destination.tabopen(background=previous is not None, related=False)

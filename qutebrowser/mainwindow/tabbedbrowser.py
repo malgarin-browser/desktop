@@ -527,6 +527,10 @@ class TabbedBrowser(QWidget):
         tab.pending_removal = True
         saved = tab.data.pending_session
         url = saved.url if saved is not None else tab.url()
+        if url.isEmpty() and add_undo:
+            # History is restored synchronously, before WebEngine publishes
+            # the page URL. A second close must capture that same entry.
+            url = tab.history.current_item().url()
         entry = None
 
         if url.isEmpty():
@@ -542,7 +546,7 @@ class TabbedBrowser(QWidget):
             urlutils.invalid_url_error(url, "saving tab")
         elif add_undo and config.val.tabs.undo_stack_size != 0:
             try:
-                entry = _UndoEntry.capture(self, tab, index=idx,
+                entry = _UndoEntry.capture(self, tab, url=url, index=idx,
                                            active=tab is self.widget.currentWidget())
             except (browsertab.WebTabError, sessions.SessionError):
                 pass  # special URL

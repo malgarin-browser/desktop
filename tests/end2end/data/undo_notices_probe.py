@@ -194,6 +194,7 @@ def exercise():
     spaces.rename(folder, 'Research')
     filing = offered(FILE)
     pending = article('Pending')
+    pending_url = pending.url()
     run('message-info retained-alert')
     browser.close_tab(pending)
     source = Path.home() / 'reload.py'
@@ -207,7 +208,16 @@ def exercise():
     assert any('retained-alert' in label.text() for label in view().findChildren(QLabel) if label.isVisible())
     run('space-undo')
     run('undo')
-    until(lambda: tabs.currentWidget().title() == 'Pending', 'Native undo lost on reload')
+    # Close again before processing even one event. The native history is
+    # available immediately, but the restored page URL can still be empty.
+    restored = tabs.currentWidget()
+    assert restored.history.current_item().url() == pending_url
+    browser.close_tab(restored)
+    assert browser.undo_stack[-1][0].url == pending_url
+    click(offered(CLOSE))
+    restored = tabs.currentWidget()
+    until(lambda: restored.title() == 'Pending' and restored.url() == pending_url and
+          restored.history.current_item().url() == pending_url, 'Native undo lost on reload')
     assert folder.label == 'Reading'
 
     # A private window shares bookmark managers, never its action or closed title.
