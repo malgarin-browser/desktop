@@ -1,39 +1,25 @@
-PYTHON = python3
-PREFIX ?= /usr/local
-ICONSIZES = 16 24 32 48 64 128 256 512
-DATAROOTDIR = $(PREFIX)/share
-DATADIR ?= $(DATAROOTDIR)
-MANDIR ?= $(DATAROOTDIR)/man
-A2X ?= a2x
+# SPDX-License-Identifier: GPL-3.0-or-later
 
-ifdef DESTDIR
-SETUPTOOLSOPTS = --root="$(DESTDIR)"
-endif
+PYTHON ?= python3
+PREFIX ?= $(HOME)/.local
+bundle := build/malgarin-linux
 
-all: man
-	$(PYTHON) setup.py build
+.PHONY: all install uninstall
+all:
+	# Only the fork and pinned Veto belong here. Qt and the other Python
+	# dependencies come from the distribution, not a bundled environment.
+	rm -rf build/malgarin-linux
+	$(PYTHON) -m pip install --no-deps --no-compile --target "$(bundle)" \
+		. -r misc/requirements/veto.txt
+	# Replace the generated entry point, which would import system qutebrowser.
+	rm "$(bundle)/bin/malgarin"
+	rmdir "$(bundle)/bin"
+	{ echo '#!/usr/bin/python3 -I'; tail -n +2 malgarin; } > "$(bundle)/malgarin"
+	chmod 755 "$(bundle)/malgarin"
+	install -m644 misc/io.github.malgarin_browser.Malgarin.desktop misc/install_linux.py "$(bundle)/"
 
-man: doc/qutebrowser.1
-doc/qutebrowser.1: doc/qutebrowser.1.asciidoc
-	$(A2X) -f manpage $<
+install: all
+	$(PYTHON) -I "$(bundle)/install_linux.py" install "$(DESTDIR)$(PREFIX)"
 
-install: man
-	$(PYTHON) setup.py install --prefix="$(PREFIX)" --optimize=1 $(SETUPTOOLSOPTS)
-	install -Dm644 misc/org.qutebrowser.qutebrowser.appdata.xml \
-		"$(DESTDIR)$(DATADIR)/metainfo/org.qutebrowser.qutebrowser.appdata.xml"
-	install -Dm644 doc/qutebrowser.1 \
-		"$(DESTDIR)$(MANDIR)/man1/qutebrowser.1"
-	install -Dm644 misc/org.qutebrowser.qutebrowser.desktop \
-		"$(DESTDIR)$(DATADIR)/applications/org.qutebrowser.qutebrowser.desktop"
-	$(foreach i,$(ICONSIZES),install -Dm644 "qutebrowser/icons/qutebrowser-$(i)x$(i).png" \
-			"$(DESTDIR)$(DATADIR)/icons/hicolor/$(i)x$(i)/apps/qutebrowser.png";)
-	install -Dm644 qutebrowser/icons/qutebrowser.svg \
-		"$(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/qutebrowser.svg"
-	install -Dm755 -t "$(DESTDIR)$(DATADIR)/qutebrowser/userscripts/" \
-		$(filter-out misc/userscripts/__pycache__,$(wildcard misc/userscripts/*))
-	install -Dm755 -t "$(DESTDIR)$(DATADIR)/qutebrowser/scripts/" \
-		$(filter-out scripts/__init__.py scripts/__pycache__ scripts/dev \
-		  scripts/testbrowser scripts/asciidoc2html.py scripts/setupcommon.py \
-			scripts/link_pyqt.py,$(wildcard scripts/*))
-
-.PHONY: all man install
+uninstall:
+	$(PYTHON) -I misc/install_linux.py uninstall "$(DESTDIR)$(PREFIX)"

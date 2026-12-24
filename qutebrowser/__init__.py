@@ -20,5 +20,6 @@ __description__ = "A keyboard-driven, vim-like browser based on Python and Qt."
 
 APP_NAME = "malgarin"
 DISPLAY_NAME = "Malgarin"
+DESKTOP_ID = "io.github.malgarin_browser.Malgarin"
 
 basedir = os.path.dirname(os.path.realpath(__file__))

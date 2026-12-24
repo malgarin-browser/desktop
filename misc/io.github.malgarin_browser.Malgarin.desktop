@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Malgarin
+GenericName=Web Browser
+Comment=Browse the web with keyboard shortcuts and Spaces
+Exec=malgarin --untrusted-args %u
+Icon=io.github.malgarin_browser.Malgarin
+Terminal=false
+StartupWMClass=malgarin
+Categories=Network;WebBrowser;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;

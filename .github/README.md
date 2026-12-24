@@ -15,7 +15,19 @@
 
 Keep a project’s tabs in a **Space**. Preview a link without leaving your page, or open it alongside your work in a **split view**.
 
-We're moving these features from a qutebrowser configuration into a standalone browser. **The fork is still at the foundations stage**, not a Malgarin release.
+This is a development build, not a release.
+
+### Install on Linux
+
+Use your distribution’s Python 3.10+, PyQt6 (WebEngine, Quick and SVG), Qt SQLite driver, Jinja2 and PyYAML. Build with Make and pip. No `sudo` or system-wide `pip install` needed.
+
+```sh
+make -f misc/Makefile install
+```
+
+Launch **Malgarin** from the app menu or run `malgarin`. Keep `~/.local/bin` on your desktop session’s `PATH`. The build includes [Veto](https://github.com/malgarin-browser/veto) and lives in `~/.local/lib/malgarin`, separate from qutebrowser. Your default browser stays the same.
+
+To remove it, quit Malgarin and run `python3 -I ~/.local/lib/malgarin/install_linux.py uninstall`. Profiles stay on disk. Packagers can stage the same layout with `make -f misc/Makefile install PREFIX=/usr DESTDIR="$pkgdir"`.
 
 ### Run from source
 

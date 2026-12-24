@@ -40,7 +40,7 @@ class Profile(QObject):
         # MainWindow emits this synchronously before callers can open or restore tabs.
         application.new_window.connect(self._on_new_window)
 
-        icon = QIcon.fromTheme(qutebrowser.APP_NAME)
+        icon = QIcon.fromTheme(qutebrowser.DESKTOP_ID)
         if icon.isNull():
             pixmap = QPixmap()
             pixmap.loadFromData(resources.read_file_binary('icons/malgarin.png'))
