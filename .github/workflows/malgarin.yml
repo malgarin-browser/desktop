@@ -69,6 +69,8 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_tabs
           tests/end2end/test_invocations.py::test_malgarin_tab_identity
           tests/end2end/test_invocations.py::test_malgarin_layout
+          tests/end2end/test_invocations.py::test_malgarin_sidebar
+          tests/end2end/test_invocations.py::test_malgarin_sidebar_width
           tests/end2end/test_invocations.py::test_malgarin_motion
           tests/end2end/test_invocations.py::test_malgarin_spaces
           tests/end2end/test_invocations.py::test_malgarin_split

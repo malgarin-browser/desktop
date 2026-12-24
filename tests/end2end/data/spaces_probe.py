@@ -7,7 +7,6 @@ from qutebrowser.qt.test import QTest
 from qutebrowser.qt.webenginewidgets import QWebEngineView
 
 from qutebrowser.commands.runners import CommandRunner
-from qutebrowser.malgarin.spaceview import audio_rect
 from qutebrowser.malgarin.tabstrip import TabStrip
 from qutebrowser.misc import objects, quitter
 from qutebrowser.utils import objreg
@@ -57,7 +56,8 @@ def fold(layout):
     visible = (strip.header_rect(studio), strip.header_rect(play), cell(other), cell(ordinary))
     print(f'{layout} fold:', not any(r.isValid() for r in hidden),
           all(r.isValid() for r in visible), focused(child))
-    speaker = audio_rect(strip.header_rect(studio)).center()
+    QTest.mouseMove(viewport, strip.header_rect(studio).center())
+    speaker = strip.folder_audio_rect(studio).center()
     QTest.mouseClick(viewport, left, pos=speaker)
     print(f'{layout} mute:', muted(), studio.folded)
     run('space-mute Studio')

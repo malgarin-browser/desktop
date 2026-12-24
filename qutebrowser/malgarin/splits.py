@@ -96,8 +96,12 @@ class SplitController(QObject):
         self._browser.cur_fullscreen_requested.connect(self._sync)
         self.tabs.tab_bar().tabMoved.connect(self._sync)
 
+    def pair(self, tab):
+        """The ordered pair for this pane, or None for an unsplit tab."""
+        return self._pairs.get(tab)
+
     def partner(self, tab):
-        pair = self._pairs.get(tab)
+        pair = self.pair(tab)
         return pair.other(tab) if pair is not None else None
 
     @property

@@ -616,15 +616,15 @@ def test_malgarin_site_theme(run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
-def test_malgarin_motion(run_malgarin):
+def test_malgarin_motion(short_tmpdir, run_malgarin):
     """Use a held navigation to exercise both rails and cancellation without external sites."""
     release = threading.Event()
-    requested = threading.Event()
+    pending = Path(str(short_tmpdir)) / 'pending'
 
     class Page(BaseHTTPRequestHandler):
         def do_GET(self):
             if self.path == '/pending':
-                requested.set()
+                pending.touch()
                 release.wait(timeout=30)
                 return
             if self.path == '/redirect':
@@ -647,7 +647,7 @@ def test_malgarin_motion(run_malgarin):
                                   '--set', 'content.fullscreen.window', 'true',
                                   f'http://127.0.0.1:{server.server_port}/editor',
                                   f':config-source "{probe}"')
-            assert requested.is_set()
+            assert pending.exists()
             assert 'Compact: reversed in place, saved modes unchanged, Sidebar-only status' in report
             for layout in ('sidebar', 'top'):
                 assert f'{layout} dwell, fixed viewport, Insert, hover URL and dismissal' in report
@@ -657,6 +657,38 @@ def test_malgarin_motion(run_malgarin):
             release.set()
             server.shutdown()
             thread.join()
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+@pytest.mark.parametrize('scale', ['1', '2'])
+def test_malgarin_sidebar(run_malgarin, scale):
+    """Exercise the actual viewport, its overlays, and both supplied device scales."""
+    probe = Path(__file__).resolve().parent / 'data' / 'sidebar_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', '--set', 'malgarin.preview_delay', '40',
+                          'about:blank', f':config-source "{probe}"',
+                          extra_env={'QT_SCALE_FACTOR': scale})
+    assert 'Sidebar: paged pins, gaps, cancel, scrolling and folded Spaces' in report
+    assert 'Sidebar: edit, sound, split, sleeping and private captions' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_sidebar_width(short_tmpdir, run_malgarin):
+    """Restart between drags. A changed base width supersedes the saved pixels."""
+    probe = Path(__file__).resolve().parent / 'data' / 'sidebar_width_probe.py'
+    other = Path(str(short_tmpdir)) / 'second-profile'
+    for phase, base in [('wide', '178'), ('separate', '178'), ('restore', '178'),
+                        ('reset', '178'), ('percent', '20%'), ('changed', '30%')]:
+        profile = ['--basedir', str(other)] if phase == 'separate' else []
+        report = run_malgarin(*profile, '--set', 'tabs.show', 'always', '--set', 'tabs.width', base,
+                              '--set', 'tabs.position', 'left', 'about:blank', f':config-source "{probe}"',
+                              extra_env={'MALGARIN_WIDTH_PHASE': phase})
+        assert f'Width: {phase}' in report
 
 
 @pytest.mark.linux

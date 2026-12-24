@@ -2144,6 +2144,14 @@ malgarin.online_suggestions:
     Requests start after three characters and a short pause. Private
     windows, tab searches, Spaces and commands never request suggestions.
 
+malgarin.preview_delay:
+  type:
+    name: Int
+    minval: 0
+    maxval: maxint
+  default: 440
+  desc: Milliseconds to hover before showing a Sidebar preview. Set `tabs.tooltips` to false to disable previews.
+
 malgarin.protect_pinned:
   type: Bool
   default: true
@@ -2243,6 +2251,16 @@ malgarin.tab_bar:
     Tab layout for this profile. Use `:malgarin-layout` to switch between
     Sidebar and Cove. Drag within each group to reorder. Numbers refer to
     native tab positions, even when pins are displayed together.
+
+malgarin.tab_layout:
+  type:
+    name: String
+    valid_values:
+      - title: Show the icon and title.
+      - url: Show the address below the title.
+      - icon: Show only the icon when available.
+  default: title
+  desc: Contents of ordinary Sidebar rows. Click the selected tab to edit its address.
 
 ## messages
 
@@ -2652,8 +2670,10 @@ tabs.width:
     minperc: 0
     maxperc: 100
     minint: 1
-  desc: "Width (in pixels or as percentage of the window) of the tab bar if
-    it's vertical."
+  desc: >-
+    Width of the vertical tab bar in pixels or as a percentage of the
+    window. Drag Sidebar's inner edge to remember a width for this profile.
+    Double-click the edge to return to this setting.
 
 tabs.min_width:
   default: -1

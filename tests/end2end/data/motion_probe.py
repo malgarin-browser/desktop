@@ -2,6 +2,7 @@
 
 """Drive both tab layouts and a delayed WebEngine navigation in disposable windows."""
 
+from pathlib import Path
 from time import monotonic
 
 from qutebrowser.qt import sip
@@ -181,14 +182,16 @@ def check_loading():
     page_url = page.url().resolved(QUrl('/redirect'))
     run('open ' + page_url.toString())
     until(lambda: page.isLoading() and not ring.previewing and ring.tick.isActive(), 'No load feedback')
+    until(Path('pending').exists, 'Redirect did not reach the held response')
     started = ring.age.msecsSinceReference()
     strip = window.findChild(TabStrip)
-    rect = strip.tab_rect(tabs.currentIndex()).adjusted(3, 3, -3, -3)
+    rect = strip.tab_rect(tabs.currentIndex())
     samples = []
     for width in (0, 1, 3):
         set_value('tabs.indicator.width', width)
         image = strip.viewport().grab(rect).toImage()
-        samples.append(image.pixelColor(image.width() // 2, image.height() - 2))
+        y = image.height() - round(2 * image.devicePixelRatio())
+        samples.append(image.pixelColor(image.width() // 2, y))
     assert samples[0] == samples[1] != samples[2]
     for layout in ('top', 'sidebar'):
         run('malgarin-layout ' + layout)

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Paint one native tab in the Sidebar or Cove, in viewport coordinates."""
+"""Paint one native tab in Cove, in viewport coordinates."""
 
 from typing import TYPE_CHECKING, cast
 
@@ -15,10 +15,10 @@ if TYPE_CHECKING:
     from qutebrowser.mainwindow import tabwidget
 
 
-def _labels(widget: 'tabwidget.TabWidget', index: int, pinned: bool) -> tuple[str, str]:
+def _labels(widget: 'tabwidget.TabWidget', index: int) -> tuple[str, str]:
     """Reuse the native formatted text, moving the default index to its own slot."""
     number = f'{index + 1:02d}'
-    fmt = config.cache['tabs.title.format_pinned' if pinned else 'tabs.title.format']
+    fmt = config.cache['tabs.title.format']
     if not fmt or fmt == '{index}':
         return '', number
 
@@ -33,8 +33,8 @@ def _labels(widget: 'tabwidget.TabWidget', index: int, pinned: bool) -> tuple[st
 
 
 def _draw_labels(painter: QPainter, rect: QRect, text: str, number: str,
-                 *, pinned: bool, fg: QColor, quiet: QColor) -> None:
-    """Use a compact caption below a tile, or a trailing number beside a title."""
+                 *, fg: QColor, quiet: QColor) -> None:
+    """Place the tab number beside a fitted title."""
     font = painter.font()
     small = QFont(font)
     if font.pixelSize() > 0:
@@ -44,11 +44,6 @@ def _draw_labels(painter: QPainter, rect: QRect, text: str, number: str,
     painter.setFont(small)
     painter.setPen(quiet)
     metrics = painter.fontMetrics()
-    if pinned:
-        caption = f'{number}  {text}' if number and text else number or text
-        caption = metrics.elidedText(caption, Qt.TextElideMode.ElideRight, rect.width())
-        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, caption)
-        return
 
     if number:
         painter.drawText(rect, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
@@ -64,7 +59,7 @@ def _draw_labels(painter: QPainter, rect: QRect, text: str, number: str,
 
 
 def _draw_progress(painter: QPainter, tab: 'browsertab.AbstractTab', cell: QRect,
-                   accent: QColor, sidebar: bool) -> None:
+                   accent: QColor) -> None:
     stroke = config.cache['tabs.indicator.width']
     if not stroke:
         return
@@ -74,15 +69,7 @@ def _draw_progress(painter: QPainter, tab: 'browsertab.AbstractTab', cell: QRect
         painter.fillRect(cell.left() + 7, cell.bottom() + 1 - height, cell.width() - 14,
                          height, config.cache['colors.tabs.indicator.error'])
     elif status == usertypes.LoadStatus.loading:
-        if sidebar:
-            # The track never changes the label or favicon geometry.
-            track = cell.width() - 16
-            x, y = cell.left() + 8, cell.bottom() + 1 - height
-            tint = QColor(accent)
-            tint.setAlphaF(.2)
-            painter.fillRect(x, y, track, height, tint)
-            painter.fillRect(x, y, max(3, track * tab.progress() // 100), height, accent)
-        elif tab.data.pinned:
+        if tab.data.pinned:
             ring = QRect(0, 0, 24, 24)
             ring.moveCenter(cell.center())
             painter.save()
@@ -121,7 +108,7 @@ def _draw_icon(painter: QPainter, tab: 'browsertab.AbstractTab', rect: QRect,
 
 
 def draw_tab(painter: QPainter, widget: 'tabwidget.TabWidget', index: int, rect: QRect,
-             *, sidebar: bool, hovered: bool, target: bool, paired: bool) -> None:
+             *, hovered: bool, target: bool, paired: bool) -> None:
     """Render the current state of a tab without changing the native tab bar."""
     tab = cast('browsertab.AbstractTab', widget.widget(index))
     pinned = tab.data.pinned
@@ -146,35 +133,26 @@ def draw_tab(painter: QPainter, widget: 'tabwidget.TabWidget', index: int, rect:
         painter.setBrush(wash)
         painter.drawRoundedRect(cell, 7, 7)
     if selected:
-        if sidebar:
-            painter.fillRect(cell.left(), cell.top() + 7, 3, cell.height() - 14, accent)
-        else:
-            painter.fillRect(cell.left() + 7, cell.top(), cell.width() - 14, 3, accent)
+        painter.fillRect(cell.left() + 7, cell.top(), cell.width() - 14, 3, accent)
     if paired:
         for offset in (8, 12):
             painter.fillRect(cell.right() - offset, cell.top() + 4, 2, 5, accent)
 
-    _draw_progress(painter, tab, cell, accent, sidebar)
+    _draw_progress(painter, tab, cell, accent)
 
     if not selected:
         painter.setFont(widget.tab_bar().font())
     size = 20 if pinned else 16
     icon_rect = QRect(0, 0, size, size)
     icon_rect.moveCenter(cell.center())
-    if pinned and sidebar:
-        icon_rect.moveTop(cell.top() + 3)
-    elif not pinned:
+    if not pinned:
         icon_rect.moveLeft(cell.left() + 9)
 
     _draw_icon(painter, tab, icon_rect, widget.page_title(index), accent if selected else fg)
 
-    if not pinned or sidebar:
-        labels = cell.adjusted(5, 0, -5 if pinned else -9, 0)
-        if pinned:
-            labels.setTop(icon_rect.bottom() + 1)
-            labels.setBottom(cell.bottom() - 2)
-        else:
-            labels.setLeft(icon_rect.right() + 8)
-        text, number = _labels(widget, index, pinned)
-        _draw_labels(painter, labels, text, number, pinned=pinned, fg=fg, quiet=quiet)
+    if not pinned:
+        labels = cell.adjusted(5, 0, -9, 0)
+        labels.setLeft(icon_rect.right() + 8)
+        text, number = _labels(widget, index)
+        _draw_labels(painter, labels, text, number, fg=fg, quiet=quiet)
     painter.restore()

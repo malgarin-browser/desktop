@@ -44,6 +44,7 @@ class Summary:
     count: int = 0
     muted: int = 0
     audible: bool = False
+    peek: list['AbstractTab'] = field(default_factory=list)
 
     @property
     def all_muted(self):
@@ -71,6 +72,10 @@ class Spaces(QObject):
         self._filing = False
         self._summary: Optional[dict[Space, Summary]] = None
         browser.new_tab.connect(self._added)
+        self.tabs.tab_bar().tabMoved.connect(self._order_changed)
+
+    def _order_changed(self):
+        self._summary = None
 
     def _added(self, tab, index):
         tab.shutting_down.connect(self._closing)
@@ -104,12 +109,12 @@ class Spaces(QObject):
     def group(self, tab) -> Optional[Space]:
         return self._membership.get(tab)
 
-    def walk(self, *, visible=False):
+    def walk(self, *, visible=False, preview=()):
         stack = list(reversed(self._roots))
         while stack:
             node = stack.pop()
             yield node
-            if not visible or not node.folded:
+            if not visible or not node.folded or node in preview:
                 stack.extend(reversed(node.children))
 
     @staticmethod
@@ -186,7 +191,7 @@ class Spaces(QObject):
         space.folded = not space.folded
         self.changed.emit()
 
-    def projection(self):
+    def projection(self, *, preview=()):
         """Bucket native indices for one layout pass; folds never affect membership."""
         pins, ordinary = [], []
         groups = defaultdict(list)
@@ -199,8 +204,8 @@ class Spaces(QObject):
                 pins.append(i)
             else:
                 ordinary.append(i)
-        visible = ((node, () if node.folded else groups.get(node, ()))
-                   for node in self.walk(visible=True))
+        visible = ((node, () if node.folded and node not in preview else groups.get(node, ()))
+                   for node in self.walk(visible=True, preview=preview))
         return pins, ordinary, visible
 
     def _paired(self, left, right):
@@ -276,7 +281,12 @@ class Spaces(QObject):
     def summary(self, space: Space) -> Summary:
         if self._summary is None:
             counts = {node: Summary() for node in self.walk()}
-            for tab, node in self._membership.items():
+            # Folder peeks follow native order, not the order of filing.
+            for index in range(self.tabs.count()):
+                tab = self.tabs.widget(index)
+                node = self.group(tab)
+                if node is None:
+                    continue
                 muted = tab.audio.is_muted()
                 audible = not muted and tab.audio.is_recently_audible()
                 for ancestor in node.ancestors():
@@ -284,6 +294,8 @@ class Spaces(QObject):
                     entry.count += 1
                     entry.muted += muted
                     entry.audible |= audible
+                    if len(entry.peek) < 4:
+                        entry.peek.append(tab)
             self._summary = counts
         return self._summary[space]
 
