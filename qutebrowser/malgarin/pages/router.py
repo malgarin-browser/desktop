@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""Mount a tab-local Qt surface without starting a second navigation."""
+
+from qutebrowser.keyinput import modeman
+from qutebrowser.qt.core import QObject
+from qutebrowser.qt.widgets import QApplication
+from qutebrowser.utils import usertypes
+
+from .addresses import native_kind
+
+
+def _create(kind, tab, window):
+    # Do not import or initialize the page widgets for ordinary web tabs.
+    if kind == 'history':
+        from .history.page import HistoryPage
+        return HistoryPage(tab, window)
+    if kind == 'bookmarks':
+        from .bookmarks.page import BookmarksPage
+        return BookmarksPage(tab, window)
+    if kind == 'help':
+        from .help.page import HelpPage
+        return HelpPage(tab, window)
+    raise AssertionError(kind)
+
+
+class PageRouter(QObject):
+    def __init__(self, window):
+        super().__init__(window)
+        self.window = window
+        window.tabbed_browser.new_tab.connect(self.watch)
+
+    def watch(self, tab, _index):
+        _Surface(tab, self.window)
+
+
+class _Surface(QObject):
+    """WebEngine owns the URL, title, session entry, reload and undo stack."""
+
+    def __init__(self, tab, window):
+        super().__init__(tab)
+        self.tab, self.window = tab, window
+        self.page = None
+        tab.url_changed.connect(self.changed)
+        tab.load_finished.connect(self.finished)
+        tab.shutting_down.connect(self.detach)
+        if tab.load_status() == usertypes.LoadStatus.success:  # Adopted preview.
+            self.finished(True)
+
+    def detach(self):
+        if self.page is not None:
+            self.tab.setFocusProxy(self.tab.data.splitter)
+            self.page.hide()
+            self.page.deleteLater()
+            self.page = None
+
+    def changed(self, url):
+        if self.page is None:
+            return
+        if self.page.kind != native_kind(url):
+            self.detach()
+        elif self.page.kind == 'help':
+            # Fragment changes can commit without a loadFinished signal.
+            self.page.set_url(url)
+
+    def finished(self, ok):
+        if self.tab.pending_removal:
+            return
+        url = self.tab.url()
+        kind = native_kind(url) if ok else None
+        if self.page is not None and self.page.kind == kind == 'help':
+            self.page.set_url(url)
+            return
+        self.detach()
+        if kind is None:
+            return
+        page = self.page = _create(kind, self.tab, self.window)
+        page.setGeometry(self.tab.rect())
+        if kind == 'help':
+            page.set_url(url)
+        page.profile.interface_changed.connect(page.retheme)
+        page.retheme()
+        self.tab.setFocusProxy(page)
+        page.show()
+        page.raise_()
+        modes = modeman.instance(self.window.win_id)
+        if (self.tab is self.window.tabbed_browser.widget.currentWidget()
+                and self.window.isActiveWindow() and not QApplication.activePopupWidget()
+                and modes.mode == usertypes.KeyMode.normal and modes.overlay_handler is None):
+            page.setFocus()

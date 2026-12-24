@@ -982,7 +982,7 @@ def test_malgarin_pages(short_tmpdir, server, run_malgarin):
     report = run_malgarin('--debug', '--set', 'malgarin.duplicate_tabs', 'allow', target, source)
     assert f'Edit address: {target}' in report
     assert 'Shortcut: qute://bindings/' in report
-    assert 'Shortcut: qute://help/index.html' in report
+    assert 'Shortcut: qute://help/tabs-and-spaces.html#sidebar' in report
     assert 'Reused: qute://start/' in report
     assert 'Reused: qute://bookmarks/' in report
     assert 'Version: Malgarin build and upstream base' in report
@@ -990,6 +990,20 @@ def test_malgarin_pages(short_tmpdir, server, run_malgarin):
     assert 'Private details omitted: qute://tabs/' in report
     assert 'Private details omitted: qute://log/' in report
     assert 'Private details omitted: qute://version/' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_native_pages(server, run_malgarin):
+    """Navigate native surfaces with real WebEngine history and a second window."""
+    probe = Path(__file__).resolve().parent / 'data' / 'native_pages_probe.py'
+    target = f'http://localhost:{server.port}/data/title.html?one=1&two=2'
+    report = run_malgarin(target, f':config-source "{probe}"')
+    assert 'One view: back, forward, reload and undo' in report
+    assert 'Controls: menu, shortcuts, filter, scrolling and address' in report
+    assert 'Isolation: private window, theme and remote content' in report
 
 
 @pytest.mark.linux

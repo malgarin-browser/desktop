@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Render browser pages from the current profile, without a second data store."""
+"""Retained WebEngine documents and the Home search form."""
 
 import itertools
 import urllib.parse
@@ -39,11 +39,6 @@ def home() -> str:
                   saved=list(itertools.islice(links, 6)))
 
 
-def library() -> str:
-    return render('bookmarks.html', 'Library', 'Library',
-                  bookmarks=sorted(_marks()), quickmarks=sorted(_marks(quick=True)))
-
-
 def search(url: QUrl) -> QUrl | None:
     """Decode a form submission, preserving literal plus signs and Unicode."""
     query = url.query(QUrl.ComponentFormattingOption.FullyEncoded)
@@ -65,10 +60,6 @@ def private_notice(host: str) -> str:
     history = host == 'history'
     return render('private.html', 'History' if history else 'Private window',
                   'Library' if history else '', history=history)
-
-
-def help_page() -> str:
-    return render('malgarinhelp.html', 'Malgarin Help', 'Help', actions=shortcuts.actions())
 
 
 def reference(path: str) -> str:

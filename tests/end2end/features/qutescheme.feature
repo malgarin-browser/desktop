@@ -51,19 +51,15 @@ Feature: Special qute:// pages
             """
 
     # https://github.com/qutebrowser/qutebrowser/issues/2513
-    Scenario: Opening link with qute:help
+    Scenario: Normalizing qute:help
         When I run :tab-only
         And I open qute:help without waiting
-        And I wait until qute://help/ is loaded
-        And I run :click-element id quickstart
-        Then qute://help/quickstart.html should be loaded
+        Then qute://help/ should be loaded
 
-    Scenario: Opening a link with qute://help
+    Scenario: Normalizing qute://help
         When I run :tab-only
         And I open qute://help without waiting
-        And I wait until qute://help/ is loaded
-        And I run :click-element id quickstart
-        Then qute://help/quickstart.html should be loaded
+        Then qute://help/ should be loaded
 
     Scenario: Opening a link with qute://help/index.html/..
         When the documentation is up to date

@@ -272,39 +272,6 @@ Feature: quickmarks and bookmarks
         And I run :quickmark-del
         Then the quickmark file should not contain "nineteen http://localhost:*/data/numbers/19.txt"
 
-    Scenario: Listing quickmarks
-        When I run :quickmark-add http://localhost:(port)/data/numbers/20.txt twenty
-        And I run :quickmark-add http://localhost:(port)/data/numbers/21.txt twentyone
-        And I open qute://bookmarks
-        Then the page should contain the plaintext "twenty"
-        And the page should contain the plaintext "twentyone"
-
-    Scenario: Listing bookmarks
-        When I open data/title.html#unique-url in a new tab
-        And I run :bookmark-add
-        And I open qute://bookmarks
-        Then the page should contain the plaintext "Test title"
-
-    Scenario: Following a bookmark
-        Given I have a fresh instance
-        When I open data/numbers/1.txt in a new tab
-        And I run :bookmark-add
-        And I open qute://bookmarks
-        And I hint with args "links current" and follow a
-        Then data/numbers/1.txt should be loaded
-
-    Scenario: Following a bookmark and going back/forward
-        Given I have a fresh instance
-        When I open data/numbers/1.txt in a new tab
-        And I run :bookmark-add
-        And I open qute://bookmarks
-        And I hint with args "links current" and follow a
-        And I wait until data/numbers/1.txt is loaded
-        And I run :back
-        And I wait until qute://bookmarks is loaded
-        And I run :forward
-        Then data/numbers/1.txt should be loaded
-
     Scenario:
         When I run :quickmarks-reload
         Then the message "Quickmarks reloaded." should be shown
