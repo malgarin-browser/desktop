@@ -164,6 +164,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<tab-select,tab-select>>|Select tab by index or url/title best match.
 |<<tab-split,tab-split>>|Show another open tab to the right of the current tab.
 |<<tab-take,tab-take>>|Take a tab from another window.
+|<<tab-unload,tab-unload>>|Unload a tab without closing it. Select the tab to load it again.
 |<<theme,theme>>|Toggle dark appearance for one website without reloading it.
 |<<trail,trail>>|Select an open trail page or reopen a previous step in a new tab.
 |<<unbind,unbind>>|Unbind a keychain.
@@ -1695,7 +1696,7 @@ Duplicate the current tab.
 ==== optional arguments
 * +*-b*+, +*--bg*+: Open in a background tab.
 * +*-w*+, +*--window*+: Open in a new window.
-* +*-p*+, +*--private*+: Open in a new private window.
+* +*-p*+, +*--private*+: Open only the current address in a private window, without history.
 
 [[tab-close]]
 === tab-close
@@ -1747,7 +1748,8 @@ If no win_id is given, the tab will get detached into a new window.
 
 ==== optional arguments
 * +*-k*+, +*--keep*+: If given, keep the old tab around.
-* +*-p*+, +*--private*+: If the tab should be detached into a private instance.
+* +*-p*+, +*--private*+: Open only the address in a private window. History, credentials, mute, zoom, pins and Spaces are not copied.
+
 
 ==== count
 Overrides win_id (index starts at 1 for win_id=0).
@@ -1857,6 +1859,15 @@ Take a tab from another window.
 
 ==== note
 * This command does not split arguments after the last argument and handles quotes literally.
+
+[[tab-unload]]
+=== tab-unload
+Syntax: +:tab-unload ['number']+
+
+Unload a tab without closing it. Select the tab to load it again.
+
+==== positional arguments
+* +'number'+: One-based tab number. Omit for the current tab.
 
 [[theme]]
 === theme

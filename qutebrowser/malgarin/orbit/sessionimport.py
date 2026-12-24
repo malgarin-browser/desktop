@@ -7,7 +7,7 @@ import re
 
 from qutebrowser.qt.core import QDateTime, Qt
 
-from qutebrowser.malgarin import workspace
+from qutebrowser.malgarin import tabicons, workspace
 from qutebrowser.malgarin.orbit.sources import address
 
 
@@ -86,6 +86,7 @@ def _tab(source: dict) -> dict:
         # Early qutebrowser versions put these fields on the tab instead.
         _view(source, next(item for item in history if item.get('active')))
     tab: dict = {'history': history}
+    tabicons.import_saved(source, tab)
     if source.get('active'):
         tab['active'] = True
     return tab

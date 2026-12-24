@@ -2,17 +2,21 @@
 
 """Resolve web-address requests against the live tabs of one window."""
 
+from functools import partial
 from typing import TYPE_CHECKING, cast
 
-from qutebrowser.qt.core import QUrl
+from qutebrowser.qt import sip
+from qutebrowser.qt.core import QTimer, QUrl
 
 from qutebrowser.config import config
+from qutebrowser.misc import objects
 from qutebrowser.utils import message, objreg, usertypes
 
 if TYPE_CHECKING:
     from qutebrowser.browser.browsertab import AbstractTab
     from qutebrowser.mainwindow.tabbedbrowser import TabbedBrowser
     from qutebrowser.mainwindow.tabwidget import TabWidget
+    from qutebrowser.qt.webenginecore import QWebEngineNavigationRequest
 
 
 def destination_allowed(url: QUrl) -> bool:
@@ -41,6 +45,42 @@ def _address(url: QUrl) -> QUrl | None:
     return url
 
 
+def _live(browser: 'TabbedBrowser', tab: 'AbstractTab') -> bool:
+    """Recheck window membership after a timer or a nested prompt loop."""
+    return (not sip.isdeleted(browser) and not browser.is_shutting_down and
+            not sip.isdeleted(tab) and not tab.pending_removal and browser.widget.indexOf(tab) >= 0)
+
+
+def watch_pin(tab: 'AbstractTab') -> None:
+    """Handle ordinary link clicks after WebEngine's navigation checks and Veto."""
+    if objects.backend != usertypes.Backend.QtWebEngine:
+        return
+    from qutebrowser.qt.webenginewidgets import QWebEngineView
+    page = tab.findChild(QWebEngineView).page()
+    page.navigationRequested.connect(partial(_pin_navigation, tab))
+
+
+def _pin_navigation(tab: 'AbstractTab', request: 'QWebEngineNavigationRequest') -> None:
+    if (not tab.navigation_blocked() or not request.isMainFrame() or
+            request.navigationType() != request.NavigationType.LinkClickedNavigation or
+            request.hasFormData()):
+        return
+    url = request.url()
+    if url.scheme() not in ('http', 'https') or url.matches(tab.url(), QUrl.UrlFormattingOption.RemoveFragment):
+        return
+    request.reject()
+    tab.settings.update_for_url(tab.url())
+    # A duplicate question can spin a nested event loop. Return to Chromium first.
+    browser = objreg.get('tabbed-browser', scope='window', window=tab.win_id)
+    QTimer.singleShot(0, partial(_open_pin_link, browser, tab, url))
+
+
+def _open_pin_link(browser: 'TabbedBrowser', tab: 'AbstractTab', url: QUrl) -> None:
+    if _live(browser, tab):
+        browser.tabopen(url, background=browser.widget.currentWidget() is not tab,
+                        related=True, opener=tab)
+
+
 def _matches(tab: 'AbstractTab', address: QUrl) -> bool:
     if tab.pending_removal:
         return False
@@ -53,15 +93,20 @@ def _matches(tab: 'AbstractTab', address: QUrl) -> bool:
 
 
 def _find(widget: 'TabWidget', address: QUrl) -> 'AbstractTab | None':
-    """Prefer the current page when multiple histories share an address."""
+    """Prefer the current page, then an awake copy, then the first sleeper."""
     current = cast('AbstractTab | None', widget.currentWidget())
     if current is not None and _matches(current, address):
         return current
+    sleeping = None
     for index in range(widget.count()):
         tab = cast('AbstractTab', widget.widget(index))
-        if tab is not current and _matches(tab, address):
+        if tab is current or not _matches(tab, address):
+            continue
+        if not tab.data.sleeping:
             return tab
-    return None
+        if sleeping is None:
+            sleeping = tab
+    return sleeping
 
 
 def activate_saved(tab: 'AbstractTab', navigation: usertypes.NavigationRequest) -> bool:
@@ -102,7 +147,7 @@ def maybe_reuse(browser: 'TabbedBrowser', url: QUrl, *,
                              'Choose No to open another copy, or Escape to cancel.',
                              mode=usertypes.PromptMode.yesno, default=True,
                              abort_on=[match.shutting_down, browser.shutting_down])
-        if answer is None:
+        if answer is None or not _live(browser, match):
             return True, None
         # The nested prompt loop can run a navigation. Never select a stale match.
         if not answer or not _matches(match, address):

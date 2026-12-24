@@ -10,7 +10,7 @@ from qutebrowser.qt.gui import QIcon, QPixmap
 import qutebrowser
 from qutebrowser.config import config
 from qutebrowser.mainwindow import mainwindow
-from qutebrowser.malgarin import desktoptheme, loading, motion, palette, status, workspace
+from qutebrowser.malgarin import closed, desktoptheme, loading, motion, palette, status, workspace
 from qutebrowser.malgarin.glance import Glance
 from qutebrowser.malgarin.orbit.registry import Registry
 from qutebrowser.malgarin.spacecommands import SpaceCommands
@@ -101,6 +101,7 @@ class Profile(QObject):
         objreg.register('malgarin-window', controller, scope='window', window=window.win_id)
         window._tab_area.install_motion(self)
         status.install(window, self.motion)
+        closed.install(window)
         objreg.register('malgarin-spaces', SpaceCommands(window), scope='window', window=window.win_id)
         objreg.register('malgarin-splits', SplitCommands(window), scope='window', window=window.win_id)
         objreg.register('malgarin-glance', Glance(window), scope='window', window=window.win_id)

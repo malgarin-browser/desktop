@@ -343,6 +343,25 @@ def test_malgarin_tabs(server, run_malgarin):
     assert 'No: third tab, 1 created' in report
     assert 'Restored: 2 tabs, pin at 1, original history intact' in report
     assert 'Back: two' in report
+    assert 'Duplicates: current, awake, then sleeping; allow and force-new preserved' in report
+    assert 'Ask: changed address opened a fresh copy' in report
+    assert 'Pins: fragment stayed, frozen links kept their opener, unfrozen link navigated' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_tab_identity(run_malgarin):
+    """Move genuine WebEngine histories, then undo mixed groups via the visible notice."""
+    probe = Path(__file__).resolve().parent / 'data' / 'tab_identity_probe.py'
+    report = run_malgarin('about:blank', f':config-source "{probe}"')
+    assert 'Transfer: history, focus, Space, mute, pin, zoom, copy and detach' in report
+    assert 'Parked: deferred and discarded, no loads until selection' in report
+    assert 'Rollback: empty, missing, same window, close veto and private boundary' in report
+    assert 'Undo: one action, original order, selected page and parked sibling' in report
+    assert 'Notice: protected pin, stale action, disabled and private' in report
+    assert 'Icons: saved, restored offline, bad data rejected, document changed' in report
 
 
 @pytest.mark.linux

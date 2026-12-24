@@ -27,6 +27,7 @@ from qutebrowser.utils.usertypes import KeyMode
 from qutebrowser.misc import editor, guiprocess, objects
 from qutebrowser.completion.models import urlmodel, miscmodels
 from qutebrowser.mainwindow import mainwindow, windowundo
+from qutebrowser.malgarin import transfer
 
 
 class CommandDispatcher:
@@ -387,13 +388,21 @@ class CommandDispatcher:
         Args:
             bg: Open in a background tab.
             window: Open in a new window.
-            private: Open in a new private window.
+            private: Open only the current address in a private window, without history.
 
         Return:
             The new QWebView.
         """
         cmdutils.check_exclusive((bg, window, private), 'bwp')
         curtab = self._current_widget()
+        new_window = window or config.val.tabs.tabs_are_windows
+        if private or (new_window and (
+                self._tabbed_browser.is_private or config.val.content.private_browsing)):
+            url = transfer.private_address(curtab)
+            target = self._new_tabbed_browser(private=True)
+            copy = target.tabopen(url, background=False, force_new=True)
+            target.window().show()
+            return copy
         cur_title = self._tabbed_browser.widget.page_title(
             self._current_index())
         try:
@@ -401,9 +410,8 @@ class CommandDispatcher:
         except browsertab.WebTabError as e:
             raise cmdutils.CommandError(e)
 
-        if window or private:
-            new_tabbed_browser = self._new_tabbed_browser(
-                private=self._tabbed_browser.is_private or private)
+        if window:
+            new_tabbed_browser = self._new_tabbed_browser(private=False)
         else:
             new_tabbed_browser = self._tabbed_browser
 
@@ -444,18 +452,13 @@ class CommandDispatcher:
             raise cmdutils.CommandError("Can't take tabs when using "
                                         "windows as tabs")
 
-        tabbed_browser, tab = self._resolve_tab_index(index)
+        tabbed_browser, tab = self._resolve_tab_index(index, others=True)
 
         if tabbed_browser is self._tabbed_browser:
             raise cmdutils.CommandError("Can't take a tab from the same "
                                         "window")
 
-        # A transfer must create a distinct destination before retiring the source.
-        url = tab.url()
-        urlutils.raise_cmdexc_if_invalid(url)
-        self._tabbed_browser.tabopen(url, background=False, related=False, force_new=True)
-        if not keep:
-            tabbed_browser.close_tab(tab, add_undo=False, transfer=True)
+        transfer.move(tabbed_browser, tab, self._tabbed_browser, keep=keep)
 
     @cmdutils.register(instance='command-dispatcher', scope='window')
     @cmdutils.argument('win_id', completion=miscmodels.window)
@@ -470,7 +473,8 @@ class CommandDispatcher:
             win_id: The window ID of the window to give the current tab to.
             keep: If given, keep the old tab around.
             count: Overrides win_id (index starts at 1 for win_id=0).
-            private: If the tab should be detached into a private instance.
+            private: Open only the address in a private window. History, credentials,
+                     mute, zoom, pins and Spaces are not copied.
         """
         if config.val.tabs.tabs_are_windows:
             raise cmdutils.CommandError("Can't give tabs when using "
@@ -482,6 +486,7 @@ class CommandDispatcher:
         if win_id == self._win_id:
             raise cmdutils.CommandError("Can't give a tab to the same window")
 
+        tab = self._current_widget()
         if win_id is None:
             if self._count() < 2 and not keep:
                 raise cmdutils.CommandError("Cannot detach from a window with "
@@ -501,13 +506,12 @@ class CommandDispatcher:
                 raise cmdutils.CommandError(
                     "The window with id {} is not private".format(win_id))
 
-        tabbed_browser.tabopen(self._current_url(), force_new=True)
+        try:
+            transfer.move(self._tabbed_browser, tab, tabbed_browser, keep=keep, private=private)
+        finally:
+            if win_id is None and not tabbed_browser.is_shutting_down and not tabbed_browser.widget.count():
+                tabbed_browser.window().close()
         tabbed_browser.window().show()
-
-        if not keep:
-            self._tabbed_browser.close_tab(self._current_widget(),
-                                           add_undo=False,
-                                           transfer=True)
 
     def _back_forward(
         self, *,
@@ -807,6 +811,8 @@ class CommandDispatcher:
         if force:
             message.warning("--force is deprecated, use --pinned close instead.")
             pinned = 'close'
+        elif pinned == 'prompt' and not config.val.malgarin.protect_pinned:
+            pinned = 'close'
 
         # close as many tabs as we can
         first_tab = True
@@ -895,12 +901,13 @@ class CommandDispatcher:
         else:
             log.webview.debug("Last tab")
 
-    def _resolve_tab_index(self, index):
+    def _resolve_tab_index(self, index, *, others=False):
         """Resolve a tab index to the tabbedbrowser and tab.
 
         Args:
             index: The [win_id/]index of the tab to be selected. Or a substring
                    in which case the closest match will be focused.
+            others: Search only compatible source windows for :tab-take.
         """
         index_parts = index.split('/', 1)
 
@@ -908,7 +915,7 @@ class CommandDispatcher:
             for part in index_parts:
                 int(part)
         except ValueError:
-            model = miscmodels.tabs()
+            model = miscmodels.transfer_tabs(self._win_id) if others else miscmodels.tabs()
             model.set_pattern(index)
             if model.count() > 0:
                 index = model.data(model.first_item())

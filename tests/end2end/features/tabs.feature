@@ -887,7 +887,6 @@ Feature: Tab management
               tabs:
               - active: true
                 history:
-                - url: about:blank
                 - url: http://localhost:*/data/title.html
                   title: Test title
             """

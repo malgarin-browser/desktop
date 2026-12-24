@@ -2091,6 +2091,13 @@ malgarin.appearance:
     Color scheme for the browser interface. This does not change website colors.
     Use `:malgarin-theme` to choose a palette or return to System.
 
+malgarin.close_notification:
+  type: Bool
+  default: true
+  desc: >-
+    Show a short Undo action after closing one or more tabs.
+    Turning this off leaves `:undo` and its history available.
+
 malgarin.density:
   type:
     name: String
@@ -2136,6 +2143,13 @@ malgarin.online_suggestions:
     or Google for suggestions when it is the default search engine.
     Requests start after three characters and a short pause. Private
     windows, tab searches, Spaces and commands never request suggestions.
+
+malgarin.protect_pinned:
+  type: Bool
+  default: true
+  desc: >-
+    Ask before closing a pinned tab. Use `:tab-close --force` to skip
+    the question once. Link navigation is controlled by `tabs.pinned.frozen`.
 
 malgarin.remember_window_geometry:
   type: Bool

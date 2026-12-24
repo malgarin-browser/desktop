@@ -42,6 +42,16 @@ class MalgarinWindow(QObject):
         self._tabs = window.tabbed_browser
         self._modes = modeman.instance(window.win_id)
 
+    @cmdutils.register(instance='malgarin-window', scope='window', backend=Backend.QtWebEngine)
+    def tab_unload(self, number: int = None) -> None:
+        """Unload a tab without closing it. Select the tab to load it again.
+
+        Args:
+            number: One-based tab number. Omit for the current tab.
+        """
+        from qutebrowser.malgarin.sleep import Hibernation
+        self._window.findChild(Hibernation).unload(number)
+
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
     def malgarin_layout(self, position: str = '') -> None:

@@ -470,6 +470,7 @@ class TabbedBrowserStub(QObject):
         super().__init__(parent)
         self.widget = TabWidgetStub()
         self.is_shutting_down = False
+        self.is_private = False
         self.loaded_url = None
         self.cur_url = None
         self.undo_stack = None

@@ -45,7 +45,8 @@ class WindowUndoManager(QObject):
         self._update_undo_stack_size()
 
     def _on_window_closing(self, window):
-        if window.tabbed_browser.is_private:
+        browser = window.tabbed_browser
+        if browser.is_private or not browser.undo_stack or browser._skip_undo_on_shutdown is not None:
             return
 
         self._undos.append(_WindowUndoEntry(

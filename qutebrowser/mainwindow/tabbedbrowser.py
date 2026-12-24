@@ -21,8 +21,8 @@ from qutebrowser.qt.core import pyqtSignal, pyqtSlot, QTimer, QUrl, QPoint
 from qutebrowser.config import config
 from qutebrowser.keyinput import modeman
 from qutebrowser.mainwindow import tabwidget, mainwindow
-from qutebrowser.malgarin import tabs, workspace
-from qutebrowser.malgarin.spaces import Space, Spaces
+from qutebrowser.malgarin import tabicons, tabs, transfer
+from qutebrowser.malgarin.spaces import Spaces
 from qutebrowser.browser import signalfilter, browsertab, history
 from qutebrowser.utils import (log, usertypes, utils, qtutils,
                                urlutils, message, jinja, version)
@@ -30,15 +30,12 @@ from qutebrowser.misc import quitter, objects, sessions
 
 
 @dataclasses.dataclass
-class _UndoEntry:
+class _UndoEntry(transfer.TabState):
 
     """Information needed for :undo."""
 
-    url: QUrl
-    history: bytes | workspace.PendingSession
     index: int
-    pinned: bool
-    space: Optional[Space] = None
+    active: bool = False
     created_at: datetime.datetime = dataclasses.field(
         default_factory=datetime.datetime.now)
 
@@ -202,6 +199,8 @@ class TabbedBrowser(QWidget):
     # Emitted on admission to this window, before insertTab and new loads.
     tab_created = pyqtSignal(browsertab.AbstractTab, object)  # tab, opener or None
     new_tab = pyqtSignal(browsertab.AbstractTab, int)
+    undo_stack_changed = pyqtSignal()
+    tab_closed = pyqtSignal()
     shutting_down = pyqtSignal()
 
     def __init__(self, *, win_id, private, parent=None):
@@ -258,6 +257,7 @@ class TabbedBrowser(QWidget):
             newsize = None
         # We can't resize a collections.deque so just recreate it >:(
         self.undo_stack = collections.deque(self.undo_stack, maxlen=newsize)
+        self.undo_stack_changed.emit()
 
     def __repr__(self):
         return utils.get_repr(self, count=self.widget.count())
@@ -382,6 +382,7 @@ class TabbedBrowser(QWidget):
         tab.audio.recently_audible_changed.connect(
             functools.partial(self._on_audio_changed, tab))
         tab.new_tab_requested.connect(self.tabopen)
+        tabs.watch_pin(tab)
         if not self.is_private:
             tab.history_item_triggered.connect(
                 history.web_history.add_from_tab)
@@ -444,7 +445,7 @@ class TabbedBrowser(QWidget):
         If tab is pinned, prompt. If not, run yes_action.
         If tab is destroyed, abort question.
         """
-        if tab.data.pinned and not force:
+        if tab.data.pinned and not force and config.val.malgarin.protect_pinned:
             message.confirm_async(
                 title='Pinned Tab',
                 text=text,
@@ -518,38 +519,40 @@ class TabbedBrowser(QWidget):
             self._now_focused = None
 
         tab.pending_removal = True
+        saved = tab.data.pending_session
+        url = saved.url if saved is not None else tab.url()
+        entry = None
 
-        if tab.url().isEmpty():
+        if url.isEmpty():
             # There are some good reasons why a URL could be empty
             # (target="_blank" with a download, see [1]), so we silently ignore
             # this.
             # [1] https://github.com/qutebrowser/qutebrowser/issues/163
             pass
-        elif not tab.url().isValid():
+        elif not url.isValid():
             # We display a warning for URLs which are not empty but invalid -
             # but we don't return here because we want the tab to close either
             # way.
-            urlutils.invalid_url_error(tab.url(), "saving tab")
-        elif add_undo:
+            urlutils.invalid_url_error(url, "saving tab")
+        elif add_undo and config.val.tabs.undo_stack_size != 0:
             try:
-                history_data = tab.data.pending_session or tab.history.private_api.serialize()
-            except browsertab.WebTabError:
+                entry = _UndoEntry.capture(self, tab, index=idx,
+                                           active=tab is self.widget.currentWidget())
+            except (browsertab.WebTabError, sessions.SessionError):
                 pass  # special URL
-            else:
-                entry = _UndoEntry(url=tab.url(),
-                                   history=history_data,
-                                   index=idx,
-                                   pinned=tab.data.pinned,
-                                   space=self._window().findChild(Spaces).group(tab))
-                if new_undo or not self.undo_stack:
-                    self.undo_stack.append([entry])
-                else:
-                    self.undo_stack[-1].append(entry)
 
         tab.private_api.shutdown()
         self.widget.removeTab(idx)
 
         tab.deleteLater()
+        if entry is not None:
+            if new_undo or not self.undo_stack:
+                self.undo_stack.append([entry])
+            else:
+                self.undo_stack[-1].append(entry)
+            self.undo_stack_changed.emit()
+            if not self.is_shutting_down and not crashed:
+                self.tab_closed.emit()
 
     def undo(self, depth=1):
         """Undo removing of a tab or tabs."""
@@ -580,23 +583,24 @@ class TabbedBrowser(QWidget):
         entries = self.undo_stack[-depth]
         del self.undo_stack[-depth]
 
-        for entry in reversed(entries):
-            if use_current_tab:
-                newtab = self._tab_by_idx(0)
-                assert newtab is not None
-                self._replacement_tab_id = None
-                use_current_tab = False
-            else:
-                newtab = self.tabopen(background=False, idx=entry.index, in_window=True)
-
-            if isinstance(entry.history, workspace.PendingSession):
-                sessions.session_manager.restore_tab(newtab, entry.history.record)
-            else:
-                newtab.history.private_api.deserialize(entry.history)
-            newtab.set_pinned(entry.pinned)
-            if entry.space is not None:
-                self._window().findChild(Spaces).reopen(newtab, entry.space)
-            newtab.setFocus()
+        self.undo_stack_changed.emit()
+        # Reverse close-time indices to reconstruct the native order. Never
+        # wake every parked page just to select the group's original focus.
+        selected = next((entry for entry in entries if entry.active), entries[0])
+        spaces = self._window().findChild(Spaces)
+        with tabicons.batch() as icons:
+            for entry in reversed(entries):
+                if use_current_tab:
+                    newtab = self._current_tab()
+                    self._replacement_tab_id = None
+                    use_current_tab = False
+                else:
+                    newtab = self.tabopen(background=entry is not selected,
+                                          idx=entry.index, in_window=True)
+                entry.restore(newtab, defer=entry is not selected, icons=icons)
+                if entry.space is not None:
+                    spaces.reopen(newtab, entry.space)
+        self._current_tab().setFocus()
 
     @pyqtSlot('QUrl', bool)
     def load_url(self, url, newtab):

@@ -1,0 +1,296 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+"""Exercise the original transfer and undo journeys with real WebEngine pages."""
+
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from time import monotonic
+
+from qutebrowser.api import cmdutils
+from qutebrowser.commands.runners import CommandRunner
+from qutebrowser.malgarin.orbit.sessionimport import normalize
+from qutebrowser.malgarin.spaces import Spaces
+from qutebrowser.misc import objects, quitter, sessions
+from qutebrowser.qt import sip
+from qutebrowser.qt.core import Qt, QTimer, QUrl
+from qutebrowser.qt.test import QTest
+from qutebrowser.qt.webenginewidgets import QWebEngineView
+from qutebrowser.qt.widgets import QLabel, QToolButton
+from qutebrowser.utils import objreg
+
+
+windows = objreg.window_registry
+window, = windows.values()
+browser = window.tabbed_browser
+tabs = browser.widget
+run = CommandRunner(window.win_id).run
+manager = sessions.session_manager
+urls = []
+
+
+def until(predicate, reason):
+    end = monotonic() + 5
+    while not predicate():
+        assert monotonic() < end, reason
+        QTest.qWait(10)
+
+
+def page(tab):
+    return tab.findChild(QWebEngineView).page()
+
+
+def loaded(tab, url):
+    until(lambda: not page(tab).isLoading() and tab.url() == url and
+          tab.history.current_item().url() == url, f'Not restored: {url}')
+    return tab
+
+
+def identity(tab):
+    index = windows[tab.win_id].tabbed_browser.widget.indexOf(tab)
+    return f'{tab.win_id}/{index + 1}'
+
+
+def reject(command, owner=window):
+    def state():
+        return {w.win_id: (list(w.tabbed_browser.widgets()), w.tabbed_browser.widget.currentWidget(),
+                           len(w.tabbed_browser.undo_stack)) for w in windows.values()}
+
+    before = state()
+    try:
+        CommandRunner(owner.win_id).run(command)
+    except cmdutils.CommandError:
+        assert state() == before, command
+    else:
+        raise AssertionError(f'Unexpected transfer: {command}')
+
+
+def parked(owner, record):
+    tab = owner.tabopen(background=True, idx=owner.widget.count())
+    manager.restore_tab(tab, record, defer=True)
+    assert tab.data.sleeping and not page(tab).requestedUrl().isValid()
+    return tab
+
+
+def check_transfer():
+    reject('tab-give')
+    run('open -w about:blank')
+    peer, = (w for w in windows.values() if w is not window)
+    other = peer.tabbed_browser
+    take = CommandRunner(peer.win_id).run
+    reject('tab-give 999999')
+    reject(f'tab-give {window.win_id}')
+    empty = browser.tabopen(background=True)
+    reject('tab-take ' + identity(empty), peer)
+    browser.close_tab(empty, add_undo=False)
+    paper = loaded(browser.tabopen(urls[0], background=False), urls[0])
+    for url in urls[1:]:
+        paper.load_url(url)
+        loaded(paper, url)
+    run('back')
+    loaded(paper, urls[1])
+    run('space-create Lab/Reading')
+    run('space-add Lab/Reading')
+    paper.zoom.set_factor(1.25)
+    paper.audio.set_muted(True, override=True)
+
+    def verify(owner):
+        tab = loaded(owner.tabbed_browser.widget.currentWidget(), urls[1])
+        assert tab.data.pinned and owner.findChild(Spaces).group(tab).path == 'Lab/Reading'
+        assert tab.audio.is_muted() and tab.zoom.factor() == 1.25
+        assert [item.url() for item in tab.history] == urls and tab.history.current_idx() == 1
+        return tab
+
+    run(f'tab-give --keep {peer.win_id}')
+    copy = verify(peer)
+    take('forward')
+    loaded(copy, urls[2])
+    take('back')
+    loaded(copy, urls[1])
+    assert tabs.currentWidget() is paper and paper.url() == urls[1]
+    # The matching title in the receiving window cannot shadow the source.
+    take('tab-take Paper')
+    moved = verify(peer)
+    assert moved is not copy and paper not in browser.widgets() and not browser.undo_stack
+    record = {'history': [{'url': u.toString(), 'active': n == 1, 'title': 'Parked atlas',
+                           'pinned': False} for n, u in enumerate(urls)]}
+    pending = parked(browser, record)
+    spaces = window.findChild(Spaces)
+    spaces.file((pending,), spaces.find('Lab/Reading'))
+    take('tab-take Parked')
+    sleeper, = [t for t in other.widgets() if t.data.sleeping]
+    assert other.widget.currentWidget() is moved and not page(sleeper).requestedUrl().isValid()
+    assert sleeper.url() == urls[1] and peer.findChild(Spaces).group(sleeper).path == 'Lab/Reading'
+    assert all(item['pinned'] for item in manager._save_tab(sleeper, False)['history'])
+    other.widget.setCurrentWidget(sleeper)
+    loaded(sleeper, urls[1])
+    assert sleeper.history.can_go_back() and sleeper.history.can_go_forward()
+    take(f'tab-unload {other.widget.indexOf(copy) + 1}')
+    until(lambda: copy.data.sleeping, 'Explicit unload failed')
+    run('tab-take --keep ' + identity(copy))
+    discarded, = [t for t in browser.widgets() if t.data.sleeping]
+    assert copy.data.sleeping and discarded.url() == urls[1]
+    assert tabs.currentWidget() is not discarded and not page(discarded).requestedUrl().isValid()
+    assert discarded.audio.is_muted()
+    assert discarded.data.pinned
+    print('Parked: deferred and discarded, no loads until selection')
+
+    other.widget.setCurrentWidget(moved)
+    take('tab-give --private --keep')
+    private, = [w for w in windows.values() if w.is_private]
+    secret = loaded(private.tabbed_browser.widget.currentWidget(), urls[1])
+    assert len(secret.history) == 1 and not secret.data.pinned and not secret.audio.is_muted()
+    assert secret.zoom.factor() != 1.25 and not list(private.findChild(Spaces).walk())
+    reject('tab-take ' + identity(secret))
+    reject('tab-take ' + identity(sleeper), private)
+    reject(f'tab-give {peer.win_id}', private)
+    reject(f'tab-give {private.win_id}', peer)
+    reject(f'tab-give --private {window.win_id}', peer)
+    run('set -t tabs.tabs_are_windows true')
+    reject(f'tab-give {window.win_id}', peer)
+    reject('tab-take ' + identity(sleeper))
+    secret.load_url(urls[2])
+    loaded(secret, urls[2])
+    assert secret.history.can_go_back()
+    CommandRunner(private.win_id).run('tab-clone')
+    clone, = (w for w in windows.values() if w.is_private and w is not private)
+    fresh = loaded(clone.tabbed_browser.widget.currentWidget(), urls[2])
+    assert len(fresh.history) == 1 and not fresh.history.can_go_back()
+    clone.close()
+    until(lambda: clone not in windows.values(), 'Private clone did not close')
+    run('set -t tabs.tabs_are_windows false')
+    take('tab-give')
+    detached, = (w for w in windows.values() if w not in (peer, private, window))
+    verify(detached)
+    assert moved not in other.widgets() and not other.undo_stack
+    print('Transfer: history, focus, Space, mute, pin, zoom, copy and detach')
+    # Cancellation in the final source window must also retire the provisional copy.
+    objects.qapp.setActiveWindow(detached)
+    run('set -t confirm_quit [always]')
+    QTimer.singleShot(0, lambda: QTest.keyClick(detached.windowHandle(), Qt.Key.Key_Escape))
+    reject(f'tab-give {window.win_id}', detached)
+    verify(detached)
+    run('set -t confirm_quit [never]')
+    print('Rollback: empty, missing, same window, close veto and private boundary')
+    return private, discarded
+
+
+def notice(owner=window):
+    return [button for button in owner.findChildren(QToolButton, 'undo') if button.isVisible()]
+
+
+def offered(owner=window):
+    until(lambda: notice(owner), 'No visible Undo action')
+    button, = notice(owner)
+    return button
+
+
+def text(owner=window):
+    label, = [item for item in owner.findChildren(QLabel, 'malgarin-closed-text') if item.isVisible()]
+    return label.text()
+
+
+def check_undo(private, discarded):
+    objects.qapp.setActiveWindow(window)
+    home = tabs.currentWidget()
+    active = loaded(browser.tabopen(urls[0], background=False, idx=0), urls[0])
+    active.audio.set_muted(True, override=True)
+    active.zoom.set_factor(1.4)
+    order = [t.url() for t in browser.widgets()]
+    browser.close_tab(discarded)
+    browser.close_tab(active, new_undo=False)
+    assert tabs.currentWidget() is home and len(browser.undo_stack) == 1
+    undo = offered()
+    assert text() == '2 tabs closed'
+    point = undo.mapTo(window, undo.rect().center())
+    until(lambda: window.childAt(point) is undo, 'Undo button covered')
+    QTest.mouseClick(window.windowHandle(), Qt.MouseButton.LeftButton, pos=point)
+    until(lambda: tabs.count() == 3, 'Group did not reopen')
+    loaded(tabs.currentWidget(), urls[0])
+    assert [t.url() for t in browser.widgets()] == order
+    assert tabs.currentWidget().audio.is_muted() and abs(tabs.currentWidget().zoom.factor() - 1.4) < 0.01
+    sibling, = [t for t in browser.widgets() if t.data.sleeping]
+    assert not page(sibling).requestedUrl().isValid() and sibling.audio.is_muted()
+    assert window.findChild(Spaces).group(sibling).path == 'Lab/Reading'
+    assert not browser.undo_stack and not notice()
+    print('Undo: one action, original order, selected page and parked sibling')
+    tabs.setCurrentWidget(sibling)
+    loaded(sibling, urls[1])
+    assert sibling.history.can_go_forward() and sibling.history.can_go_back()
+    assert page(sibling).isAudioMuted()
+    run('tab-close')
+    QTest.keyClick(window.windowHandle(), Qt.Key.Key_Escape)
+    assert tabs.currentWidget() is sibling and not browser.undo_stack
+    run('set -t malgarin.protect_pinned false')
+    run('tab-close')
+    stale = offered()
+    assert 'Paper' in text()
+    browser.close_tab(loaded(browser.tabopen(urls[2], background=True), urls[2]))
+    if not sip.isdeleted(stale):
+        stale.click()
+    assert len(browser.undo_stack) == 2
+    button = offered()
+    assert 'Last' in text()
+    run('undo 2')
+    loaded(tabs.currentWidget(), urls[1])
+    assert notice() == [button]
+    private_browser = private.tabbed_browser
+    private_browser.close_tab(loaded(private_browser.tabopen(urls[0], background=True), urls[0]))
+    private_button = offered(private)
+    assert text(private) == 'Tab closed' and 'Last' in text()
+    private_button.click()
+    loaded(private_browser.widget.currentWidget(), urls[0])
+    run('set -t malgarin.close_notification false')
+    assert not notice()
+    run('undo')
+    loaded(tabs.currentWidget(), urls[2])
+    run('set -t tabs.undo_stack_size 0')
+    run('tab-close')
+    assert not browser.undo_stack and not notice()
+    print('Notice: protected pin, stale action, disabled and private')
+
+
+def check_icons(root, private):
+    run('set -t tabs.favicons.show always')
+    icon = Path(__file__).parent / 'downloads' / 'mhtml' / 'complex' / 'favicon.png'
+    path = root / 'Icon.html'
+    path.write_text(f'<title>Icon</title><link rel="icon" href="{icon.as_uri()}">', encoding='utf8')
+    url = QUrl.fromLocalFile(str(path))
+    tab = loaded(browser.tabopen(url, background=False), url)
+    until(lambda: not tab.icon().isNull(), 'No document favicon')
+    tab.load_url(url.resolved(QUrl('#section')))
+    until(lambda: tab.url().hasFragment(), 'No fragment navigation')
+    record = manager._save_tab(tab, False)
+    assert record['malgarin-tab-png'].startswith(b'\x89PNG')
+    saved = normalize({'windows': [{'tabs': [record]}]})['windows'][0]['tabs'][0]
+    run('set -t tabs.favicons.show never')
+    restored = parked(browser, saved)
+    run('set -t tabs.favicons.show always')
+    until(lambda: not tabs.tabIcon(tabs.indexOf(restored)).isNull(), 'Parked icon missing')
+    assert not page(restored).requestedUrl().isValid()
+    assert parked(private.tabbed_browser, saved).icon().isNull()
+    for bad in ({'malgarin-tab-url': urls[0].toString()}, {'malgarin-tab-png': b'not an icon'},
+                {'malgarin-tab-png': b'x' * (512 * 1024 + 1)}):
+        assert parked(browser, record | bad).icon().isNull()
+    tab.load_url(urls[2])
+    loaded(tab, urls[2])
+    assert tab.icon().isNull() and 'malgarin-tab-png' not in manager._save_tab(tab, False)
+    print('Icons: saved, restored offline, bad data rejected, document changed')
+
+
+def exercise():
+    run('set -t confirm_quit [never]')
+    run('set -t malgarin.duplicate_tabs switch')
+    run('set -t session.lazy_restore true')
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        for title in ('First', 'Paper', 'Last'):
+            path = root / (title + '.html')
+            path.write_text(f'<title>{title}</title>', encoding='utf8')
+            urls.append(QUrl.fromLocalFile(str(path)))
+        private, discarded = check_transfer()
+        check_undo(private, discarded)
+        check_icons(root, private)
+    quitter.quit_()
+
+
+QTimer.singleShot(300, exercise)

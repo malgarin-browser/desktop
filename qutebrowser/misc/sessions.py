@@ -22,7 +22,7 @@ from qutebrowser.api import cmdutils
 from qutebrowser.config import config, configfiles
 from qutebrowser.completion.models import miscmodels
 from qutebrowser.mainwindow import mainwindow
-from qutebrowser.malgarin import workspace
+from qutebrowser.malgarin import tabicons, workspace
 from qutebrowser.qt import machinery, sip
 from qutebrowser.misc import objects
 
@@ -261,6 +261,7 @@ class SessionManager(QObject):
 
         if tab.data.pending_session is not None:
             data['history'] = tab.data.pending_session.history(tab.data.pinned, with_history)
+            tabicons.save(tab, data)
             return data
 
         history = tab.history if with_history else [tab.history.current_item()]
@@ -282,6 +283,8 @@ class SessionManager(QObject):
                     data['history'][-1]['active'] = True
             else:
                 data['history'].append(item_data)
+        if data['history'] and objects.backend == usertypes.Backend.QtWebEngine:
+            tabicons.save(tab, data)
         return data
 
     def _save_all(self, *, only_window=None, with_private=False, with_history=True):
@@ -435,15 +438,23 @@ class SessionManager(QObject):
         if data['windows'] or self._last_window_session is None:
             self._last_window_session = data
 
-    def restore_tab(self, tab, record, *, defer=False):
+    def parked_session(self, tab):
+        """Snapshot a discarded or deferred page without reactivating its renderer."""
+        record = self._save_tab(tab, active=False)
+        if not record['history']:
+            raise SessionError('No restorable history for this sleeping tab.')
+        return workspace.PendingSession(record)
+
+    def restore_tab(self, tab, record, *, defer=False, icons=None):
         """Don't navigate a sleeping page, even briefly, during window assembly."""
         if record['history'] and machinery.IS_QT6 and objects.backend == usertypes.Backend.QtWebEngine:
             saved = workspace.PendingSession(record)
             tab.data.pending_session = saved
+            tab.data.sleeping = defer
             if saved.current.get('pinned') and not tab.data.pinned:
                 tab.set_pinned(True)
+            tabicons.restore(tab, record, icons)
             if defer:
-                tab.data.sleeping = True
                 tab.title_changed.emit(saved.title)
                 return
         self._load_tab(tab, record)
@@ -552,12 +563,13 @@ class SessionManager(QObject):
             active = next((i for i, record in enumerate(win['tabs']) if record.get('active')), 0)
             tabbed_browser.widget.setCurrentWidget(tabs[active])
         sleeping = workspace.restore(window, win, tabs)
-        for tab, record in zip(tabs, win['tabs']):
-            # Both members of a visible split have been shown by the controller.
-            defer = tab.isHidden() and (tab in sleeping or config.val.session.lazy_restore)
-            self.restore_tab(tab, record, defer=defer)
-            if tab.data.pinned and tab.data.pending_session is None:
-                tab.set_pinned(True)
+        with tabicons.batch() as icons:
+            for tab, record in zip(tabs, win['tabs']):
+                # Both members of a visible split have been shown by the controller.
+                defer = tab.isHidden() and (tab in sleeping or config.val.session.lazy_restore)
+                self.restore_tab(tab, record, defer=defer, icons=icons)
+                if tab.data.pinned and tab.data.pending_session is None:
+                    tab.set_pinned(True)
 
         window.show()
         if win.get('active', False):

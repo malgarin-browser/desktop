@@ -851,6 +851,8 @@ class AbstractAudio(QObject):
         super().__init__(parent)
         self._widget = cast(_WidgetType, None)
         self._tab = tab
+        # A discarded WebContents cannot report the user's last mute choice.
+        self.mute_override: Optional[bool] = None
 
     def set_muted(self, muted: bool, override: bool = False) -> None:
         """Set this tab as muted or not.
