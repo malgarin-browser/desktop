@@ -375,7 +375,7 @@ def test_malgarin_foundations(short_tmpdir, run_malgarin):
     for n in (1, 2, 3):
         (Path(str(short_tmpdir)) / f'{n}.html').write_text(f'<title>{n}</title>', encoding='utf-8')
     report = run_malgarin(command)
-    assert 'Compact: ordered pages, full-width page, timed left overlay and top command' in report
+    assert 'Compact: ordered pages, full-width page, timed left overlay, command palette and top find' in report
     assert 'Desktop link: first tab in regular window' in report
     report = run_malgarin('--override-restore', command, extra_env={'MALGARIN_UPGRADE': '1'})
     assert 'Saved profile: fixed right rail, bottom status and opaque window' in report
