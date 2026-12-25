@@ -945,6 +945,7 @@ def test_malgarin_search(server, run_malgarin):
                           f':config-source "{probe}"', extra_env={'MALGARIN_TARGET': target})
     assert 'Editor: Cove, shortcuts, providers, answers and focus' in report
     assert 'Actions: literal links, split, Glance, reordered and closed tabs' in report
+    assert 'Glance: scrolled bookmark return, source bindings, cancellation and literal search' in report
     assert 'Search: private input, rapid edits, ranking and cancellation' in report
 
 
@@ -1202,10 +1203,14 @@ def test_malgarin_glance(short_tmpdir, run_malgarin):
     """Only keeping a preview creates a tab and a non-private research branch."""
     home = Path(str(short_tmpdir))
     (home / 'source.html').write_text(
-        '<title>Source</title><body style="height:4000px">Source</body>', encoding='utf-8')
+        '<title>Source</title><body style="height:4000px"><input>'
+        '<nav style="position:fixed;top:60px;left:60px"><a href="dismissed.html">Dismiss</a> '
+        '<a href="kept.html">Keep</a> <a href="split.html">Split</a></nav></body>', encoding='utf-8')
     names = ('dismissed', 'kept', 'split', 'private')
     for name in names:
-        (home / f'{name}.html').write_text(f'<title>{name}</title><input>', encoding='utf-8')
+        (home / f'{name}.html').write_text(
+            f'<title>{name}</title><body style="height:4000px"><input><a href="dismissed.html">Next</a></body>',
+            encoding='utf-8')
     probe = Path(__file__).resolve().parent / 'data' / 'glance_probe.py'
     report = run_malgarin((home / 'source.html').as_uri(), f':config-source "{probe}"')
     for name in names:
@@ -1222,6 +1227,17 @@ def test_malgarin_glance(short_tmpdir, run_malgarin):
     assert 'private live: True edited 2' in report
     assert 'Private: True []' in report
     assert 'Recorded: kept.html source.html split.html' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_glance_running(run_malgarin):
+    """Adopt a loading Chromium page exactly once and leave no detached tabs."""
+    probe = Path(__file__).resolve().parent / 'data' / 'glance_running_probe.py'
+    report = run_malgarin('about:blank', f':config-source "{probe}"')
+    assert 'Glance: live keep and split, single requests and history, no POST replay' in report
 
 
 @pytest.mark.linux
@@ -1245,6 +1261,21 @@ def test_malgarin_trails(run_malgarin, private):
     assert 'Selected: True' in report
     assert 'Restored: True True True' in report
     assert 'Unrelated: True True' in report
+    assert 'Reuse: same parent and self link' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_trail_navigation(run_malgarin):
+    """Follow real main-frame requests and backtracking, including cancelled loads."""
+    probe = Path(__file__).resolve().parent / 'data' / 'trail_navigation_probe.py'
+    report = run_malgarin('about:blank', f':config-source "{probe}"')
+    assert 'Forms: verified GET, GPC, POST and redirect isolation' in report
+    assert 'Replay: encoded paths, fragments and traversal' in report
+    assert 'Unsafe: credentials, internal and failed pages excluded' in report
+    assert 'Interrupted: only the replacement joined the branch' in report
 
 
 @pytest.mark.linux

@@ -294,6 +294,10 @@ class Navigation(SearchView):
         if self._previewing:
             self._dirty = True
             return
+        # A bookmark/history change during Glance can rerank rows, even on a
+        # worker. Restore the destination on final publication, not its index.
+        self._resume = (self.selected(), self.results.verticalScrollBar().value()) if self._dirty else None
+        self._dirty = False
         if self.quick:
             self._back()
         if edit is not None:
@@ -462,6 +466,15 @@ class Navigation(SearchView):
             for term in recent:
                 self.actions.append(self._term('recent', term))
         self._populate(self._terms)
+        if self._resume is not None:
+            target, scroll = self._resume
+            self._resume = None
+            for row, item in enumerate(self.model.items):
+                if self._same_target(item, target):
+                    self.select(row)
+                    self.results.verticalScrollBar().setValue(scroll)
+                    self.results.scrollTo(self.results.currentIndex())
+                    break
         for _ in range(abs(self._moves)):
             self._move(1 if self._moves > 0 else -1)
         if self._intent:
@@ -583,17 +596,26 @@ class Navigation(SearchView):
             raise cmdutils.CommandError('Enter a web address without credentials, a local file or a browser page.')
         return url
 
+    @staticmethod
+    def _same_target(item, target):
+        if item.kind != target.kind:
+            return False
+        if item.kind in ('tab', 'bookmark', 'quickmark', 'history'):
+            return item.url == target.url and item.tab is target.tab and item.mark_key == target.mark_key
+        return item == target
+
     def _preview(self, item):
         target = self._target_url(item)
         glance = self.host.findChild(Glance)
-        self.online.cancel()
+        # Validate and acquire the preview before hiding a usable search. A
+        # failed launch or an older preview's cancellation is not a return.
+        glance.open(self._source_tab, target, from_search=True)
         self._previewing = True
-        self._modes.overlay_handler = None
+        self.online.cancel()
         self.hide()
         if self.topbar:
             self.topbar.set_searching(False)
         glance.finished.connect(self._preview_finished, Qt.ConnectionType.SingleShotConnection)
-        glance.open(self._source_tab, target, from_search=True)
 
     def _preview_finished(self, dismissed):
         if not self.active:
@@ -605,7 +627,6 @@ class Navigation(SearchView):
         if self.topbar:
             self.topbar.set_searching(True)
         if self._dirty:
-            self._dirty = False
             self.refresh(clear=True)
         self.fit()
         self.show()

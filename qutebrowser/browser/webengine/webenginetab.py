@@ -721,7 +721,9 @@ class WebEngineHistory(browsertab.AbstractHistory):
         return self._history.itemAt(i)
 
     def _go_to_item(self, item):
-        self._tab.before_load_started.emit(item.url())
+        url = item.url()
+        self._tab.before_load_started.emit(url)
+        self._tab.history_navigation.emit(url)
         self._history.goToItem(item)
 
     def back_items(self):
@@ -1318,9 +1320,12 @@ class WebEngineTab(browsertab.AbstractTab):
     Signals:
         abort_questions: Emitted when a new load started or we're shutting
             down.
+        history_navigation: A native history item was requested, including
+            same-document traversals which may not emit navigationRequested.
     """
 
     abort_questions = pyqtSignal()
+    history_navigation = pyqtSignal(QUrl)
 
     _widget: webview.WebEngineView
     search: WebEngineSearch

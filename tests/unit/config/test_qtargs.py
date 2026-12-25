@@ -409,6 +409,25 @@ class TestWebEngineArgs:
 
         assert ('--enable-features=OverlayScrollbar' in args) == added
 
+    @pytest.mark.parametrize('qt, bar, extra, expected', [
+        ('6.10.0', 'overlay', [], 0),
+        ('6.11.0', 'overlay', [], 1),
+        ('6.11.0', 'always', [], 0),
+        ('6.11.0', 'overlay', ['disable-features=OverlayScrollbar'], 0),
+        ('6.11.0', 'overlay', ['disable-features=FluentOverlayScrollbar'], 0),
+        ('6.11.0', 'overlay', ['enable-features=FluentOverlayScrollbar'], 1),
+    ])
+    def test_linux_overlay_gutter(self, config_stub, version_patcher, monkeypatch, parser,
+                                  qt, bar, extra, expected):
+        version_patcher(qt)
+        monkeypatch.setattr(qtargs.utils, 'is_linux', True)
+        config_stub.val.scrolling.bar = bar
+        config_stub.val.qt.args = extra
+        args = qtargs.qt_args(parser.parse_args([]))
+        enabled = [feature for flag in args if flag.startswith(qtargs._ENABLE_FEATURES)
+                   for feature in flag.removeprefix(qtargs._ENABLE_FEATURES).split(',')]
+        assert enabled.count('FluentOverlayScrollbar') == expected
+
     @pytest.mark.parametrize('via_commandline', [True, False])
     @pytest.mark.parametrize('overlay, passed_features, expected_features', [
         (True,

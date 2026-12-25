@@ -97,7 +97,9 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_context_menu
           tests/end2end/test_invocations.py::test_malgarin_controls
           tests/end2end/test_invocations.py::test_malgarin_glance
+          tests/end2end/test_invocations.py::test_malgarin_glance_running
           tests/end2end/test_invocations.py::test_malgarin_trails
+          tests/end2end/test_invocations.py::test_malgarin_trail_navigation
           tests/end2end/test_invocations.py::test_malgarin_sleep
           tests/end2end/test_invocations.py::test_malgarin_sleep_protection
           tests/end2end/test_invocations.py::test_malgarin_foundations
