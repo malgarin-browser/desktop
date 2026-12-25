@@ -178,6 +178,8 @@ class StatusBar(QWidget):
                         window=win_id)
 
         self.txt = textbase.TextBase()
+        # The original command stack absorbed spare space before the status widgets.
+        self.txt.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Minimum)
         self._hbox.addWidget(self.txt)
         self.cmd.hide_cmd.connect(self._hide_cmd_widget)
 
