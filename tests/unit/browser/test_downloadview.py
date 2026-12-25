@@ -16,10 +16,28 @@ class FakeDownload(downloads.AbstractDownloadItem):
     # As this is used for tests, we only override what's actually needed.
     # pylint: disable=abstract-method
 
-    def __init__(self, done: bool, successful: bool = False) -> None:
+    def __init__(self, done: bool, successful: bool = False, *,
+                 retryable: bool = False, paused: bool | None = None) -> None:
         super().__init__(manager=None)
         self.done = done
         self.successful = successful
+        self._retryable = retryable
+        self._paused = paused
+
+    @property
+    def can_retry(self) -> bool:
+        return self._retryable
+
+    @property
+    def can_pause(self) -> bool:
+        return self._paused is not None
+
+    @property
+    def paused(self) -> bool:
+        return bool(self._paused)
+
+    def set_paused(self, paused: bool) -> None:
+        self._paused = paused
 
     def url(self) -> QUrl:
         return QUrl('https://example.org/')
@@ -41,14 +59,6 @@ def model(qtnetwork_manager, qtmodeltester, qapp):
     return model
 
 
-@pytest.fixture
-def view(model, qtbot):
-    """A DownloadView."""
-    dv = downloadview.DownloadView(model)
-    qtbot.add_widget(dv)
-    return dv
-
-
 @pytest.mark.parametrize('can_clear', [True, False])
 @pytest.mark.parametrize('item, expected', [
     # Clicking outside of a download item
@@ -56,6 +66,8 @@ def view(model, qtbot):
 
     # Clicking a in-progress item
     (FakeDownload(done=False), ["Cancel", "Copy URL"]),
+    (FakeDownload(done=False, paused=False), ["Pause", "Cancel", "Copy URL"]),
+    (FakeDownload(done=False, paused=True), ["Resume", "Cancel", "Copy URL"]),
 
     # Clicking a successful item
     (
@@ -65,19 +77,21 @@ def view(model, qtbot):
 
     # Clicking an unsuccessful item
     (
-        FakeDownload(done=True, successful=False),
+        FakeDownload(done=True, retryable=True),
         ["Retry", "Remove", "Copy URL"],
     ),
+    (FakeDownload(done=True), ["Remove", "Copy URL"]),
 ])
-def test_get_menu_actions(can_clear, item, expected, view, qtnetwork_manager):
+def test_get_menu_actions(can_clear, item, expected, model, qtnetwork_manager):
     if can_clear:
-        qtnetwork_manager.downloads.append(FakeDownload(done=True))
+        qtnetwork_manager._init_item(
+            FakeDownload(done=True), auto_remove=False, suggested_filename='test.bin')
         expected = expected.copy() + [None, "Remove all finished"]
     else:
         assert not qtnetwork_manager.downloads
         assert "Remove all finished" not in expected
 
-    actions = view._get_menu_actions(item)
+    actions = downloadview.get_menu_actions(model, item)
     texts = [action[0] for action in actions]
     assert texts == expected
 
@@ -87,7 +101,7 @@ def test_get_menu_actions(can_clear, item, expected, view, qtnetwork_manager):
     'Remove', 'Remove all finished',
 ])
 def test_remove_preserves_files_and_running_downloads(
-        action, qtnetwork_manager, model, view, config_stub, message_mock,
+        action, qtnetwork_manager, model, config_stub, message_mock,
         qtbot, qnam, tmp_path):
     """Exercise both command and context-menu handlers against real transfers."""
     config_stub.val.downloads.location.directory = str(tmp_path)
@@ -115,7 +129,7 @@ def test_remove_preserves_files_and_running_downloads(
     elif action == 'download-remove --all':
         model.download_remove(all_=True)
     else:
-        actions = dict(view._get_menu_actions(finished))
+        actions = dict(downloadview.get_menu_actions(model, finished))
         actions[action]()
 
     assert list(model) == [running]
@@ -130,11 +144,29 @@ def test_remove_preserves_files_and_running_downloads(
     assert later.read_bytes() == b'local download'
 
 
-def test_stale_remove_action(view, model, qtnetwork_manager):
+def test_stale_remove_action(model, qtnetwork_manager):
     """A menu opened on an interrupted download cannot clear it after a retry."""
     item = FakeDownload(done=True)
     qtnetwork_manager._init_item(item, auto_remove=False, suggested_filename='test.bin')
-    remove = dict(view._get_menu_actions(item))['Remove']
+    remove = dict(downloadview.get_menu_actions(model, item))['Remove']
     item.done = False
     remove()
     assert list(model) == [item]
+
+
+def test_stale_transfer_actions(model, qtnetwork_manager):
+    """An old popup cannot cancel a finished transfer or pause a removed one."""
+    item = FakeDownload(done=False, paused=False)
+    qtnetwork_manager._init_item(item, auto_remove=False, suggested_filename='test.bin')
+    actions = dict(downloadview.get_menu_actions(model, item))
+    actions['Pause']()
+    assert item.paused
+    dict(downloadview.get_menu_actions(model, item))['Resume']()
+    assert not item.paused
+    item.done = True
+    actions['Cancel']()
+    assert list(model) == [item]
+    item.remove()
+    item.done = False
+    actions['Pause']()
+    assert not item.paused

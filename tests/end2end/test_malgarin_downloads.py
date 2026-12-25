@@ -10,7 +10,7 @@ import pytest
 
 @pytest.mark.qtwebkit_skip
 def test_mixed_content_downloads(quteproc, server, ssl_server, tmp_path):
-    quteproc.set_setting('downloads.location.prompt', 'false')
+    quteproc.set_setting('downloads.location.prompt', 'true')
     quteproc.set_setting('downloads.location.directory', str(tmp_path))
     quteproc.set_setting('downloads.remove_finished', '-1')
     quteproc.set_setting('content.tls.certificate_errors', 'load-insecurely')
@@ -32,6 +32,8 @@ def test_mixed_content_downloads(quteproc, server, ssl_server, tmp_path):
         quteproc.mark_expected(category='message', loglevel=logging.ERROR,
                                message='Download error: Aborting insecure download *')
         assert not list(tmp_path.iterdir())
+        assert not any(line.category == 'prompt' and line.message.startswith('Asking question ')
+                       and 'Save file to:' in line.message for line in quteproc._data)
 
     # QtNetwork knows the destination before making a request, even with an
     # explicit filename or a hint which bypasses the location prompt.
@@ -47,6 +49,7 @@ def test_mixed_content_downloads(quteproc, server, ssl_server, tmp_path):
     # WebEngine identifies a download only after receiving the response.
     quteproc.send_cmd(':click-element id download')
     expect_block()
+    quteproc.set_setting('downloads.location.prompt', 'false')
     quteproc.set_setting('content.pdfjs', 'true')
     point_link_at('data/misc/test.pdf')
     quteproc.send_cmd(':click-element id download')

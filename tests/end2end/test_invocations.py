@@ -1167,6 +1167,23 @@ def test_malgarin_context_menu(server, run_malgarin):
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
 @pytest.mark.parametrize('name, marker', [
+    ('save_download', 'Save downloads: completion, rename, external picker, folder memory and overwrite'),
+    ('transfers', 'Transfers: library, filters, previews, actions, layouts and fullscreen'),
+    ('pdf_download', 'PDF: one fetch, native recovery, local Save, setup, CSP viewer, site rules'),
+    ('download_lifecycle', 'Downloads: pause, resume, cancel, timers, private rows and window ownership'),
+], ids=['save', 'transfers', 'pdf', 'lifecycle'])
+def test_malgarin_downloads(run_malgarin, server, name, marker):
+    probe = Path(__file__).resolve().parent / 'data' / f'{name}_probe.py'
+    report = run_malgarin('about:blank', f':config-source "{probe}"',
+                          extra_env={'MALGARIN_TEST_ORIGIN': f'http://localhost:{server.port}'})
+    assert marker in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+@pytest.mark.parametrize('name, marker', [
     ('controls', 'Controls: tooltip, confirmations, cancellation, focus and native fallback'),
     ('quickmark_forms', 'Quickmark forms: save, keep, replace, stale and removed'),
     ('notifications', 'MALGARIN_NOTIFICATIONS_OK'),

@@ -740,5 +740,5 @@ Feature: Downloading things from a website.
         And I run :click-element id button
         And I wait for "Asking question *" in the log
         And I run :prompt-fileselect-external
-        Then the error "Can only launch external fileselect for FilenamePrompt, not LineEditPrompt" should be shown
+        Then the error "The external folder picker requires a filename prompt." should be shown
         And I run :mode-leave

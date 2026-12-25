@@ -238,7 +238,7 @@ class PromptContainer(QWidget):
 
     """Container for prompts to be shown above the statusbar.
 
-    This is a per-window object, however each window shows the same prompt.
+    Each window shows the same question unless it belongs to one window.
 
     Attributes:
         _layout: The layout used to show prompts in.
@@ -336,6 +336,11 @@ class PromptContainer(QWidget):
         Args:
             question: A Question object or None.
         """
+        if question is not None and question.win_id is not None and question.win_id != self._win_id:
+            question = None
+        if question is None and self._prompt is None:
+            return
+
         item = qtutils.add_optional(self._layout.takeAt(0))
         if item is None:
             widget = None
@@ -350,10 +355,13 @@ class PromptContainer(QWidget):
             self._prompt = None
             self.release_focus.emit()
             self.hide()
-            return
-        elif widget is not None:
-            # Leave focus on the retiring prompt until release_focus above.
+
+        if widget is not None:
+            # Release focus before hiding the retiring prompt. A blocking
+            # follow-up can show the container again before deferred deletion.
             widget.hide()
+        if question is None:
+            return
 
         classes = {
             usertypes.PromptMode.yesno: YesNoPrompt,
@@ -496,7 +504,12 @@ class PromptContainer(QWidget):
         else:
             sel = False
             target = 'clipboard'
-        url_str = urlutils.get_url_yank_text(QUrl(question.url), pretty=False)
+        if question.confirmation == 'overwrite':
+            # The download managers append a raw path, not an encoded URL.
+            url = QUrl.fromLocalFile(question.url.removeprefix('file://'))
+        else:
+            url = QUrl(question.url)
+        url_str = urlutils.get_url_yank_text(url, pretty=False)
         utils.set_clipboard(url_str, sel)
         message.info("Yanked to {}: {}".format(target, url_str))
 
@@ -511,19 +524,25 @@ class PromptContainer(QWidget):
         """
         assert self._prompt is not None
         if not isinstance(self._prompt, FilenamePrompt):
-            raise cmdutils.CommandError(
-                "Can only launch external fileselect for FilenamePrompt, "
-                f"not {self._prompt.__class__.__name__}"
-            )
+            raise cmdutils.CommandError('The external folder picker requires a filename prompt.')
         # XXX to avoid current cyclic import
         from qutebrowser.browser import shared
+        current = self._prompt
         folders = shared.choose_file(shared.FileSelectionMode.folder)
+        # The external command spins an event loop. Never answer a different
+        # question if the download was cancelled or the prompt was replaced.
+        if self._prompt is not current:
+            return
         if not folders:
             message.info("No folder chosen.")
             return
         # choose_file already checks that this is max one folder
         assert len(folders) == 1
-        self.prompt_accept(folders[0])
+        folder = folders[0]
+        if not os.path.isabs(folder):
+            folder = os.path.join(os.getcwd(), folder)
+        # Preserve directory intent even if it disappears after validation.
+        self.prompt_accept(os.path.join(folder, ''))
 
 
 class LineEdit(QLineEdit):

@@ -4148,6 +4148,7 @@ bindings.default:
       ",fl": space-unfile
       ",fu": space-unpin
       ",b": open -t qute://bookmarks/
+      ",d": download-toggle
       ",h": open -t qute://history/
       ",m": malgarin-theme
       ",s": theme dark

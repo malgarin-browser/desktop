@@ -1392,7 +1392,7 @@ class CommandDispatcher:
                                             "page as mhtml.")
             url = QUrl.fromUserInput(url)
             urlutils.raise_cmdexc_if_invalid(url)
-            download_manager.get(url, target=target, origin=tab.url())
+            download_manager.get(url, target=target, origin=tab.url(), win_id=self._win_id)
         elif mhtml_:
             if tab.backend == usertypes.Backend.QtWebEngine:
                 webengine_download_manager = objreg.get(
@@ -1413,6 +1413,7 @@ class CommandDispatcher:
 
             download_manager.get(
                 url,
+                win_id=self._win_id,
                 origin=url,
                 qnam=qnam,
                 target=target,

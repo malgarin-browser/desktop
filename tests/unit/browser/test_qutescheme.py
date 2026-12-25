@@ -9,7 +9,7 @@ import time
 import logging
 
 import py.path
-from qutebrowser.qt.core import QUrl, QUrlQuery
+from qutebrowser.qt.core import QUrl
 import pytest
 
 from qutebrowser.browser import qutescheme, pdfjs, downloads
@@ -239,7 +239,7 @@ class TestPDFJSHandler:
     def download_tmpdir(self):
         tdir = downloads.temp_download_manager.get_tmpdir()
         yield py.path.local(tdir.name)
-        tdir.cleanup()
+        downloads.temp_download_manager.cleanup()
 
     def test_existing_resource(self):
         """Test with a resource that exists."""
@@ -256,10 +256,10 @@ class TestPDFJSHandler:
         expected = 'pdfjs resource requested but not found: /no/file.html'
         assert caplog.messages == [expected]
 
-    def test_viewer_page(self, data_tmpdir):
+    def test_viewer_page(self, data_tmpdir, download_tmpdir):
         """Load the /web/viewer.html page."""
         filename = 'foobar.pdf'
-        path = qutescheme._pdf_path(filename)
+        path = download_tmpdir / filename
 
         # Make sure that the file exists otherwise the handler will attempt to
         # redirect to source (it's not necessary to make sure that it's valid
@@ -298,14 +298,31 @@ class TestPDFJSHandler:
         with pytest.raises(qutescheme.UrlInvalidError):
             qutescheme.data_for_url(QUrl('qute://pdfjs/file'))
 
-    @pytest.mark.parametrize('sep', ['/', os.sep])
-    def test_file_pathsep(self, sep):
-        url = QUrl('qute://pdfjs/file')
-        query = QUrlQuery()
-        query.addQueryItem('filename', 'foo{}bar'.format(sep))
-        url.setQuery(query)
+    @pytest.mark.parametrize('route', ['file', 'web/viewer.html'])
+    @pytest.mark.parametrize('name', [
+        '../outside', '..%2Foutside', '..%5Coutside', '%00', '.', '..', 'a&filename=b',
+    ])
+    def test_unsafe_filename(self, route, name):
+        url = QUrl(f'qute://pdfjs/{route}?filename={name}')
         with pytest.raises(qutescheme.RequestDeniedError):
             qutescheme.data_for_url(url)
+
+    @pytest.mark.parametrize('route', ['file', 'web/viewer.html'])
+    def test_symlink(self, download_tmpdir, route):
+        target = download_tmpdir / 'document.pdf'
+        target.write_binary(b'%PDF-1.7')
+        (download_tmpdir / 'link.pdf').mksymlinkto(target)
+        with pytest.raises(qutescheme.SchemeOSError):
+            qutescheme.data_for_url(QUrl(f'qute://pdfjs/{route}?filename=link.pdf'))
+
+    def test_encoded_name(self, data_tmpdir, download_tmpdir):
+        filename = 'A&B #1 = 100%20.pdf'
+        (download_tmpdir / filename).write_binary(b'%PDF-1.7')
+        url = pdfjs.get_main_url(filename, QUrl('https://example.org/source'))
+        # A misdecoded name would redirect to source, downloading it again.
+        assert b'PDF.js' in qutescheme.data_for_url(url)[1]
+        url.setPath('/file')
+        assert qutescheme.data_for_url(url)[1] == b'%PDF-1.7'
 
 
 class TestQuteConfigdiff:

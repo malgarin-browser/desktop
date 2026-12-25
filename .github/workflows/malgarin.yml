@@ -120,6 +120,9 @@ jobs:
           tests/unit/test_malgarin_shortcuts.py
           tests/unit/test_malgarin_permissions.py
           tests/end2end/test_malgarin_downloads.py
+          tests/end2end/test_invocations.py::test_malgarin_downloads
+          tests/unit/browser/test_pdfjs.py
+          tests/unit/browser/test_qutescheme.py::TestPDFJSHandler
           tests/unit/browser/test_downloads.py
           tests/unit/browser/test_downloadview.py
           tests/unit/test_orbit_registry.py

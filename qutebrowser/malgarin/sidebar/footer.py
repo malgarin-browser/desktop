@@ -2,12 +2,12 @@
 
 """Stationary bookmarks and live download controls beneath the scrolling body."""
 
-from qutebrowser.qt.core import QPoint, QRect, QRectF, Qt, QTimer, QUrl, pyqtSlot
-from qutebrowser.qt.gui import QColor, QDesktopServices, QPainter, QPen
+from qutebrowser.qt.core import QRect, QRectF, Qt, QTimer, pyqtSlot
+from qutebrowser.qt.gui import QColor, QPainter, QPen
 
 from qutebrowser.malgarin import icons, typography
 from .labels import tint
-from .section_widgets import _ControlBand, _SpaceMenu, _StationButton
+from .section_widgets import _ControlBand, _StationButton
 
 
 class _FooterButton(_StationButton):
@@ -33,8 +33,8 @@ class _DownloadsButton(_FooterButton):
     """Track the window's own download model even while its native view is hidden."""
 
     def __init__(self, stations, parent):
-        super().__init__(stations, parent, glyph='download-simple', name='Downloads')
-        self.clicked.connect(self._toggle)
+        super().__init__(stations, parent, glyph='download-simple', name='Downloads',
+                         command='download-toggle')
         model = stations.strip.window()._download_model
         self._active = {item for item in model if not item.done}
         self._percent = None
@@ -53,26 +53,6 @@ class _DownloadsButton(_FooterButton):
         model.rowsAboutToBeRemoved.connect(self._remove)
         model.dataChanged.connect(self._sync)
         self._sync()
-
-    def _toggle(self):
-        window = self.window()
-        view = window._downloadview
-        if window._download_model:
-            view.setVisible(view.isHidden())
-            return
-        # The built-in view has zero height with no transfers. Keep it ready
-        # for the next one and offer the same directory as the save prompt.
-        menu = _SpaceMenu(window)
-        menu.setAccessibleName('Downloads')
-        menu.addAction('No downloads').setEnabled(False)
-        menu.addAction('Open downloads folder', self._open_folder)
-        window._download_model.rowsInserted.connect(menu.close)
-        menu.popup(self.mapToGlobal(QPoint(0, -menu.sizeHint().height())))
-
-    @staticmethod
-    def _open_folder():
-        from qutebrowser.browser import downloads
-        QDesktopServices.openUrl(QUrl.fromLocalFile(downloads.download_dir()))
 
     def _insert(self, parent, first, last):
         model = self.sender()

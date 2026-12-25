@@ -8,6 +8,19 @@ from qutebrowser.qt.gui import QColor, QLinearGradient, QPainter, QPainterPath, 
 ALIGN_LEFT = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
 
 
+def draw_ghost(field, suffix, ink):
+    """Paint a completion after the native caret without editing the field."""
+    if (not suffix or not field.hasFocus() or field.hasSelectedText()
+            or field.inputMethodQuery(Qt.InputMethodQuery.ImTextAfterCursor)):
+        return
+    room = field.rect().adjusted(field.cursorRect().center().x() + 2, 0, -2, 0)
+    if room.width() > 0:
+        p = QPainter(field)
+        p.setPen(QColor(ink.quiet))
+        p.drawText(room, ALIGN_LEFT, field.fontMetrics().elidedText(suffix, Qt.TextElideMode.ElideRight, room.width()))
+        p.end()
+
+
 def draw_frame(p, rect, ink, radius=20, *, outline=True):
     bounds = QRectF(rect).adjusted(.5, .5, -.5, -.5)
     face = QLinearGradient(bounds.topLeft(), bounds.bottomLeft())

@@ -204,6 +204,15 @@ class MalgarinWindow(QObject):
             return
         self.navigate('tabs')
 
+    @cmdutils.register(instance='malgarin-window', scope='window',
+                       modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
+    def download_toggle(self) -> None:
+        """Show or hide downloads in this window."""
+        view = self._window._downloadview
+        if not view.is_open:
+            self._prepare_overlay()
+        view.toggle()
+
     def _prepare_overlay(self) -> None:
         """Release the window's previous keyboard handler before opening another overlay."""
         from qutebrowser.malgarin.glance import Glance
@@ -213,6 +222,7 @@ class MalgarinWindow(QObject):
             raise cmdutils.CommandError('This window is closing.')
         if self._modes.mode == KeyMode.command:
             self._modes.mode_leave()
+        self._window._downloadview.dismiss()
         if self._modes.overlay_handler is None:
             return
         for menu in self._window.findChildren(appearance.AppearanceMenu):

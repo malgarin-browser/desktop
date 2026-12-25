@@ -21,6 +21,10 @@ def create(question, win_id):
     elif question.quickmark is not None:
         from .quickmarks import ReplaceMark, SaveMark
         panel = ReplaceMark if question.quickmark[0] else SaveMark
+    elif question.mode == usertypes.PromptMode.download and question.suggested_filename is not None:
+        from ..downloads.save import SaveDownload as panel
+    elif question.mode == usertypes.PromptMode.yesno and question.confirmation == 'overwrite':
+        from ..downloads.overwrite import Overwrite as panel
     elif question.confirmation is not None and question.mode == usertypes.PromptMode.yesno:
         from . import confirmations
         panel = {

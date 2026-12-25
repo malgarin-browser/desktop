@@ -411,6 +411,8 @@ class Question(QObject):
         self.certificate_error: Optional[int] = None
         self.confirmation: Optional[str] = None
         self.quickmark: Optional[tuple[str, str]] = None
+        self.suggested_filename: Optional[str] = None
+        self.win_id: Optional[int] = None
         self.answer: Union[str, bool, None] = None
         self.is_aborted = False
         self._completed = False
