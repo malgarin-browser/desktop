@@ -4,6 +4,7 @@
 
 import os
 from pathlib import Path
+import stat
 import tempfile
 
 from qutebrowser.qt.core import QObject, QThreadPool, pyqtSignal
@@ -71,6 +72,14 @@ def _destination(registry, profile) -> Path:
                  'config/quickmarks', 'data/sessions'):
         if (root / item).is_symlink():
             raise ValueError(f'Cannot import through a link: {item}.')
+    # StateConfig writes in place rather than replacing its file atomically.
+    try:
+        state = (root / 'data/state').lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        if not stat.S_ISREG(state.st_mode) or state.st_nlink != 1:
+            raise ValueError('Cannot import through a linked or special state file.')
     return root
 
 
@@ -78,10 +87,12 @@ def apply(registry, profile, workspace: sources.Workspace) -> tuple[str, list[st
     root = _destination(registry, profile)
     warnings = workspace.warnings
     settings = keys = 0
-    if config.instance.yaml_loaded:
+    if config.instance.yaml_loaded and not config.instance.yaml_load_failed:
         settings, keys = preferences.apply(workspace.autoconfig, workspace.legacy, warnings)
         if settings or keys:
-            objreg.get('save-manager').save('yaml-config', explicit=True)
+            manager = objreg.get('save-manager')
+            manager.save('yaml-config', explicit=True)
+            manager.save('state-config', force=True)
     elif workspace.autoconfig or workspace.legacy:
         warnings.append('Skipped settings: this profile did not load autoconfig.yml.')
     marks = _merge_marks('bookmark-manager', workspace.bookmarks)

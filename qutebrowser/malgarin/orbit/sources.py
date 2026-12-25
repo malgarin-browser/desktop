@@ -11,11 +11,12 @@ import stat
 import yaml
 
 from qutebrowser.qt.core import QStandardPaths, QUrl
+from qutebrowser.malgarin.pages.addresses import native_kind
 from qutebrowser.utils import utils
 
 
 _MIB = 1024 * 1024
-_PAGES = {'start', 'bookmarks', 'history', 'help', 'bindings', 'settings', 'tabs', 'downloads'}
+_PAGES = {'bindings', 'tabs', 'downloads'}
 
 
 def address(value: object) -> str:
@@ -28,7 +29,9 @@ def address(value: object) -> str:
     if (url.scheme() in ('http', 'https') and url.host() or
             url.isLocalFile() and not url.host() and url.path().startswith('/') or
             value == 'about:blank' or
-            url.scheme() == 'qute' and url.host() in _PAGES and url.path() in ('', '/') and not url.hasQuery()):
+            native_kind(url) in ('start', 'bookmarks', 'history', 'settings', 'help') or
+            url.scheme() == 'qute' and url.authority() in _PAGES and
+            url.path() in ('', '/') and not url.hasQuery()):
         return url.toString(QUrl.ComponentFormattingOption.FullyEncoded)
     raise ValueError('Unsupported address.')
 
@@ -156,12 +159,22 @@ class Workspace:
     def read(self, directory: str, destination: Path) -> None:
         config, data = _folders(directory, destination)
         self.autoconfig = self._read(config / 'autoconfig.yml', _yaml, _MIB)
-        self.legacy = self._read(data / 'malgarin-settings.json', json.loads, _MIB)
-        theme = self._read(data / 'malgarin-theme', str.strip, 32)
+
+        # Mirror the original namespace upgrade without renaming files or
+        # reviving stale copies after a completed upgrade and a later reset.
+        def profile_file(suffix):
+            current = data / ('malgarin-' + suffix)
+            if os.path.lexists(current) or os.path.lexists(data / 'malgarin-profile-v1'):
+                return current
+            return data / ('aurora-' + suffix)
+
+        self.legacy = self._read(profile_file('settings.json'), json.loads, _MIB)
+        theme = self._read(profile_file('theme'), str.strip, 32)
         if theme in ('light', 'dark'):
             if self.legacy is None:
                 self.legacy = {'version': 1, 'values': {}}
-            if isinstance(self.legacy, dict) and isinstance(self.legacy.get('values'), dict):
+            if (isinstance(self.legacy, dict) and isinstance(self.legacy.get('values'), dict)
+                    and 'aurora.appearance' not in self.legacy['values']):
                 self.legacy['values'].setdefault('malgarin.appearance', theme)
         for quick, path in ((False, config / 'bookmarks/urls'), (True, config / 'quickmarks')):
             text = self._read(path, str, 4 * _MIB)

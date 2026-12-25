@@ -100,16 +100,17 @@ def test_routing(profiles, origin):
         send('--profile', 'work', '--target', 'private-window', 'about:blank')
         assert work()['private']
         send('--profile', 'work')
-        send('--profile', 'work', '--untrusted-args', f'{origin}/inbox?a=1&b=2')
+        address = '/inbox?q=a%20b&x=1%26two;;:quit'
+        send('--profile', 'work', '--untrusted-args', origin + address)
         assert work() == {'window': 0, 'private': False, 'windows': 2, 'tabs': 2,
-                          'page': '/inbox?a=1&b=2 orbit=work', 'marks': {f'{origin}/work': 'work'}}
+                          'page': address + ' orbit=work', 'marks': {f'{origin}/work': 'work'}}
 
         # Desktop URL handling follows the default, not the last profile launched.
         send('--untrusted-args', f'{origin}/news')
         assert home() == {'window': 0, 'private': False, 'windows': 1, 'tabs': 2,
                           'page': '/news orbit=home', 'marks': {f'{origin}/home': 'home'}}
         send('--profile', 'work', ':orbit-open home')
-        assert home()['page'] == '/inbox?a=1&b=2 orbit=home'
+        assert home()['page'] == address + ' orbit=home'
 
         # Only a private window remains. Activation must create a regular one.
         send('--profile', 'work', ':close')
@@ -250,8 +251,9 @@ def test_workspace_import(profiles, tmp_path):
     (config / 'quickmarks').write_text('docs https://example.org/doc\n', encoding='utf-8')
     (config / 'autoconfig.yml').write_text(
         'config_version: 2\nsettings:\n  zoom.default:\n    global: 125%\n', encoding='utf-8')
-    keys = {'normal': {'<Ctrl+Alt+y>': ['malgarin-layout', '']}}
-    values = {'malgarin.tab_bar': 'top', 'malgarin.sleep_minutes': '60', 'malgarin.shortcuts': json.dumps(keys)}
+    keys = {'normal': {'<Ctrl+Alt+y>': ['aurora-layout', ''], '<Ctrl+Alt+h>': ['aurora-help', '']}}
+    values = {'malgarin.tab_bar': 'top', 'malgarin.sleep_minutes': '60',
+              'aurora.find_keep_open': 'true', 'aurora.shortcuts': json.dumps(keys)}
     (data / 'malgarin-settings.json').write_text(json.dumps({'version': 1, 'values': values}), encoding='utf-8')
     (data / 'malgarin-theme').write_text('light\n', encoding='utf-8')
     tabs = []
@@ -311,14 +313,32 @@ def test_invalid_profile(profiles, args):
     assert b'error:' in result.stderr or b'aborting' in result.stderr
 
 
+def test_switching(profiles, monkeypatch, tmp_path):
+    """Exercise the actual launcher, live status and fallback socket with a deep data home."""
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path / ('deep-' * 18)))
+    registry = Registry()
+    registry.save(None, name='Lab Notebook', shortcut='notes', planet='mars', make_default=False)
+    probe = PROBE.with_name('orbit_switch_probe.py')
+    args = [LAUNCHER, '--no-err-windows', '--profile', 'main', *testutils.SOFTWARE_RENDERING_ARGS,
+            'about:blank', f':config-source "{probe}"']
+    result = subprocess.run(args, check=True, stdout=subprocess.PIPE, text=True, timeout=40)
+    assert 'Orbit: switching passed' in result.stdout.splitlines()
+    assert registry.load().lookup('lab').name == 'Replacement'
+    assert not list(registry.root.glob('.veto-*'))
+
+
 def test_remove_from_picker(profiles):
+    current = profiles.basedir('home')
+    folders = set(profiles.root.iterdir())
     base = Path(profiles.basedir('work'))
     bookmarks = base / 'config/bookmarks/urls'
     bookmarks.parent.mkdir(parents=True)
     bookmarks.write_text('https://example.org/ Saved\n', encoding='utf-8')
     probe = PROBE.with_name('orbit_picker_probe.py')
-    send(*testutils.SOFTWARE_RENDERING_ARGS, 'about:blank', ':orbit', f':config-source "{probe}"')
+    send(*testutils.SOFTWARE_RENDERING_ARGS, '--set', 'malgarin.tab_bar', 'top',
+         'about:blank', ':orbit', f':config-source "{probe}"')
     snapshot = profiles.load()
-    assert [p.shortcut for p in snapshot.profiles] == ['main', 'home']
-    assert snapshot.default == 'home'
+    assert [p.shortcut for p in snapshot.profiles] == ['main', 'notes']
+    assert snapshot.default == 'notes' and profiles.basedir('notes') == current
+    assert set(profiles.root.iterdir()) == folders
     assert bookmarks.read_text(encoding='utf-8') == 'https://example.org/ Saved\n'

@@ -21,14 +21,48 @@ def select_profile(args: argparse.Namespace) -> None:
     args.basedir = Registry().basedir(args.profile)
 
 
-def launch(registry: Registry, profile: Profile | str, *, url: QUrl | None = None) -> None:
+def _activate(basedir: str | None) -> bool:
+    """Wake a listening regular window without blocking the UI or sending an address."""
+    import json
+    import os
+    import socket
+    import stat
+
+    from qutebrowser.malgarin.orbit.listing import socket_path
+    from qutebrowser.misc import ipc
+
+    path = socket_path(basedir)
+    if path is None:
+        return False
+    try:
+        info = path.lstat()
+        if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
+            raise ValueError('Invalid Malgarin profile socket.')
+        # An explicit tab target raises the regular window without switching to Home.
+        request = {'args': [], 'target_arg': 'tab', 'protocol_version': ipc.PROTOCOL_VERSION}
+        data = (json.dumps(request) + '\n').encode('ascii')
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_NONBLOCK) as client:
+            client.connect(str(path))
+            return client.send(data) == len(data)
+    except (FileNotFoundError, ConnectionRefusedError, ConnectionResetError, BrokenPipeError, BlockingIOError):
+        # Normal startup arbitrates absent, stale and busy endpoints.
+        return False
+
+
+def launch(registry: Registry, profile: Profile | str, *, private: bool = False, url: QUrl | None = None) -> None:
     """Pass the resolved directory, not a shortcut another window could reassign."""
     from qutebrowser.misc import objects
     from qutebrowser.qt.core import QProcess
 
     basedir = registry.basedir(profile)
-    if url is not None and basedir == objects.args.basedir:
-        raise ValueError('Choose a different profile for this page.')
+    current = objects.args.basedir
+    if basedir == current or (basedir and current and Path(current).resolve() == Path(basedir)):
+        if url is not None:
+            raise ValueError('Choose a different profile for this page.')
+        if not private:
+            return
+    if url is None and _activate(basedir):
+        return
 
     # Main has no basedir; it must not follow a newly selected default.
     args = ['--profile', 'main'] if basedir is None else ['--basedir', basedir]

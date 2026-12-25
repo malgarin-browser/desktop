@@ -244,6 +244,18 @@ class MalgarinWindow(QObject):
         else:
             Navigation(self._window, scope, edit=edit, tab=tab, home=home)
 
+    def _orbit_page(self):
+        from qutebrowser.malgarin.orbit.ui.page import Orbit
+
+        for page in self._window.findChildren(Orbit):
+            if not page.isHidden():
+                return page
+        self._prepare_overlay()
+        try:
+            return Orbit(self._window, self.profile)
+        except (OSError, ValueError) as error:
+            raise cmdutils.CommandError(str(error)) from error
+
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
     @cmdutils.argument('shortcut', completion=launcher.complete)
@@ -253,17 +265,11 @@ class MalgarinWindow(QObject):
         Args:
             shortcut: Profile to open, e.g. `main`. Omit to manage profiles.
         """
-        registry = self.profile.orbit
+        if not shortcut:
+            self._orbit_page()
+            return
         try:
-            if shortcut:
-                launcher.launch(registry, shortcut)
-            else:
-                from qutebrowser.malgarin.orbit.ui.page import Orbit
-                if self._window.findChild(Orbit) is not None:
-                    return
-                if self._modes.mode == KeyMode.command:
-                    self._modes.mode_leave()
-                Orbit(self._window, registry, lambda profile: launcher.launch(registry, profile))
+            launcher.launch(self.profile.orbit, shortcut, private=self._window.is_private)
         except (OSError, ValueError) as error:
             raise cmdutils.CommandError(str(error)) from error
 
@@ -279,9 +285,7 @@ class MalgarinWindow(QObject):
             directory: Old profile folder containing `config/` and `data/`.
                 Omit for qutebrowser's standard Linux folders.
         """
-        from qutebrowser.malgarin.orbit.ui.page import Orbit
-        self.orbit()
-        self._window.findChild(Orbit).import_workspace(directory)
+        self._orbit_page().import_workspace(directory)
 
     @cmdutils.register(instance='malgarin-window', scope='window')
     @cmdutils.argument('shortcut', completion=launcher.other_profiles)
@@ -296,7 +300,7 @@ class MalgarinWindow(QObject):
         tab = self._tabs.widget.currentWidget()
         if tab is None:
             raise cmdutils.CommandError('No current tab.')
-        url = tab.url()
+        url = tab_url(tab)
         if not url.isValid() or url.scheme() not in ('http', 'https') or not url.host() or url.userInfo():
             raise cmdutils.CommandError('Choose a web page without embedded credentials.')
         registry = self.profile.orbit

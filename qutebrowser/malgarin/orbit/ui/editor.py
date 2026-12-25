@@ -115,6 +115,12 @@ class Editor(QWidget):
         if self.previous is None and not self.shortcut.isModified():
             self.shortcut.setText(re.sub('[^a-z0-9]+', '-', text.lower()).strip('-')[:32])
 
+    def preparing(self, busy: bool) -> None:
+        """Keep Cancel and Escape available while the new profile is staged."""
+        self.title.setText('Preparing profile…' if busy else 'New profile')
+        for control in (self.name, self.shortcut, self.default, self.save, *self.choices.buttons()):
+            control.setEnabled(not busy)
+
     def _preview(self) -> None:
         self.preview.display(self.name.text().strip() or 'New profile', self.shortcut.text(), self.planet)
 

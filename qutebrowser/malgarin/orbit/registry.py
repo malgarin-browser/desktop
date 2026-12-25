@@ -4,7 +4,7 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager, suppress
+from contextlib import ExitStack, contextmanager, suppress
 from dataclasses import dataclass
 import fcntl
 import json
@@ -12,7 +12,9 @@ import os
 from pathlib import Path
 import re
 import stat
+from tempfile import TemporaryDirectory
 from typing import Iterator
+from weakref import finalize
 
 
 PLANETS = ('earth', 'mars', 'saturn', 'neptune', 'violet', 'pearl', 'jupiter', 'jade')
@@ -157,7 +159,7 @@ def _publish(fd: int, snapshot: Snapshot) -> Snapshot:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(tmp, _INDEX, src_dir_fd=fd, dst_dir_fd=fd)
-    except OSError:
+    except (OSError, ValueError):
         os.unlink(tmp, dir_fd=fd)
         raise
     return snapshot
@@ -210,26 +212,27 @@ class Registry:
             profile = snapshot.lookup(snapshot.default if selection is None else selection)
         return str(self.root / profile.directory) if profile.directory else None
 
+    def prepare(self, *, name: str, shortcut: str, planet: str, make_default: bool) -> NewProfile:
+        """Validate a new identity now, without compiling lists or publishing it."""
+        profile = Profile(shortcut, name.strip() if isinstance(name, str) else name,
+                          os.urandom(8).hex(), planet)
+        return NewProfile(self, profile, make_default)
+
     def save(self, previous: Profile | None, *, name: str, shortcut: str, planet: str,
              make_default: bool) -> Snapshot:
+        if previous is None:
+            draft = self.prepare(name=name, shortcut=shortcut, planet=planet, make_default=make_default)
+            try:
+                draft.prepare()
+                return draft.publish()
+            finally:
+                draft.discard()
         with self._open(write=True) as fd:
             snapshot = _read(fd)
-            if previous is not None:
-                snapshot.require(previous)
-            directory = previous.directory if previous else os.urandom(8).hex()
-            profile = Profile(shortcut, name.strip() if isinstance(name, str) else name, directory, planet)
-            default = snapshot.default
-            if make_default or (previous is not None and previous.shortcut == default):
-                default = shortcut
-            if previous is None:
-                updated = Snapshot((*snapshot.profiles, profile), default)
-                # Reserve exclusively: a removed shortcut can still have a live browser session.
-                os.mkdir(directory, mode=0o700, dir_fd=fd)
-                try:
-                    return _publish(fd, updated)
-                except OSError:
-                    os.rmdir(directory, dir_fd=fd)
-                    raise
+            snapshot.require(previous)
+            profile = Profile(shortcut, name.strip() if isinstance(name, str) else name,
+                              previous.directory, planet)
+            default = shortcut if make_default or previous.shortcut == snapshot.default else snapshot.default
             if previous == profile and default == snapshot.default:
                 return snapshot
             profiles = tuple(profile if p == previous else p for p in snapshot.profiles)
@@ -253,3 +256,76 @@ class Registry:
                 raise ValueError('Choose a different default before removing this profile.')
             profiles = tuple(p for p in snapshot.profiles if p != profile)
             return _publish(fd, Snapshot(profiles, snapshot.default))
+
+
+class NewProfile:
+
+    """Prepare offline in a worker. Only the picker can decide to commit."""
+
+    def __init__(self, registry: Registry, profile: Profile, make_default: bool) -> None:
+        self.registry = registry
+        self.profile = profile
+        self.make_default = make_default
+        self.seeded = False
+        self._prepared = False
+        self._resources = ExitStack()
+        self._cleanup = finalize(self, self._resources.close)
+        with registry._open(write=True) as fd:
+            self._updated(_read(fd))
+            # Open, don't dup: a shared file description would keep the flock
+            # while a worker builds the matcher, blocking other picker windows.
+            self._root = os.open('.', _DIRECTORY_FLAGS, dir_fd=fd)
+            self._resources.callback(os.close, self._root)
+
+    def _updated(self, snapshot: Snapshot) -> Snapshot:
+        default = self.profile.shortcut if self.make_default else snapshot.default
+        return Snapshot((*snapshot.profiles, self.profile), default)
+
+    def prepare(self) -> None:
+        from . import seeding
+
+        if self._prepared or not self._cleanup.alive:
+            raise ValueError('This profile is no longer awaiting preparation.')
+        stage = None
+        try:
+            stage = TemporaryDirectory(prefix='.veto-', dir=f'/proc/self/fd/{self._root}')
+            self._stage = Path(stage.name)
+            self.seeded = seeding.seed(self._stage)
+        except (OSError, ValueError):
+            # Never promote a partially written database, manifest or cache.
+            self.seeded = False
+        if stage is not None:
+            if self.seeded:
+                self._resources.callback(stage.cleanup)
+            else:
+                stage.cleanup()  # Remove a partial installation off the GUI thread.
+        self._prepared = True
+
+    def publish(self) -> Snapshot:
+        if not self._prepared or not self._cleanup.alive:
+            raise ValueError('No prepared profile to publish.')
+        with self.registry._open(write=True) as fd:
+            if not os.path.samestat(os.fstat(self._root), os.fstat(fd)):
+                raise ValueError('Profile root changed. Reopen Orbit and try again.')
+            updated = self._updated(_read(fd))
+            directory = self.profile.directory
+            # Reserve exclusively: a removed shortcut can still have a live browser session.
+            os.mkdir(directory, mode=0o700, dir_fd=fd)
+            moved = False
+            try:
+                if self.seeded:
+                    os.rename(self._stage, directory, dst_dir_fd=fd)
+                    moved = True
+                snapshot = _publish(fd, updated)
+            except (OSError, ValueError):
+                if moved:
+                    os.rename(directory, self._stage, src_dir_fd=fd)
+                else:
+                    os.rmdir(directory, dir_fd=fd)
+                raise
+        self.discard()
+        return snapshot
+
+    def discard(self) -> None:
+        """Release the stage before the pinned root, even if the picker was destroyed."""
+        self._cleanup()

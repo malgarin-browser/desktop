@@ -34,6 +34,7 @@ class Profile(QObject):
     """Share live settings across windows in the profile's main process."""
 
     interface_changed = pyqtSignal()
+    orbit_identity_changed = pyqtSignal()
 
     def __init__(self, application: 'app.Application', settings: config.ConfigContainer) -> None:
         super().__init__(application)

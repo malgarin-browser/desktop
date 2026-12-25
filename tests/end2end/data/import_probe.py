@@ -12,6 +12,7 @@ from qutebrowser.qt.widgets import QAbstractButton, QLabel, QLineEdit
 from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.config import config
 from qutebrowser.keyinput.keyutils import KeySequence
+from qutebrowser.malgarin import shortcuts
 from qutebrowser.malgarin.spaces import Spaces
 from qutebrowser.misc import quitter
 from qutebrowser.utils import objreg
@@ -47,10 +48,18 @@ def workspace():
     until(lambda: first.title() == 'Project' and second.title() == 'Notes')
 
 
+def edited_preferences():
+    assert config.val.malgarin.sleep_minutes == 15
+    assert not config.val.malgarin.find_keep_open
+    assert config.key_instance.get_command(KeySequence.parse('<Ctrl+Alt+y>'), 'normal') is None
+    assert config.key_instance.get_command(KeySequence.parse('<Ctrl+Alt+h>'), 'normal') is None
+    assert config.key_instance.get_command(KeySequence.parse('<Ctrl+Alt+u>'), 'normal') == 'malgarin-layout'
+
+
 def exercise():
     marks = objreg.get('bookmark-manager').marks
     if phase == 'retry':
-        assert config.val.malgarin.sleep_minutes == 15
+        edited_preferences()
         assert config.val.zoom.default == 125
     if phase == 'copy':
         run('orbit-import "' + os.environ['IMPORT_ROOT'] + '"')
@@ -63,6 +72,8 @@ def exercise():
         QTest.keyClick(host.windowHandle(), Qt.Key.Key_Escape)
         assert not marks and not field.isVisible()
         assert config.val.malgarin.tab_bar == 'sidebar'
+        assert not config.val.malgarin.find_keep_open
+        assert config.key_instance.get_command(KeySequence.parse('<Ctrl+Alt+h>'), 'normal') is None
     else:
         if phase == 'retry':
             field.setText(os.environ['IMPORT_ROOT'])
@@ -76,13 +87,18 @@ def exercise():
         assert config.val.malgarin.tab_bar == 'top'
         assert config.val.malgarin.appearance == 'light'
         assert config.val.zoom.default == 125
-        assert config.key_instance.get_command(KeySequence.parse('<Ctrl+Alt+y>'), 'normal') == 'malgarin-layout'
         if phase == 'copy':
+            assert config.val.malgarin.find_keep_open
+            assert config.key_instance.get_command(KeySequence.parse('<Ctrl+Alt+y>'), 'normal') == 'malgarin-layout'
+            assert config.key_instance.get_command(KeySequence.parse('<Ctrl+Alt+h>'), 'normal') == 'help -t'
             assert config.val.malgarin.sleep_minutes == 60
             click('import-open')
             config.instance.set_obj('malgarin.sleep_minutes', 15, save_yaml=True)
+            config.instance.unset('malgarin.find_keep_open', save_yaml=True)
+            shortcuts.rebind('malgarin-layout', '<Ctrl+Alt+y>', '<Ctrl+Alt+u>')
+            config.key_instance.unbind(KeySequence.parse('<Ctrl+Alt+h>'), mode='normal', save_yaml=True)
         else:
-            assert config.val.malgarin.sleep_minutes == 15
+            edited_preferences()
             click('import-back')
             click('back')
             run('session-load --temp research')

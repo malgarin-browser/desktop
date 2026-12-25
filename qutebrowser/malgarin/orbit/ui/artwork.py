@@ -11,9 +11,10 @@ from qutebrowser.qt.gui import (
     QColor, QFont, QFontDatabase, QFontMetricsF, QHideEvent, QPaintEvent,
     QPainter, QPen, QPixmap, QRadialGradient, QResizeEvent,
 )
-from qutebrowser.qt.widgets import QAbstractButton, QStyle, QWidget
+from qutebrowser.qt.widgets import QAbstractButton, QWidget
 
 from qutebrowser.malgarin import icons
+from qutebrowser.malgarin.motion import DesktopMotion
 from qutebrowser.utils import resources
 
 
@@ -35,6 +36,8 @@ def font(size: float, weight: int = 400, mono: bool = False) -> QFont:
     face.setPixelSize(round(size))
     face.setWeight(QFont.Weight(weight))
     face.setLetterSpacing(QFont.SpacingType.AbsoluteSpacing, -size * (.015 if mono else .029))
+    if not mono and hasattr(face, 'setVariableAxis'):
+        face.setVariableAxis(QFont.Tag('wght'), weight)
     return face
 
 
@@ -48,7 +51,8 @@ class Artwork:
 
     """Share the sky and planet images between the carousel and editor."""
 
-    def __init__(self) -> None:
+    def __init__(self, motion: DesktopMotion) -> None:
+        self.motion = motion
         _register_font()
         self.sky = _picture(_ASSETS + 'horizon.jpg')
         self.logo = _picture('icons/malgarin.png')
@@ -107,6 +111,7 @@ class World(QAbstractButton):
         self.art = art
         self.preview = preview
         self._layers: dict[bool, QPixmap] = {}
+        self._content: tuple | None = None
         self._angle = -51.
         self.setCheckable(True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus if preview else Qt.FocusPolicy.ClickFocus)
@@ -119,20 +124,25 @@ class World(QAbstractButton):
         self.swing.setEndValue(-51.)
         self.swing.valueChanged.connect(self._advance)
         self.toggled.connect(self._settle)
+        art.motion.changed.connect(self._settle)
 
     def display(self, name: str, shortcut: str, planet: str, *, selected: bool = True,
-                current: bool = False, default: bool = False) -> None:
+                status: str = '', default: bool = False) -> None:
         self.setChecked(selected)
+        content = name, shortcut, planet, status, default
+        if content == self._content:
+            return
+        self._content = content
         self._layers.clear()
         self.name = name
         self.shortcut = f'--profile {shortcut}'
         self.planet = planet
-        self.current = current
+        self.status = status
         self.default = default
         self.setAccessibleName(name)
         description = ['malgarin ' + self.shortcut]
-        if current:
-            description.append('Current')
+        if status:
+            description.append(status)
         if default:
             description.append('Default')
         self.setAccessibleDescription(', '.join(description))
@@ -142,8 +152,9 @@ class World(QAbstractButton):
         self.update()
 
     def animate(self) -> None:
-        if self.isVisible() and self.style().styleHint(QStyle.StyleHint.SH_Widget_Animate):
+        if self.isVisible() and self.art.motion.enabled:
             self.swing.stop()
+            self._advance(self.swing.startValue())
             self.swing.start()
 
     def _settle(self) -> None:
@@ -223,17 +234,21 @@ class World(QAbstractButton):
         mono = font(max(12, scale * 15), mono=True)
         label = font(max(12, scale * 15), 500)
         metrics = QFontMetricsF(label)
-        shortcut_width = QFontMetricsF(mono).horizontalAdvance(self.shortcut)
-        status = 'Current' if self.current else ''
+        shortcut = self.shortcut
+        mono_metrics = QFontMetricsF(mono)
+        shortcut_width = mono_metrics.horizontalAdvance(shortcut)
+        status = self.status
+        if status and metrics.horizontalAdvance(status) + 56 + shortcut_width > width:
+            shortcut = shortcut.removeprefix('--profile ')
+            shortcut_width = mono_metrics.horizontalAdvance(shortcut)
         if self.default:
-            if not status:
-                status = 'Default'
-            elif metrics.horizontalAdvance('Current · Default') + 56 + shortcut_width <= width:
-                status = 'Current · Default'
+            full = f'{status} · Default'
+            if metrics.horizontalAdvance(full) + 56 + shortcut_width <= width:
+                status = full
         tag_width = metrics.horizontalAdvance(status) + 42 if status else 0
         advance = min(max(0, width - tag_width - 14), shortcut_width)
         left = (width - advance - tag_width) / 2
-        _text(painter, QRectF(left - 2, y - 13, advance + 4, 26), self.shortcut,
+        _text(painter, QRectF(left - 2, y - 13, advance + 4, 26), shortcut,
               mono, ACCENT if self.isChecked() else MUTED)
         if not status:
             return
@@ -242,10 +257,14 @@ class World(QAbstractButton):
         painter.drawLine(QPointF(x + 12, y - 6), QPointF(x + 12, y + 6))
         if self.default:
             icons.glyph('star-fill', '#efd289').paint(painter, round(x + 21), round(y - 8), 16, 16)
-        else:
+        elif self.status == 'Current':
             painter.setPen(QPen(QColor(ACCENT), 1.5))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.drawEllipse(QPointF(x + 28, y), 6., 6.)
             painter.setBrush(QColor(ACCENT))
             painter.drawEllipse(QPointF(x + 28, y), 2., 2.)
+        else:
+            painter.setPen(QPen(QColor(MUTED), 1.3))
+            painter.setBrush(QColor(ACCENT) if self.status == 'Running' else Qt.BrushStyle.NoBrush)
+            painter.drawEllipse(QPointF(x + 28, y), 4., 4.)
         _text(painter, QRectF(x + 39, y - 13, tag_width - 36, 26), status, label, '#c6d1e1')

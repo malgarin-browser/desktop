@@ -250,7 +250,7 @@ def perform(panel, item, name):
                     window.orbit()
                 else:
                     try:
-                        launcher.launch(window.profile.orbit, item.profile)
+                        launcher.launch(window.profile.orbit, item.profile, private=panel.host.is_private)
                     except (OSError, ValueError) as exc:
                         raise cmdutils.CommandError(str(exc)) from exc
                     panel.dismiss()
