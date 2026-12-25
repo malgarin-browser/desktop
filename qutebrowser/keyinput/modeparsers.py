@@ -80,6 +80,7 @@ class NormalKeyParser(CommandKeyParser):
         self._partial_timer = usertypes.Timer(self, 'partial-match')
         self._partial_timer.setSingleShot(True)
         self._partial_timer.timeout.connect(self.clear_keystring)
+        config.instance.changed.connect(self._update_partial_timer)
         self._inhibited = False
         self._inhibited_timer = usertypes.Timer(self, 'normal-inhibited')
         self._inhibited_timer.setSingleShot(True)
@@ -100,11 +101,20 @@ class NormalKeyParser(CommandKeyParser):
         match = super().handle(e, dry_run=dry_run)
 
         if match == QKeySequence.SequenceMatch.PartialMatch and not dry_run:
-            timeout = config.val.input.partial_timeout
-            if timeout != 0:
-                self._partial_timer.setInterval(timeout)
-                self._partial_timer.start()
+            self._update_partial_timer()
         return match
+
+    @config.change_filter('input.partial_timeout')
+    def _update_partial_timer(self) -> None:
+        timeout = config.val.input.partial_timeout
+        if self._sequence and timeout:
+            self._partial_timer.start(timeout)
+        else:
+            self._partial_timer.stop()
+
+    def clear_keystring(self) -> None:
+        self._partial_timer.stop()
+        super().clear_keystring()
 
     def set_inhibited_timeout(self, timeout: int) -> None:
         """Ignore keypresses for the given duration."""
@@ -138,6 +148,7 @@ class HintKeyParser(basekeyparser.BaseKeyParser):
                  commandrunner: 'runners.CommandRunner',
                  hintmanager: hints.HintManager,
                  parent: QObject = None) -> None:
+        self._strings: Sequence[str] = ()
         super().__init__(mode=usertypes.KeyMode.hint, win_id=win_id,
                          parent=parent, supports_count=False)
         self._command_parser = CommandKeyParser(mode=usertypes.KeyMode.hint,
@@ -187,20 +198,30 @@ class HintKeyParser(basekeyparser.BaseKeyParser):
     def handle(self, e: QKeyEvent, *,
                dry_run: bool = False) -> QKeySequence.SequenceMatch:
         """Handle a new keypress and call the respective handlers."""
+        command = self._command_parser.handle(e, dry_run=True)
+        if command != QKeySequence.SequenceMatch.NoMatch:
+            if dry_run:
+                return command
+            log.keyboard.debug("Handling key via command parser")
+            # A custom hint-follow binding may itself have several keys.
+            # Keep a manual selection until its command runs or the mode ends.
+            if config.val.hints.auto_follow != 'never':
+                self.clear_keystring()
+            return self._command_parser.handle(e)
+
+        # BaseKeyParser clears the entire sequence on a non-match. Let the
+        # existing hint editor remove just the last key before that happens.
+        if e.key() == Qt.Key.Key_Backspace and (self._sequence or self._filtertext):
+            if dry_run:
+                return QKeySequence.SequenceMatch.ExactMatch
+            return self._handle_filter_key(e)
         if dry_run:
             return super().handle(e, dry_run=True)
 
-        assert not dry_run
-
-        if (self._command_parser.handle(e, dry_run=True) !=
-                QKeySequence.SequenceMatch.NoMatch):
-            log.keyboard.debug("Handling key via command parser")
-            self.clear_keystring()
-            return self._command_parser.handle(e)
-
         match = super().handle(e)
 
-        if match == QKeySequence.SequenceMatch.PartialMatch:
+        if match == QKeySequence.SequenceMatch.PartialMatch or (
+                match == QKeySequence.SequenceMatch.ExactMatch and self._sequence):
             self._last_press = LastPress.keystring
         elif match == QKeySequence.SequenceMatch.ExactMatch:
             self._last_press = LastPress.none
@@ -212,6 +233,20 @@ class HintKeyParser(basekeyparser.BaseKeyParser):
 
         return match
 
+    def _handle_result(self, info: keyutils.KeyInfo, result: basekeyparser.MatchResult) -> None:
+        if (result.match_type == QKeySequence.SequenceMatch.ExactMatch and
+                config.val.hints.auto_follow == 'never'):
+            # The label is complete, but still editable with Backspace.
+            assert result.command is not None
+            self.keystring_updated.emit(result.command)
+        else:
+            super()._handle_result(info, result)
+
+    def _read_config(self) -> None:
+        # Rebinding a command mid-hint must not discard the page's labels.
+        super()._read_config()
+        self.bindings.update({keyutils.KeySequence.parse(s): s for s in self._strings})
+
     def update_bindings(self, strings: Sequence[str],
                         preserve_filter: bool = False) -> None:
         """Update bindings when the hint strings changed.
@@ -221,11 +256,13 @@ class HintKeyParser(basekeyparser.BaseKeyParser):
             preserve_filter: Whether to keep the current value of
                              `self._filtertext`.
         """
+        self._strings = strings
         self._read_config()
-        self.bindings.update({keyutils.KeySequence.parse(s): s
-                              for s in strings})
         if not preserve_filter:
+            self._sequence = keyutils.KeySequence()
             self._filtertext = ''
+            self._last_press = LastPress.none
+            self._command_parser.clear_keystring()
 
     def execute(self, cmdstr: str, count: int = None) -> None:
         assert count is None

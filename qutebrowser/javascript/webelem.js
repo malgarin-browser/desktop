@@ -52,6 +52,22 @@ window._qutebrowser.webelem = (function() {
         };
     }
 
+    function client_rects(elem, frame) {
+        const offset = get_frame_offset(frame);
+        return Array.from(elem.getClientRects(), rect => add_offset_rect(rect, offset));
+    }
+
+    // Preserve the original elements and order, including filtered hints.
+    // Re-running find_css after a reflow would renumber or replace targets.
+    funcs.refresh_rects = (ids) => ids.map(id => {
+        const elem = elements[id];
+        if (!elem || !elem.isConnected) {
+            return [];
+        }
+        const frame = elem.ownerDocument.defaultView;
+        return client_rects(elem, frame === window ? null : frame);
+    });
+
     function serialize_elem(elem, frame = null) {
         if (!elem) {
             return null;
@@ -67,7 +83,7 @@ window._qutebrowser.webelem = (function() {
 
         const out = {
             "id": id,
-            "rects": [],  // Gets filled up later
+            "rects": client_rects(elem, frame),
             "caret_position": caret_position,
             "is_content_editable": is_content_editable,
         };
@@ -115,16 +131,6 @@ window._qutebrowser.webelem = (function() {
             attributes[attr.name] = attr.value;
         }
         out.attributes = attributes;
-
-        const client_rects = elem.getClientRects();
-        const frame_offset_rect = get_frame_offset(frame);
-
-        for (let k = 0; k < client_rects.length; ++k) {
-            const rect = client_rects[k];
-            out.rects.push(
-                add_offset_rect(rect, frame_offset_rect)
-            );
-        }
 
         // console.log(JSON.stringify(out));
 

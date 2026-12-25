@@ -39,7 +39,7 @@ class Command(misc.CommandLineEdit):
     """
 
     got_cmd = pyqtSignal([str], [str, int])
-    got_search = pyqtSignal(str, bool)  # text, reverse
+    got_search = pyqtSignal(str, bool, bool)  # text, reverse, preview
     clear_completion_selection = pyqtSignal()
     hide_completion = pyqtSignal()
     update_completion = pyqtSignal()
@@ -73,20 +73,15 @@ class Command(misc.CommandLineEdit):
         )
         self.setAttribute(Qt.WidgetAttribute.WA_MacShowFocusRect, False)
 
-    def _handle_search(self) -> bool:
-        """Check if the currently entered text is a search, and if so, run it.
-
-        Return:
-            True if a search was executed, False otherwise.
-        """
-        if self.prefix() == '/':
-            self.got_search.emit(self.text()[1:], False)
-            return True
-        elif self.prefix() == '?':
-            self.got_search.emit(self.text()[1:], True)
-            return True
-        else:
+    def _handle_search(self, *, reverse: Optional[bool] = None, preview: bool = True) -> bool:
+        """Run a page search, optionally overriding the prefix's direction."""
+        prefix = self.prefix()
+        if prefix not in ('/', '?'):
             return False
+        if reverse is None:
+            reverse = prefix == '?'
+        self.got_search.emit(self.text()[1:], reverse, preview)
+        return True
 
     def prefix(self) -> str:
         """Get the currently entered command prefix."""
@@ -190,7 +185,7 @@ class Command(misc.CommandLineEdit):
         command = self._accepted_text()
         if command is None:
             return
-        was_search = self._handle_search()
+        was_search = self._handle_search(preview=rapid)
 
         text = self.text()
         if not (self.prefix() == ':' and text[1:].startswith(' ')):

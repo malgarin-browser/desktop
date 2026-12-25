@@ -8,7 +8,7 @@ import enum
 import dataclasses
 
 from qutebrowser.qt.core import pyqtSignal, pyqtProperty, pyqtSlot, Qt, QSize, QTimer
-from qutebrowser.qt.widgets import QWidget, QHBoxLayout, QStackedLayout, QSizePolicy
+from qutebrowser.qt.widgets import QWidget, QHBoxLayout, QSizePolicy
 
 from qutebrowser.browser import browsertab
 from qutebrowser.config import config, stylesheet
@@ -131,10 +131,9 @@ class StatusBar(QWidget):
         percentage: The Percentage widget in the statusbar.
         url: The UrlText widget in the statusbar.
         prog: The Progress widget in the statusbar.
-        cmd: The Command widget in the statusbar.
+        cmd: The native editor hosted by the window's command palette.
         search_match: The SearchMatch widget in the statusbar.
         _hbox: The main QHBoxLayout.
-        _stack: The QStackedLayout with cmd/txt widgets.
         _win_id: The window ID the statusbar is associated with.
 
     Signals:
@@ -174,21 +173,13 @@ class StatusBar(QWidget):
         self._mode_icon = icons.ModeIcon(private=private)
         self._hbox.addWidget(self._mode_icon)
 
-        self._stack = QStackedLayout()
-        self._hbox.addLayout(self._stack)
-        self._stack.setContentsMargins(0, 0, 0, 0)
-
-        self.cmd = Editor(private=private, win_id=win_id)
-        self._stack.addWidget(self.cmd)
+        self.cmd = Editor(private=private, win_id=win_id, parent=self)
         objreg.register('status-command', self.cmd, scope='window',
                         window=win_id)
 
         self.txt = textbase.TextBase()
-        self._stack.addWidget(self.txt)
-
-        self.cmd.show_cmd.connect(self._show_cmd_widget)
+        self._hbox.addWidget(self.txt)
         self.cmd.hide_cmd.connect(self._hide_cmd_widget)
-        self._hide_cmd_widget()
 
         self.search_match = searchmatch.SearchMatch()
 
@@ -290,10 +281,9 @@ class StatusBar(QWidget):
         self._text_widgets.clear()
 
     def set_show_mode(self, mode):
-        """Keep command entry accessible while compact mode changes."""
+        """Apply the status row's visibility policy."""
         self._show_mode = mode
-        if self._stack.currentWidget() is not self.cmd:
-            self.maybe_hide()
+        self.maybe_hide()
 
     @pyqtSlot()
     def maybe_hide(self):
@@ -310,7 +300,7 @@ class StatusBar(QWidget):
             except modeman.UnavailableError:
                 self.hide()
             else:
-                if mode_manager.mode == usertypes.KeyMode.normal:
+                if mode_manager.mode in (usertypes.KeyMode.normal, usertypes.KeyMode.command):
                     self.hide()
                 else:
                     self.show()
@@ -379,22 +369,9 @@ class StatusBar(QWidget):
         text = "-- {} MODE --{}".format(mode.upper(), suffix)
         self.txt.setText(text)
 
-    def _show_cmd_widget(self):
-        """Show command widget instead of temporary text."""
-        if self.cmd.prefix() == ':':
-            return  # The command palette owns this prefix; Find stays here.
-        if self._stack.indexOf(self.cmd) < 0:
-            self._stack.addWidget(self.cmd)
-            self.cmd.restore_style()
-        self._stack.setCurrentWidget(self.cmd)
-        self.show()
-        self.cmd.setFocus()
-
     def _hide_cmd_widget(self):
-        """Show temporary text instead of command widget."""
-        log.statusbar.debug("Hiding cmd widget")
+        """Return focus to the page before the command palette hides."""
         self.release_focus.emit()
-        self._stack.setCurrentWidget(self.txt)
         self.maybe_hide()
 
     @pyqtSlot(str)

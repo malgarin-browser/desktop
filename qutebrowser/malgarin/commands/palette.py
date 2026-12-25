@@ -14,11 +14,12 @@ from qutebrowser.utils import objreg
 from .badge import EngineBadge, set_ghost
 from .completions import command_widths
 from .delegate import CompletionDelegate
+from .lens import FindLens
 from .routing import SHORT_CHIPS, preview_route, provider_for, search_icon
 
 
 class CommandPalette(Palette):
-    """A window-owned surface. Only ':' moves the native editor out of the status bar."""
+    """One window-owned surface for native command completion and Find."""
 
     def __init__(self, window):
         super().__init__(window)
@@ -34,6 +35,10 @@ class CommandPalette(Palette):
         self._timer.timeout.connect(self.fit)
         cmd.panel = view.panel = self
         cmd.setObjectName('navigation-input')
+        cmd.setParent(self.surface)
+        cmd.setStyleSheet('')
+        cmd.setFrame(False)
+        cmd.show()
         view.setParent(self.surface)
         view.setAccessibleName('Command completions')
         view.header().setMinimumSectionSize(0)
@@ -69,6 +74,7 @@ class CommandPalette(Palette):
         self._prompt.hide()
         self.ink = self.profile.ink
         cmd.badge = EngineBadge(cmd, self)
+        self.lens = FindLens(self)
         self.retheme()
         cmd.show_cmd.connect(self._show_command)
         cmd.hide_cmd.connect(self._hide_command)
@@ -77,7 +83,7 @@ class CommandPalette(Palette):
         view.installEventFilter(self)
         cmd.installEventFilter(self)
         window.installEventFilter(self)
-        window.tabbed_browser.current_tab_changed.connect(self._update_route)
+        window.tabbed_browser.current_tab_changed.connect(self._tab_changed)
         config.instance.changed.connect(self._config_changed)
         if not window.is_private:
             site_icons.changed.connect(self._icons_changed)
@@ -87,8 +93,9 @@ class CommandPalette(Palette):
         super().retheme()
         ink = self.ink
         chip_font = typography.font(14)
-        for label in (self._engine, self._destination):
+        for label in (self._engine, self._destination, self.lens):
             label.setFont(chip_font)
+        self.lens.retheme(ink)
         self._prompt.setFont(typography.font(18))
         self.field.badge.refresh_theme(ink)
         self.results.viewport().setAutoFillBackground(False)
@@ -108,11 +115,22 @@ class CommandPalette(Palette):
         return 0 if self.results.isHidden() else min(room, self.results.sizeHint().height())
 
     def _trailing(self):
+        if self.scope == 'find':
+            return self.lens.sync(self.width())
         return self._route
 
     def _place_controls(self, w, small):
         start = 48 if small else 58
         end = w - (12 if small else 22)
+        if self.scope == 'find':
+            self._engine.hide()
+            self._destination.hide()
+            if not self.lens.isHidden():
+                width = self.lens.sizeHint().width()
+                end -= width
+                self.lens.setGeometry(end, self.cy - 16, width, 32)
+            return start, end
+        self.lens.hide()
         for label, text in ((self._destination, self._route[1]), (self._engine, self._route[0])):
             short = SHORT_CHIPS.get(text, text) if small else text
             label.setText(label.fontMetrics().elidedText(short, Qt.TextElideMode.ElideRight, min(140, w // 4)))
@@ -159,9 +177,19 @@ class CommandPalette(Palette):
             return
         self._update_route()
 
+    def _tab_changed(self):
+        # Find belongs to the page we left. Don't leave a stale preview or
+        # command mode intercepting keys after its tab has closed.
+        if self.scope == 'find' and not self.isHidden():
+            self.dismiss()
+        else:
+            self._update_route()
+
     def _update_route(self, *_args):
         self._route_text = self.field.text()
         self._prompt.setVisible(self._route_text == ':')
+        self.scope = 'find' if self.field.prefix() in ('/', '?') else 'commands'
+        self.field.setAccessibleName('Find on page' if self.scope == 'find' else 'Run a command')
         key, destination = preview_route(self._route_text, self.host.tabbed_browser.widget.currentWidget())
         provider = provider_for(key) if key else None
         if provider != self._provider:
@@ -183,17 +211,6 @@ class CommandPalette(Palette):
 
     def _show_command(self):
         set_ghost(self.results)
-        cmd = self.field
-        if cmd.prefix() != ':':
-            self._hide_command()
-            cmd.setAccessibleName('Find on page')
-            return
-        if cmd.parentWidget() is not self.surface:
-            cmd.setParent(self.surface)
-            cmd.setAccessibleName('Run a command')
-            cmd.setStyleSheet('')
-            cmd.setFrame(False)
-            cmd.show()
         # Native completion blocks textChanged, then emits show_cmd.
         if self._route_text != self.field.text():
             self._update_route()
@@ -222,6 +239,13 @@ class CommandPalette(Palette):
 
     def eventFilter(self, watched, event):
         if watched is self.field and event.type() == QEvent.Type.KeyPress:
+            if self.scope == 'find':
+                mods = event.modifiers()
+                if event.key() == Qt.Key.Key_F3 and mods in (Qt.KeyboardModifier.NoModifier,
+                                                            Qt.KeyboardModifier.ShiftModifier):
+                    self.lens.navigate(mods == Qt.KeyboardModifier.ShiftModifier)
+                    return True
+                return False
             return not self.isHidden() and self.scope_key(event)
         if watched is self.field and event.type() == QEvent.Type.InputMethod:
             self._prompt.setVisible(self.field.text() == ':' and not event.preeditString())

@@ -1629,6 +1629,10 @@ class CommandDispatcher:
             text: The text to search for.
             reverse: Reverse search direction.
         """
+        self.find_on_page(text, reverse, preview=False)
+
+    def find_on_page(self, text, reverse, preview):
+        """Use the same search for :search and the editor's inline previews."""
         tab = self._current_widget()
 
         if not text:
@@ -1646,7 +1650,8 @@ class CommandDispatcher:
 
         tab.scroller.before_jump_requested.emit()
 
-        cb = functools.partial(self._search_cb, text=text)
+        # A preview reports misses in the lens, not a toast per keystroke.
+        cb = None if preview else functools.partial(self._search_cb, text=text)
         tab.search.search(text, **options, result_cb=cb)
 
     def _search_prev_next(self, count, tab, method):

@@ -6,52 +6,46 @@
 
 import pytest
 
+from qutebrowser.malgarin import palette
+from qutebrowser.qt.core import QObject, pyqtSignal
+from qutebrowser.qt.widgets import QApplication, QWidget
 from qutebrowser.utils import usertypes
 from qutebrowser.misc import objects
 from qutebrowser.misc.keyhintwidget import KeyHintView
 
 
-def expected_text(*args):
-    """Helper to format text we expect the KeyHintView to generate.
-
-    Args:
-        *args: One tuple for each row in the expected output.
-               Tuples are of the form: (prefix, color, suffix, command).
-    """
-    text = '<table>'
-    for group in args:
-        text += ("<tr>"
-                 "<td>{}</td>"
-                 "<td style='color: {}'>{}</td>"
-                 "<td style='padding-left: 2ex'>{}</td>"
-                 "</tr>").format(*group)
-
-    return text + '</table>'
+class _Profile(QObject):
+    interface_changed = pyqtSignal()
 
 
 @pytest.fixture
 def keyhint(qtbot, config_stub, key_config_stub):
-    """Fixture to initialize a KeyHintView."""
-    config_stub.val.colors.keyhint.suffix.fg = 'yellow'
-    keyhint = KeyHintView(0, None)
-    qtbot.add_widget(keyhint)
-    assert keyhint.text() == ''
-    return keyhint
+    config_stub.val.keyhint.delay = 0
+    window = QWidget()
+    qtbot.add_widget(window)
+    profile = _Profile(window)
+    profile.ink = palette.Ink('#8ae4d6', light=False)
+    hint = KeyHintView(profile, window)
+    window.show()
+    yield hint
 
 
-def test_show_and_hide(qtbot, keyhint):
+def suggestions(keyhint, prefix):
+    keyhint.update_keyhint(usertypes.KeyMode.normal, prefix)
+    # Populate the pending zero-delay view before inspecting native rows.
+    QApplication.processEvents()
+    rows = keyhint.rows
+    return [(rows.topLevelItem(i).text(0), rows.topLevelItem(i).text(1))
+            for i in range(rows.topLevelItemCount())]
+
+
+def test_show_and_hide(qtbot, keyhint, config_stub):
+    config_stub.val.bindings.default = {'normal': {'aa': 'message-info hello'}}
     with qtbot.wait_signal(keyhint.update_geometry):
-        with qtbot.wait_exposed(keyhint):
-            keyhint.show()
+        keyhint.update_keyhint(usertypes.KeyMode.normal, 'a')
+    assert keyhint.isVisible()
     keyhint.update_keyhint(usertypes.KeyMode.normal, '')
     assert not keyhint.isVisible()
-
-
-def test_position_change(keyhint, config_stub):
-    config_stub.val.statusbar.position = 'top'
-    stylesheet = keyhint.styleSheet()
-    assert 'border-bottom-right-radius' in stylesheet
-    assert 'border-top-right-radius' not in stylesheet
 
 
 def test_suggestions(keyhint, config_stub):
@@ -70,13 +64,10 @@ def test_suggestions(keyhint, config_stub):
     config_stub.val.bindings.default = default_bindings
     config_stub.val.bindings.commands = bindings
 
-    keyhint.update_keyhint(usertypes.KeyMode.normal, 'a')
-    assert keyhint.text() == expected_text(
-        ('a', 'yellow', 'a', 'message-info cmd-aa'),
-        ('a', 'yellow', 'b', 'message-info cmd-ab'),
-        ('a', 'yellow', 'ba', 'message-info cmd-aba'),
-        ('a', 'yellow', 'bb', 'message-info cmd-abb'),
-        ('a', 'yellow', 'c', 'message-info cmd-ac'))
+    assert suggestions(keyhint, 'a') == [
+        ('a', 'message-info cmd-aa'), ('b', 'message-info cmd-ab'),
+        ('ba', 'message-info cmd-aba'), ('bb', 'message-info cmd-abb'),
+        ('c', 'message-info cmd-ac')]
 
 
 def test_suggestions_special(keyhint, config_stub):
@@ -95,14 +86,9 @@ def test_suggestions_special(keyhint, config_stub):
     config_stub.val.bindings.default = default_bindings
     config_stub.val.bindings.commands = bindings
 
-    keyhint.update_keyhint(usertypes.KeyMode.normal, '<Ctrl+c>')
-    assert keyhint.text() == expected_text(
-        ('&lt;Ctrl+c&gt;', 'yellow', 'a', 'message-info cmd-Cca'),
-        ('&lt;Ctrl+c&gt;', 'yellow', 'c', 'message-info cmd-Ccc'),
-        ('&lt;Ctrl+c&gt;', 'yellow', '&lt;Ctrl+c&gt;',
-         'message-info cmd-CcCc'),
-        ('&lt;Ctrl+c&gt;', 'yellow', '&lt;Ctrl+x&gt;',
-         'message-info cmd-CcCx'))
+    assert suggestions(keyhint, '<Ctrl+c>') == [
+        ('a', 'message-info cmd-Cca'), ('c', 'message-info cmd-Ccc'),
+        ('<Ctrl+c>', 'message-info cmd-CcCc'), ('<Ctrl+x>', 'message-info cmd-CcCx')]
 
 
 def test_suggestions_with_count(keyhint, config_stub, monkeypatch, stubs):
@@ -116,10 +102,7 @@ def test_suggestions_with_count(keyhint, config_stub, monkeypatch, stubs):
     config_stub.val.bindings.default = bindings
     config_stub.val.bindings.commands = bindings
 
-    keyhint.update_keyhint(usertypes.KeyMode.normal, '2a')
-    assert keyhint.text() == expected_text(
-        ('a', 'yellow', 'b', 'bar'),
-    )
+    assert suggestions(keyhint, '2a') == [('b', 'bar')]
 
 
 def test_special_bindings(keyhint, config_stub):
@@ -132,22 +115,17 @@ def test_special_bindings(keyhint, config_stub):
     config_stub.val.bindings.default = {}
     config_stub.val.bindings.commands = bindings
 
-    keyhint.update_keyhint(usertypes.KeyMode.normal, '<')
-
-    assert keyhint.text() == expected_text(
-        ('&lt;', 'yellow', 'a', 'message-info cmd-&lt;a'),
-        ('&lt;', 'yellow', 'b', 'message-info cmd-&lt;b'))
+    assert suggestions(keyhint, '<') == [('a', 'message-info cmd-<a'), ('b', 'message-info cmd-<b')]
 
 
 def test_color_switch(keyhint, config_stub):
-    """Ensure the keyhint suffix color can be updated at runtime."""
-    bindings = {'normal': {'aa': 'message-info cmd-aa'}}
-    config_stub.val.colors.keyhint.suffix.fg = '#ABCDEF'
-    config_stub.val.bindings.default = {}
-    config_stub.val.bindings.commands = bindings
-    keyhint.update_keyhint(usertypes.KeyMode.normal, 'a')
-    assert keyhint.text() == expected_text(('a', '#ABCDEF', 'a',
-                                            'message-info cmd-aa'))
+    config_stub.val.bindings.default = {'normal': {'aa': 'message-info hi'}}
+    suggestions(keyhint, 'a')
+    profile = keyhint._profile
+    profile.ink = palette.Ink('#006655', light=True)
+    profile.interface_changed.emit()
+    assert profile.ink.text in keyhint.rows.styleSheet()
+    assert keyhint.isVisible()
 
 
 def test_no_matches(keyhint, config_stub):
@@ -159,14 +137,14 @@ def test_no_matches(keyhint, config_stub):
     config_stub.val.bindings.default = {}
     config_stub.val.bindings.commands = bindings
 
-    keyhint.update_keyhint(usertypes.KeyMode.normal, 'z')
-    assert not keyhint.text()
+    assert suggestions(keyhint, 'a')
+    assert not suggestions(keyhint, 'z')
     assert not keyhint.isVisible()
 
 
 @pytest.mark.parametrize('blacklist, expected', [
-    (['ab*'], expected_text(('a', 'yellow', 'a', 'message-info cmd-aa'))),
-    (['*'], ''),
+    (['ab*'], [('a', 'message-info cmd-aa')]),
+    (['*'], []),
 ])
 def test_blacklist(keyhint, config_stub, blacklist, expected):
     """Test that blacklisted keychains aren't hinted."""
@@ -182,23 +160,13 @@ def test_blacklist(keyhint, config_stub, blacklist, expected):
     config_stub.val.bindings.default = {}
     config_stub.val.bindings.commands = bindings
 
-    keyhint.update_keyhint(usertypes.KeyMode.normal, 'a')
-    assert keyhint.text() == expected
+    assert suggestions(keyhint, 'a') == expected
 
 
-def test_delay(qtbot, stubs, monkeypatch, config_stub, key_config_stub):
-    timer = stubs.FakeTimer()
-    monkeypatch.setattr(
-        'qutebrowser.misc.keyhintwidget.usertypes.Timer',
-        lambda *_: timer)
-    interval = 200
-
-    bindings = {'normal': {'aa': 'message-info cmd-aa'}}
-    config_stub.val.keyhint.delay = interval
-    config_stub.val.bindings.default = {}
-    config_stub.val.bindings.commands = bindings
-
-    keyhint = KeyHintView(0, None)
-    keyhint.update_keyhint(usertypes.KeyMode.normal, 'a')
-    assert timer.isSingleShot()
-    assert timer.interval() == interval
+def test_delay(qtbot, keyhint, config_stub):
+    config_stub.val.bindings.default = {'normal': {'aa': 'message-info delayed'}}
+    config_stub.val.keyhint.delay = 20
+    with qtbot.wait_signal(keyhint.update_geometry):
+        keyhint.update_keyhint(usertypes.KeyMode.normal, 'a')
+        assert not keyhint.isVisible()
+    assert keyhint.isVisible()

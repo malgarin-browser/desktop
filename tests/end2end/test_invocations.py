@@ -379,7 +379,7 @@ def test_malgarin_foundations(short_tmpdir, run_malgarin):
     for n in (1, 2, 3):
         (Path(str(short_tmpdir)) / f'{n}.html').write_text(f'<title>{n}</title>', encoding='utf-8')
     report = run_malgarin(command)
-    assert 'Compact: ordered pages, full-width page, timed left overlay, command palette and top find' in report
+    assert 'Compact: ordered pages, full-width page, timed left overlay, command palette and Find lens' in report
     assert 'Desktop link: first tab in regular window' in report
     report = run_malgarin('--override-restore', command, extra_env={'MALGARIN_UPGRADE': '1'})
     assert 'Saved profile: fixed right rail, bottom status and opaque window' in report
@@ -1002,6 +1002,18 @@ def test_malgarin_home_gallery(run_malgarin):
             assert 'Gallery: 19 scenes, 7 pairs, thumbnails, cancel and apply' in report
         else:
             assert 'Restart: only the applied copy survived' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+@pytest.mark.parametrize('feature', ['links', 'prefixes', 'find'])
+def test_malgarin_assistance(run_malgarin, feature):
+    """Keep native hint targets, parser expiry and page matches under the original controls."""
+    probe = Path(__file__).resolve().parent / 'data' / f'{feature}_probe.py'
+    report = run_malgarin('--override-restore', 'about:blank', f':config-source "{probe}"')
+    assert f'PASS: {feature}' in report
 
 
 @pytest.mark.linux

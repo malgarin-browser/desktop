@@ -182,12 +182,13 @@ class Palette(QWidget):
         search = self.destination_button is not None
         w = min(860 if search else 760, max(1, self.width() - 24))
         small = w < 540
+        find = self.scope == 'find'
         self.cy = (30 if small else 35) + typography.spacing() // 2
         self.head = self.cy * 2
         # Unlike search, the command field stays put as its tree changes height.
         top = 12 if search else max(6, (self.height() - 414) // 2 - 9)
         room = max(1, min(MAX_RESULTS, self.height() - self.head - top - 30))
-        height = self._result_height(room)
+        height = 0 if find else self._result_height(room)
         # Most edits change only the rows. Leave the editor and controls alone
         # so they keep their caret, horizontal offset and focus while typing.
         layout_key = (self.scope, self.size(), self._trailing(), self.quick is not None, height)
@@ -208,10 +209,13 @@ class Palette(QWidget):
             self.results.scrollTo(self.results.currentIndex())
         if search:
             self.place_actions()
-        self.update(old.united(self.surface.geometry()).adjusted(-28, -21, 28, 35))
+        if previous and (previous[0] == 'find') != find:
+            self.update()  # The dimming layer changes across the whole window.
+        else:
+            self.update(old.united(self.surface.geometry()).adjusted(-28, -21, 28, 35))
         if previous and previous[:-1] == layout_key[:-1]:
             return
-        self.scope_button.setVisible(not self.quick)
+        self.scope_button.setVisible(not find and not self.quick)
         end = w
         if self.on_home:
             self.escape_button.setVisible(not small and self.scope == 'all' and not height and not self.quick)
@@ -222,12 +226,14 @@ class Palette(QWidget):
         if self.quick:
             self.back_button.setGeometry(10, 0, w - 20, self.head)
             return
-        label = self._scope_label()
-        button = self.scope_button
-        padding = 40 if self.scope in ('all', 'commands') else 66
-        width = 44 if small and self.scope != 'all' else max(60, button.fontMetrics().horizontalAdvance(label) + padding)
-        end -= width + (8 if small else 16)
-        button.setGeometry(end, self.cy - 17, width, 34)
+        if not find:
+            label = self._scope_label()
+            button = self.scope_button
+            padding = 40 if self.scope in ('all', 'commands') else 66
+            width = (44 if small and self.scope != 'all' else
+                     max(60, button.fontMetrics().horizontalAdvance(label) + padding))
+            end -= width + (8 if small else 16)
+            button.setGeometry(end, self.cy - 17, width, 34)
         start, end = self._place_controls(end, small)
         self.field.setGeometry(start, self.cy - 22, max(1, end - start - 8), 44)
         self.field.setFont(typography.font(19 if small else 24, 500))
@@ -235,7 +241,8 @@ class Palette(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        p.fillRect(event.rect(), QColor(3, 9, 20, 32 if self.on_home else 94))
+        if self.scope != 'find':
+            p.fillRect(event.rect(), QColor(3, 9, 20, 32 if self.on_home else 94))
         rect = self.surface.geometry()
         dirty = event.region()
         if not dirty.intersects(rect.adjusted(-28, -21, 28, 35)):
@@ -251,8 +258,9 @@ class Palette(QWidget):
             if self.results.height():
                 p.setPen(QColor(ink.rule))
                 p.drawLine(0, self.head, w, self.head)
-            if self.scope == 'commands':
-                glyph(p, 'terminal-window', ink.accent, 27 if w < 540 else 33, self.cy, 25)
+            if self.scope in ('commands', 'find'):
+                glyph(p, 'terminal-window' if self.scope == 'commands' else 'magnifying-glass',
+                      ink.accent, 27 if w < 540 else 33, self.cy, 25)
         if not rect.adjusted(2, 22, -2, -22).contains(event.rect()):
             p.setClipping(False)
             p.setPen(QColor(ink.rim))
