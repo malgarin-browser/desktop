@@ -7,7 +7,7 @@ from qutebrowser.config import config
 from qutebrowser.keyinput import keyutils
 from qutebrowser.qt.core import QSignalBlocker, Qt
 from qutebrowser.qt.gui import QFontMetrics
-from qutebrowser.qt.widgets import QApplication, QGridLayout, QHBoxLayout
+from qutebrowser.qt.widgets import QApplication, QBoxLayout, QGridLayout, QHBoxLayout
 from qutebrowser.utils import message
 
 from qutebrowser.malgarin import shortcuts
@@ -44,6 +44,36 @@ _MODE_HELP = {
 
 def _mode_title(mode):
     return ('Yes/no' if mode == 'yesno' else mode.capitalize()) + ' mode'
+
+
+class _Details(Sheet):
+    """Wrap the two pairs of actions when the font or split leaves too little room."""
+
+    def __init__(self, page, item):
+        super().__init__(page, item.title, 'Copy command', partial(page._copy, item.command))
+        self.actions = QHBoxLayout()
+        self.manage = QHBoxLayout()
+        self.finish = QHBoxLayout()
+        self.actions.addLayout(self.manage)
+        self.actions.addLayout(self.finish)
+        self.finish.addStretch(1)
+
+    def _fit_actions(self):
+        outer = self.widget().layout().contentsMargins()
+        card = min(self.card.maximumWidth(), self.viewport().width() - outer.left() - outer.right())
+        margins = self.card.layout().contentsMargins()
+        available = card - margins.left() - margins.right() - 2 * self.card.frameWidth()
+        inline = self.manage.minimumSize().width() + self.finish.minimumSize().width() + self.actions.spacing()
+        direction = QBoxLayout.Direction
+        self.actions.setDirection(direction.LeftToRight if inline <= available else direction.TopToBottom)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit_actions()
+
+    def retheme(self):
+        super().retheme()
+        self._fit_actions()
 
 
 class _Capture(Sheet):
@@ -298,7 +328,7 @@ class BindingsPage(SidebarFrame):
         if item.removed and not self.read_only:
             self._reset(item)
             return
-        sheet = Sheet(self, item.title, 'Copy command', partial(self._copy, item.command))
+        sheet = _Details(self, item)
         sheet.submit.setObjectName('')
         sheet.body.addWidget(sheet.label(f'{self.modes.text()} · {item.category}'))
         sheet.body.addWidget(KeyDisplay(self, item.key))
@@ -314,21 +344,19 @@ class BindingsPage(SidebarFrame):
             sheet.body.addWidget(sheet.label(f'{source}: {action_title(item.default)}'))
         elif item.changed:
             sheet.body.addWidget(sheet.label(item.source))
-        actions = QHBoxLayout()
-        sheet.body.addLayout(actions)
         if self.read_only:
             sheet.body.addWidget(sheet.label(self.read_only))
         elif not item.editable:
             sheet.body.addWidget(sheet.label('Reserved for leaving this mode.'))
         else:
-            sheet.remove = sheet.button(actions, 'Remove', partial(self._remove, item))
+            sheet.remove = sheet.button(sheet.manage, 'Remove', partial(self._remove, item))
             sheet.remove.setStyleSheet(f'color: {self.ink.danger};')
         if item.can_reset and not self.read_only:
-            sheet.reset = sheet.button(actions, 'Reset', partial(self._reset, item))
-        actions.addStretch(1)
-        actions.addWidget(sheet.cancel)
+            sheet.reset = sheet.button(sheet.manage, 'Reset', partial(self._reset, item))
+        sheet.body.addLayout(sheet.actions)
+        sheet.finish.addWidget(sheet.cancel)
         if item.editable and not self.read_only:
-            sheet.edit = sheet.button(actions, 'Edit shortcut', lambda: ShortcutEditor(self, item))
+            sheet.edit = sheet.button(sheet.finish, 'Edit shortcut', lambda: ShortcutEditor(self, item))
             sheet.edit.setObjectName('submit')
         sheet.cancel.setText('Done')
         sheet.present(sheet.cancel)

@@ -1008,7 +1008,7 @@ def test_malgarin_home_gallery(run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
-@pytest.mark.parametrize('phase', ['guide', 'defaults', 'edit'])
+@pytest.mark.parametrize('phase', ['guide', 'changes', 'defaults', 'edit'])
 def test_malgarin_shortcuts(run_malgarin, phase):
     """Use the live key dispatcher and native guide, including a cold profile restart."""
     probe = Path(__file__).resolve().parent / 'data' / 'shortcuts_probe.py'

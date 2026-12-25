@@ -66,7 +66,7 @@ def choose(button, label):
     QApplication.setActiveWindow(win)
 
 
-def guide():
+def guide(phase):
     win.resize(1280, 820)
     run('open qute://bindings/')
     page = until(mounted, 'No keyboard shortcuts page')
@@ -81,6 +81,10 @@ def guide():
 
     def shown():
         return {row.key: row.command for row in page.rows.items}
+
+    if phase == 'changes':
+        check_changes(page, effective, shown)
+        return
 
     assert page.nav['Essentials'].isChecked() and shown()[',h'] == 'open -t qute://history/'
     click(page.nav['My changes'])
@@ -260,6 +264,13 @@ def guide():
     # A text search for Ctrl + T would also match Ctrl + Tab.
     assert shown() == {'<Ctrl+t>': 'malgarin-new-tab'} and page.results.hasFocus()
     prompt_key(win, key.Key_Escape)
+    assert tabs.count() == count and mounted() is page
+
+
+def check_changes(page, effective, shown):
+    count = tabs.count()
+    viewport = page.results.viewport()
+    click(page.nav['All shortcuts'])
     run('unbind d')
     assert 'd' not in shown() and shown() == effective()
     click(page.capture)
@@ -580,9 +591,13 @@ def edit_shortcuts(phase):
     assert editor.submit.isEnabled()
     click(editor.submit)
     assert command(ctrl_t) == 'tab-next' and command(ctrl_t, 'insert') == 'malgarin-new-tab'
-    details(ctrl_t)
-    assert not page.dialog.horizontalScrollBar().maximum()
-    click(page.dialog.cancel)
+    sheet = details(ctrl_t)
+    assert not sheet.horizontalScrollBar().maximum()
+    win.resize(350, 650)
+    until(lambda: sheet.reset.geometry().bottom() < sheet.edit.geometry().top(), 'Wrap shortcut actions')
+    assert not sheet.horizontalScrollBar().maximum()
+    win.resize(442, 650)
+    click(sheet.cancel)
     inline(ctrl_t, 'reset')
     assert command(ctrl_t) == 'malgarin-new-tab' and not page.dialog
     click(page.add)
@@ -697,8 +712,8 @@ def exercise():
     run('set -t tabs.show never')
     run('set -t statusbar.show never')
     phase = os.environ['MALGARIN_KEYS']
-    if phase == 'guide':
-        guide()
+    if phase in ('guide', 'changes'):
+        guide(phase)
     elif phase == 'defaults':
         defaults()
     else:
