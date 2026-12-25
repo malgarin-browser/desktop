@@ -360,6 +360,7 @@ def test_malgarin_tab_identity(run_malgarin):
     """Move genuine WebEngine histories, then undo mixed groups via the visible notice."""
     probe = Path(__file__).resolve().parent / 'data' / 'tab_identity_probe.py'
     report = run_malgarin('about:blank', f':config-source "{probe}"')
+    assert 'Metadata: titles, tooltips and addresses redacted without changing saved history' in report
     assert 'Transfer: history, focus, Space, mute, pin, zoom, copy and detach' in report
     assert 'Parked: deferred and discarded, no loads until selection' in report
     assert 'Rollback: empty, missing, same window, close veto and private boundary' in report

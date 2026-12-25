@@ -5,7 +5,7 @@
 from dataclasses import dataclass
 
 from qutebrowser.completion.models.completionmodel import CompletionModel
-from qutebrowser.qt.core import QUrl
+from qutebrowser.malgarin.tabs import tab_address
 from qutebrowser.qt.gui import QIcon
 
 
@@ -18,12 +18,6 @@ class TabResult:
     badges: tuple[str, ...] = ()
     glyph: str = ''
     branch: str | None = None
-
-
-def tab_address(url):
-    if url.scheme() in ('data', 'javascript'):
-        return url.scheme() + ':…'
-    return url.toDisplayString(QUrl.UrlFormattingOption.RemoveUserInfo)
 
 
 def tab_location(url):

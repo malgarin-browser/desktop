@@ -7,8 +7,7 @@ from typing import NamedTuple
 from qutebrowser.api import cmdutils
 from qutebrowser.browser import history
 from qutebrowser.config import config
-from qutebrowser.malgarin import tabs
-from qutebrowser.malgarin.cove import links
+from qutebrowser.malgarin import links, tabs
 from qutebrowser.malgarin.cove.model import live
 from qutebrowser.malgarin.orbit import launcher
 from qutebrowser.malgarin.search.selectors import take_prefix

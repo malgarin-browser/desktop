@@ -6,6 +6,7 @@ from qutebrowser.qt.core import QPointF, QRect, QRectF, Qt
 from qutebrowser.qt.gui import QColor, QFontMetrics, QLinearGradient, QPainter, QPen
 from qutebrowser.config import config
 from qutebrowser.malgarin import icons, typography
+from qutebrowser.malgarin.tabs import tab_address, tab_url
 from qutebrowser.utils import objreg, usertypes
 
 from . import cards, labels
@@ -192,7 +193,7 @@ def _regular(painter, strip, index, rect, tab, selected, hovered, accent, slot):
         painter.setFont(url_font)
         painter.setPen(QColor(ink.quiet))
         painter.drawText(line, align, painter.fontMetrics().elidedText(
-            labels.tab_address(tab), Qt.TextElideMode.ElideRight, line.width()))
+            tab_address(tab_url(tab)), Qt.TextElideMode.ElideRight, line.width()))
     return row
 
 

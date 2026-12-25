@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Resolve web-address requests against the live tabs of one window."""
+"""Resolve tab identity and display metadata without changing navigation targets."""
 
 from functools import partial
+import re
 from typing import TYPE_CHECKING, cast
 
 from qutebrowser.qt import sip
@@ -18,6 +19,38 @@ if TYPE_CHECKING:
     from qutebrowser.mainwindow.tabbedbrowser import TabbedBrowser
     from qutebrowser.mainwindow.tabwidget import TabWidget
     from qutebrowser.qt.webenginecore import QWebEngineNavigationRequest
+
+
+_USERINFO = re.compile(r'//[^/?#\s]*@')
+
+
+def tab_url(tab: 'AbstractTab') -> QUrl:
+    """Resolve parked and not-yet-committed pages without waking a tab."""
+    if tab.data.pending_session is not None:
+        return tab.data.pending_session.url
+    url = tab.url()
+    return tab.url(requested=True) if url.isEmpty() else url
+
+
+def tab_address(url: QUrl) -> str:
+    """Format a display string, never an address for loading or restoring a tab."""
+    if url.scheme() in ('data', 'javascript'):
+        return url.scheme() + ':…'
+    return url.toDisplayString(QUrl.UrlFormattingOption.RemoveUserInfo)
+
+
+def tab_title(title: str, url: QUrl) -> str:
+    # WebEngine and saved sessions can supply a URL as the title, even
+    # before the live URL is known. Keep ordinary titles containing '@'.
+    title = title.strip()
+    if '@' in title and (_USERINFO.search(title) or
+                         (url.userInfo() and '@' + url.host() in title)):
+        return url.host() or 'Untitled tab'
+    if title and not title.startswith(('data:', 'javascript:')):
+        return title
+    if url.scheme() in ('data', 'javascript'):
+        return tab_address(url)
+    return url.fileName() or url.host() or 'Untitled tab'
 
 
 def destination_allowed(url: QUrl) -> bool:

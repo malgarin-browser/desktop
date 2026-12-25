@@ -359,11 +359,14 @@ GUIDES = {
         <h2><a name="tracking"></a>Limit tracking</h2>
         <p><a href="qute://settings/#input-malgarin.global_privacy_control">Global Privacy Control</a>
         asks sites not to sell or share your data. Do Not Track sends a separate preference that
-        many sites ignore. Neither stops all tracking.</p>
+        many sites ignore. Neither stops all tracking. Use <code>:malgarin-gpc</code> to check
+        the current signal, or add <code>on</code>, <code>off</code> or <code>reset</code>.</p>
         <p>Block link pings to stop extra click reports, limit referrer sharing to reveal less about the previous
         page, or prevent early DNS lookups. <a href="qute://settings/#input-malgarin.clean_links">Clean copied links</a>
-        removes common tracking tags without changing the page you open. If a copied link stops
-        working, right-click it and choose <strong>Copy original link</strong>.</p>
+        removes common tracking tags without changing the page you open. Use <code>:malgarin-clean-links</code>
+        to check the setting, or add <code>on</code>, <code>off</code> or <code>reset</code>.
+        To keep the full query, choose <strong>Copy original link</strong> or run
+        <code>:malgarin-copy-original</code> for the current page. Both omit web usernames and passwords.</p>
         <h2><a name="fingerprinting"></a>Fingerprinting protection</h2>
         <p>WebRTC protection limits which IP addresses a call can reveal. Restart Malgarin after changing it.
         Canvas protection stops sites reading image pixels. If a trusted editor cannot export an image,

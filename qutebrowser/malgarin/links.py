@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Copy a card's URL without changing the page, its history or signed links."""
+"""Format clipboard URLs without changing the page, its history or signed links."""
 
 from functools import partial
 from urllib.parse import unquote
@@ -76,8 +76,8 @@ def has_original(url):
     return _filtered_query(url) is not None
 
 
-def text(url, *, original=False):
-    """Match qute's yank formatting; never put web credentials on the clipboard."""
+def text(url: QUrl, *, pretty: bool = False, original: bool = False) -> str:
+    """Keep web credentials out even when copying the original query."""
     flags = QUrl.UrlFormattingOption.RemovePassword
     if url.scheme() in _WEB:
         flags = QUrl.UrlFormattingOption.RemoveUserInfo
@@ -88,7 +88,10 @@ def text(url, *, original=False):
                 url.setQuery(query, QUrl.ParsingMode.StrictMode)
             elif query == '':
                 flags |= QUrl.UrlFormattingOption.RemoveQuery
-    return url.toString(flags | _ENCODED)
+    elif url.scheme() == 'mailto':
+        flags |= QUrl.UrlFormattingOption.RemoveScheme
+    flags |= QUrl.ComponentFormattingOption.DecodeReserved if pretty else _ENCODED
+    return url.toString(flags)
 
 
 def address_actions(url, callback):

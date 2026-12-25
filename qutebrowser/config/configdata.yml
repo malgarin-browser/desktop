@@ -3107,7 +3107,11 @@ url.yank_ignored_parameters:
     - utm_term
     - utm_content
     - utm_name
-  desc: URL parameters to strip when yanking a URL.
+  desc: >-
+    Set an explicit list of parameters to remove when copying web links.
+    An empty list removes nothing. When unset, Malgarin removes common tracking
+    tags such as `utm_*` and `fbclid` but keeps `ref`. Recognized signed and
+    sign-in links keep their full query. See `malgarin.clean_links`.
 
 ## window
 

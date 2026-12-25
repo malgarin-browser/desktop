@@ -8,8 +8,9 @@ from qutebrowser.qt.widgets import QGraphicsDropShadowEffect, QWidget
 
 from qutebrowser.config import config
 from qutebrowser.misc import objects
-from qutebrowser.malgarin import closed, icons, typography
+from qutebrowser.malgarin import icons, typography
 from qutebrowser.malgarin.sidebar import labels
+from qutebrowser.malgarin.tabs import tab_title, tab_url
 from qutebrowser.malgarin.sidebar.section_widgets import paint_callout
 from qutebrowser.malgarin.spaces import Space
 
@@ -146,8 +147,8 @@ class TabPreview(QWidget):
         return True
 
     def _metadata(self, index, tab):
-        url = labels.tab_url(tab)
-        title = closed.tab_title(self._strip._tabs.page_title(index), url)
+        url = tab_url(tab)
+        title = tab_title(self._strip._tabs.page_title(index), url)
         icon = labels.tab_logo(tab, self._strip.profile.ink) if tab.data.should_show_icon() else None
         return url, ' '.join(title.split()), icon
 

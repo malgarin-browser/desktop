@@ -71,6 +71,40 @@ def parked(owner, record):
     return tab
 
 
+def check_metadata():
+    address = 'https://reader:private@library.example/nordic-map?edition=2#route'
+    public = 'https://library.example/nordic-map?edition=2#route'
+    run('set -t tabs.tooltips true')
+    run('set -t tabs.title.format "{current_title} | {current_url}"')
+    run('set -t window.title_format "{current_title} | {current_url}"')
+    for url, title, label, display in (
+            (address, address, 'library.example', public),
+            (address, 'Review @ Studio', 'Review @ Studio', public),
+            ('data:text/html,private', 'data:text/html,private', 'data:…', 'data:…'),
+            ('javascript:private()', 'javascript:private()', 'javascript:…', 'javascript:…')):
+        entry = {'url': url, 'title': title, 'active': True}
+        sleeper = parked(browser, {'history': [entry]})
+        idx = tabs.indexOf(sleeper)
+        assert tabs.page_title(idx) == tabs.tabToolTip(idx) == label
+        assert tabs.tabText(idx) == f'{label} | {display}'
+        saved, = manager._save_tab(sleeper, False)['history']
+        assert saved['url'] == url and saved['title'] == title
+        assert not page(sleeper).requestedUrl().isValid()
+        browser.close_tab(sleeper, add_undo=False)
+
+    live = browser.tabopen(background=False)
+    assert not tabs.page_title(tabs.indexOf(live))
+    page(live).setHtml(f'<title>Mirror: {address}</title>', QUrl('https://mirror.example/'))
+    until(lambda: live.title().startswith('Mirror:') and not page(live).isLoading(), 'No live title')
+    assert window.windowTitle() == 'mirror.example | https://mirror.example/'
+    run('yank title')
+    assert objects.qapp.clipboard().text() == 'mirror.example'
+    browser.close_tab(live, add_undo=False)
+    run('config-unset -t tabs.title.format')
+    run('config-unset -t window.title_format')
+    print('Metadata: titles, tooltips and addresses redacted without changing saved history')
+
+
 def check_transfer():
     reject('tab-give')
     run('open -w about:blank')
@@ -288,6 +322,7 @@ def exercise():
             path = root / (title + '.html')
             path.write_text(f'<title>{title}</title>', encoding='utf8')
             urls.append(QUrl.fromLocalFile(str(path)))
+        check_metadata()
         private, discarded = check_transfer()
         check_undo(private, discarded)
         check_icons(root, private)

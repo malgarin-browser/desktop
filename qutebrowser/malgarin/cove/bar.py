@@ -12,11 +12,10 @@ from qutebrowser.qt.core import QEvent, QPoint, QRect, Qt, QTimer
 from qutebrowser.qt.widgets import QToolTip, QWidget
 from qutebrowser.utils import log, message, resources, usertypes
 
-from qutebrowser.malgarin import closed, icons, splitcommands, typography
+from qutebrowser.malgarin import icons, links, splitcommands, typography
 from qutebrowser.malgarin.pages.addresses import HOME_TITLE, HOME_URL, native_kind
-from qutebrowser.malgarin.sidebar.labels import tab_logo, tab_url
-
-from . import links
+from qutebrowser.malgarin.sidebar.labels import tab_logo
+from qutebrowser.malgarin.tabs import tab_title, tab_url
 from .addresses import TabAddresses
 from .buttons import HTTP_NOTE, MUTED, PLAYING, Speaker, TabButton
 from .controls import CloseButton, Control, MorePins, Overview
@@ -272,7 +271,7 @@ class TopBar(Strip):
     def tab_title(self, tab):
         title = self.tabs.page_title(self.tabs.indexOf(tab))
         url = tab_url(tab)
-        return 'New tab' if not title and url.isEmpty() else closed.tab_title(title, url)
+        return 'New tab' if not title and url.isEmpty() else tab_title(title, url)
 
     def _address_label(self, tab, url):
         if url.scheme() in ('http', 'https'):

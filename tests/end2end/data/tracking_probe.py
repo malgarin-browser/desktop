@@ -9,6 +9,8 @@ from pathlib import Path
 from threading import Thread
 from time import monotonic
 
+from qutebrowser.api import cmdutils
+from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.config import config
 from qutebrowser.mainwindow.mainwindow import MainWindow
 from qutebrowser.malgarin.pages.settings.index import options
@@ -221,6 +223,15 @@ def check_tracking(win, origin, requests, pings):
         return
 
     check_ui(DEFAULTS, pending=False)
+    run = CommandRunner(win.win_id).run
+    run('malgarin-gpc off')
+    run('malgarin-gpc status')
+    assert sheet.display(rows[GPC]) == 'Off'
+    run('malgarin-gpc on')
+    assert sheet.display(rows[GPC]) == 'On'
+    run('malgarin-gpc off')
+    run('malgarin-gpc reset')
+    check_ui(DEFAULTS, pending=False)
     assert not flags, flags
     page = normal._widget.page()
     page.setUrlRequestInterceptor(Observer(page))
@@ -240,6 +251,12 @@ def check_tracking(win, origin, requests, pings):
     for key in (GPC, DNT):
         assert sheet.lock(rows[key]) and 'custom' in sheet.note(rows[key])
     assert sheet.value(GPC) == 'true' and sheet.value(DNT) == 'false'
+    try:
+        run('malgarin-gpc off')
+    except cmdutils.CommandError as exc:
+        assert 'read-only' in str(exc)
+    else:
+        raise AssertionError('Overrode a managed privacy preference')
     visit(normal, DEFAULTS | {DNT: False})
     assert config.val.content.headers.custom == custom
     config.instance.set_obj(HEADERS, CUSTOM)
