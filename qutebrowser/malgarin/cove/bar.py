@@ -117,6 +117,7 @@ class TopBar(Strip):
         self.bookmarks = Control(self, 'Bookmarks', 'bookmark-simple', partial(self.run, 'open -t qute://bookmarks/'))
         self.orbit = Control(self, 'Orbit profiles', 'planet', partial(self.run, 'orbit'))
         self._profile_icon()
+        self.profile.orbit_identity_changed.connect(self._profile_icon)
         self.more = Control(self, 'Malgarin menu', 'dots-three', lambda: self.show_menu(self.more))
         self.overview = Overview(self, 'Search open tabs', 'browsers', lambda: self.tray.toggle())
         self.more_pins = MorePins(self)

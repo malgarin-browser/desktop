@@ -126,3 +126,4 @@ jobs:
           tests/unit/browser/test_downloads.py
           tests/unit/browser/test_downloadview.py
           tests/unit/test_orbit_registry.py
+          tests/unit/test_orbit_seeding.py

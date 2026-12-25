@@ -14,10 +14,10 @@ from qutebrowser.qt.gui import QIcon
 from .registry import Profile
 
 
-def _socket_path(registry, profile):
-    if profile.directory:
-        base = registry.root / profile.directory
-        return Path(ipc._get_socketname(str(base), runtime_dir=base / 'runtime'))
+def socket_path(basedir: str | None) -> Path | None:
+    """Use the browser's IPC identity, including its long basedir fallback."""
+    if basedir is not None:
+        return Path(ipc._get_socketname(basedir, runtime_dir=Path(basedir) / 'runtime'))
     runtime = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.RuntimeLocation)
     if runtime:
         return Path(ipc._get_socketname(None, runtime_dir=Path(runtime) / qutebrowser.APP_NAME))
@@ -82,7 +82,8 @@ class ProfileList(QFileSystemWatcher):
         self._paths = {}
         for profile in snapshot.profiles:
             if profile != self.current:
-                path = _socket_path(self.registry, profile)
+                basedir = str(self.registry.root / profile.directory) if profile.directory else None
+                path = socket_path(basedir)
                 if path is not None and not path.parent.is_symlink():
                     self._paths[profile] = path
         self._sync()

@@ -146,7 +146,8 @@ def _check_conflicts(mode: str, bindings: Collection[keyutils.KeySequence],
 def additional_key(mode: str, text: str, command: str,
                    occupied: Collection[keyutils.KeySequence]) -> keyutils.KeySequence:
     """Validate an imported shortcut without replacing any existing binding."""
-    if command not in _LABELS and command not in {'tab-next', 'tab-prev', 'zoom-in', 'zoom-out'}:
+    if command not in _LABELS and command not in {
+            'tab-next', 'tab-prev', 'zoom-in', 'zoom-out', 'download-toggle', 'open -t qute://tabs/'}:
         raise ValueError('Unsupported shortcut action.')
     target = _parse(text)
     if mode == 'insert':

@@ -14,8 +14,9 @@ from qutebrowser.malgarin.orbit.registry import Registry
 
 
 @pytest.fixture
-def registry(redirect_webengine_data):
-    # The fixture gives both HOME and XDG_DATA_HOME a disposable location.
+def registry(redirect_webengine_data, monkeypatch):
+    # Creation also looks for Main's subscription manifest.
+    monkeypatch.setenv('XDG_CONFIG_HOME', str(Path.home() / '.config'))
     return Registry()
 
 
@@ -172,3 +173,11 @@ def test_concurrent_first_saves_keep_all_shortcuts(registry):
         created = set(pool.map(create, shortcuts))
     snapshot = registry.load()
     assert {snapshot.lookup(key) for key in shortcuts} == created
+
+
+def test_duplicate_rejected_before_worker_or_staging(registry):
+    _create(registry)
+    entries = set(registry.root.iterdir())
+    with pytest.raises(ValueError, match='already in use'):
+        registry.prepare(name=' LAB ', shortcut='other', planet='earth', make_default=False)
+    assert set(registry.root.iterdir()) == entries

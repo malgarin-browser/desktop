@@ -37,9 +37,9 @@ class Picker(QWidget):
                             glyph='arrow-right', tip='Next profile (→)')
         self.cards = [World(page.art, self) for _ in range(4)]
         for i, card in enumerate(self.cards):
-            card.clicked.connect(lambda checked, i=i: self._click(self.start + i))
+            card.clicked.connect(lambda checked, i=i: self.select(self.start + i))
         self.open = button(self, 'open', 'Open profile', page.launch, glyph='arrow-bend-down-left',
-                           tip='Open profile (Enter)', primary=True)
+                           tip='Open in a regular window (Enter)', primary=True)
         self.default = button(self, 'set-default', 'Set as default', page.set_default,
                               glyph='star', tip='Set as default (D)')
         self.more = button(self, 'more', '', page.edit, glyph='dots-three',
@@ -52,14 +52,6 @@ class Picker(QWidget):
     @property
     def selected(self) -> Profile:
         return self.page.snapshot.profiles[self.index]
-
-    def _click(self, index: int) -> None:
-        if self.index == index:
-            # A second click activates the selection, not a toggle to no selection.
-            self.cards[index - self.start].setChecked(True)
-            self.page.launch()
-        else:
-            self.select(index)
 
     def step(self, delta: int) -> None:
         self.select((self.index + delta) % len(self.page.snapshot.profiles))
@@ -91,20 +83,24 @@ class Picker(QWidget):
         self.open.setAccessibleName('Open ' + self.selected.name)
         self.page.update()
 
+    def refresh_status(self) -> None:
+        state = self.page.snapshot
+        for i, profile in enumerate(state.profiles[self.start:self.start + self.count]):
+            self.cards[i].display(profile.name, profile.shortcut, profile.planet,
+                                  selected=profile == self.selected, status=self.page.model.status(profile),
+                                  default=profile.shortcut == state.default)
+
     def _place(self, state: Snapshot) -> None:
         profiles = state.profiles[self.start:self.start + self.count]
         self.position.setVisible(len(state.profiles) > self.count)
         width = min(self.width() - 94, round(self.height() * 2.12)) // self.count
         height = round(self.height() * .60)
+        self.refresh_status()
         x = (self.width() - width * len(profiles)) // 2
         for i, card in enumerate(self.cards):
             if i >= len(profiles):
                 card.hide()
                 continue
-            profile = profiles[i]
-            card.display(profile.name, profile.shortcut, profile.planet,
-                         selected=profile == self.selected, current=profile == self.page.current,
-                         default=profile.shortcut == state.default)
             card.setGeometry(x + width * i, round(self.height() * .18), width, height)
             card.show()
         for arrow in (self.left, self.right):

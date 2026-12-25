@@ -2,48 +2,69 @@
 
 """Native, window-scoped Orbit profile management."""
 
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Optional, cast
 
-from qutebrowser.qt.core import QEvent, QObject, QRect, Qt
+from qutebrowser.qt.core import QEvent, QObject, QRect, Qt, QThreadPool, pyqtSignal, pyqtSlot
 from qutebrowser.qt.gui import QColor, QKeyEvent, QPainter, QPaintEvent, QResizeEvent
 from qutebrowser.qt.widgets import QAbstractButton, QLineEdit, QWidget
 
 from qutebrowser.keyinput import modeman
-from qutebrowser.malgarin.orbit.registry import Profile, Registry, Snapshot
-from qutebrowser.malgarin.orbit.ui.artwork import Artwork, TEXT, font
+from qutebrowser.malgarin.orbit import launcher
+from qutebrowser.malgarin.orbit.listing import ProfileList
+from qutebrowser.malgarin.orbit.registry import NewProfile, Profile, Snapshot
+from qutebrowser.malgarin.orbit.ui.artwork import Artwork, TEXT, World, font
 from qutebrowser.malgarin.orbit.ui.confirmation import Confirmation
 from qutebrowser.malgarin.orbit.ui.controls import STYLE, button, text_label
 from qutebrowser.malgarin.orbit.ui.editor import Editor
 from qutebrowser.malgarin.orbit.ui.importview import ImportView
 from qutebrowser.malgarin.orbit.ui.picker import Picker
 from qutebrowser.misc import objects
+from qutebrowser.utils import message
 from qutebrowser.utils.usertypes import KeyMode
 
 if TYPE_CHECKING:
     from qutebrowser.mainwindow.mainwindow import MainWindow
+    from qutebrowser.malgarin import application
 
 
 _KEY = Qt.Key
 _EVENT = QEvent.Type
 
 
+class _Creation(QObject):
+
+    """Prepare files off the GUI thread. Only a still-open editor can publish."""
+
+    finished = pyqtSignal(object, object)
+
+    def __init__(self, draft: NewProfile) -> None:
+        super().__init__()
+        self.draft = draft
+
+    def run(self) -> None:
+        try:
+            self.draft.prepare()
+        except (OSError, ValueError) as error:
+            self.finished.emit(self, error)
+        else:
+            self.finished.emit(self, None)
+
+
 class Orbit(QWidget):
 
     """Cover one browser window with the picker, editor or removal confirmation."""
 
-    def __init__(self, window: 'MainWindow', registry: Registry,
-                 launch: Callable[[Profile], None]) -> None:
+    def __init__(self, window: 'MainWindow', services: 'application.Profile') -> None:
         # Invalid registries must not leave a partially constructed child in the window.
-        snapshot = registry.load()
-        current = snapshot.current(objects.args.basedir)
+        model = ProfileList(window, services.orbit)
         super().__init__(window)
         self.host = window
-        self.registry = registry
-        self.snapshot = snapshot
-        self.current = current
-        self._launch = launch
-        self.art = Artwork()
+        self.services = services
+        self.registry = services.orbit
+        self.model = model
+        model.setParent(self)
+        self.creation: _Creation | None = None
+        self.art = Artwork(services.motion)
         self.setObjectName('orbit')
         self.setAccessibleName('Orbit profiles')
         self.setAccessibleDescription('Left and right to select, Enter to open, N to create, '
@@ -63,6 +84,7 @@ class Orbit(QWidget):
         self.notice.setStyleSheet('color: #ffb6b6; background: #141f30; border-radius: 10px;')
         self.notice.hide()
         self.picker = Picker(self)
+        model.changed.connect(self.picker.refresh_status)
         self.editor: Optional[Editor] = None
         self.confirmation: Optional[Confirmation] = None
         self.import_view: Optional[ImportView] = None
@@ -76,6 +98,14 @@ class Orbit(QWidget):
         window.tabbed_browser.shutting_down.connect(self.dismiss)
         modeman.instance(window.win_id).entered.connect(self._mode)
 
+    @property
+    def current(self) -> Profile | None:
+        return self.model.current
+
+    @property
+    def snapshot(self) -> Snapshot:
+        return self.model.snapshot
+
     def _mode(self, mode: KeyMode, win_id: int) -> None:
         if mode not in (KeyMode.normal, KeyMode.insert):
             self.dismiss()
@@ -83,6 +113,7 @@ class Orbit(QWidget):
     def dismiss(self) -> None:
         if self.isHidden():
             return
+        self._release_creation()
         objects.qapp.removeEventFilter(self)
         # Restore focus explicitly before hiding, as for the browser's own prompts.
         # Otherwise Qt can tab into the page's first link.
@@ -94,6 +125,7 @@ class Orbit(QWidget):
         self.deleteLater()
 
     def _view(self, body: QWidget, focus: QWidget) -> None:
+        self._release_creation()
         self.notice.hide()
         self.setFocus(Qt.FocusReason.OtherFocusReason)
         self.body.hide()
@@ -111,8 +143,7 @@ class Orbit(QWidget):
         self.picker.select(index, animate=False)
 
     def _refresh(self, snapshot: Snapshot, preferred: Optional[str] = None) -> None:
-        self.current = snapshot.current(objects.args.basedir)
-        self.snapshot = snapshot
+        self.model.reset(snapshot)
         self._select(preferred)
         if self.body is self.picker:
             self.import_button.setVisible(self._can_import())
@@ -127,7 +158,10 @@ class Orbit(QWidget):
             try:
                 snapshot = self.registry.load()
                 if snapshot != self.snapshot:
-                    self._refresh(snapshot, self.picker.selected.shortcut)
+                    directory = self.picker.selected.directory
+                    preferred = next((p.shortcut for p in snapshot.profiles if p.directory == directory), None)
+                    self._refresh(snapshot, preferred)
+                self.model.refresh()
             except (OSError, ValueError) as error:
                 self.show_error(str(error))
 
@@ -167,20 +201,58 @@ class Orbit(QWidget):
     def edit(self) -> None:
         self._edit(self.picker.selected)
 
+    def _release_creation(self) -> None:
+        if self.creation is not None:
+            # The worker owns staging until it finishes. Invalidate its right to publish.
+            self.creation = None
+            assert self.editor is not None
+            self.editor.preparing(False)
+
     def save(self) -> None:
         editor = self.editor
         assert editor is not None
+        if self.creation is not None:
+            return
         shortcut = editor.shortcut.text()
+        fields = dict(name=editor.name.text(), shortcut=shortcut, planet=editor.planet,
+                      make_default=editor.default.isEnabled() and editor.default.isChecked())
         try:
-            snapshot = self.registry.save(
-                editor.previous, name=editor.name.text(), shortcut=shortcut,
-                planet=editor.planet, make_default=editor.default.isEnabled() and editor.default.isChecked())
-            self._refresh(snapshot, shortcut)
+            if editor.previous is None:
+                self.creation = _Creation(self.registry.prepare(**fields))
+                self.creation.finished.connect(self._created, Qt.ConnectionType.QueuedConnection)
+                self.notice.hide()
+                editor.preparing(True)
+                self.setFocus()
+                QThreadPool.globalInstance().start(self.creation.run)
+                return
+            active = editor.previous == self.current
+            self._refresh(self.registry.save(editor.previous, **fields), shortcut)
+            if active:
+                self.services.orbit_identity_changed.emit()
         except (OSError, ValueError) as error:
             self.show_error(str(error))
+
+    @pyqtSlot(object, object)
+    def _created(self, job: _Creation, error: Exception | None) -> None:
+        draft = job.draft
+        try:
+            if job is not self.creation:
+                return
+            self._release_creation()
+            if error is not None:
+                raise error
+            snapshot = draft.publish()
+        except (OSError, ValueError) as exc:
+            assert self.editor is not None
+            self.editor.name.setFocus()
+            self.show_error(str(exc))
             return
-        if editor.previous is None:
-            self.launch()
+        finally:
+            draft.discard()
+        self._refresh(snapshot, draft.profile.shortcut)
+        if not draft.seeded:
+            message.warning('Veto could not validate Main’s public lists. Using the stock blocker.')
+        self.launch()
 
     def set_default(self) -> None:
         profile = self.picker.selected
@@ -214,7 +286,7 @@ class Orbit(QWidget):
 
     def launch(self) -> None:
         try:
-            self._launch(self.picker.selected)
+            launcher.launch(self.registry, self.picker.selected, private=self.host.is_private)
         except (OSError, ValueError) as error:
             self.show_error(str(error))
         else:
@@ -273,7 +345,8 @@ class Orbit(QWidget):
             return True
         if event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier:
             return False
-        if key in (_KEY.Key_Enter, _KEY.Key_Return) and isinstance(target, (QAbstractButton, QLineEdit)):
+        if (key in (_KEY.Key_Enter, _KEY.Key_Return) and isinstance(target, (QAbstractButton, QLineEdit))
+                and not isinstance(target, World)):
             # Consume Return once: a field's returnPressed would otherwise bubble
             # up to the newly visible picker after saving an edit.
             if not event.isAutoRepeat():

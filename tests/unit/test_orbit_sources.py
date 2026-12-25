@@ -6,12 +6,13 @@ import os
 
 import pytest
 
-from qutebrowser.malgarin.orbit import importer, sources
+from qutebrowser.malgarin.orbit import importer, registry, sources
 
 
 @pytest.mark.parametrize('value', [
     'qute://settings/set?option=abc', 'javascript:alert(1)', 'file://remote/path',
     'https://user:secret@example.org/', 'data:text/html,script', ':quit', 'relative/path',
+    'qute://settings:123/', 'qute://tabs:80/', 'qute://help/unknown.html', 'qute://log/',
 ])
 def test_import_refuses_actions_and_credentials(value):
     with pytest.raises(ValueError):
@@ -60,3 +61,58 @@ def test_saved_session_wins_even_through_a_dangling_link(tmp_path):
     linked.symlink_to(missing)
     assert not importer._publish(linked, first)
     assert linked.is_symlink() and not missing.exists()
+
+
+def test_older_profile_files_are_read_without_running_the_upgrade(tmp_path):
+    root = tmp_path / 'old'
+    data = root / 'data'
+    data.mkdir(parents=True)
+    original = '{"version": 1, "values": {"aurora.density": "compact"}}'
+    (data / 'aurora-settings.json').write_text(original, encoding='utf-8')
+    (data / 'aurora-theme').write_text('dark\n', encoding='utf-8')
+    workspace = sources.Workspace()
+    workspace.read(str(root), tmp_path / 'new')
+    assert workspace.legacy == {'version': 1, 'values': {'aurora.density': 'compact', 'malgarin.appearance': 'dark'}}
+    assert sorted(p.name for p in data.iterdir()) == ['aurora-settings.json', 'aurora-theme']
+    assert (data / 'aurora-settings.json').read_text(encoding='utf-8') == original
+
+    # A newer file wins. After the original browser's one-shot upgrade even
+    # a missing file denotes a reset, not a request to revive an older copy.
+    (data / 'malgarin-settings.json').write_text('{"version": 1, "values": {}}', encoding='utf-8')
+    (data / 'malgarin-profile-v1').touch()
+    workspace = sources.Workspace()
+    workspace.read(str(root), tmp_path / 'new')
+    assert workspace.legacy == {'version': 1, 'values': {}}
+
+
+def test_no_fallback_through_broken_modern_preferences(tmp_path):
+    data = tmp_path / 'old/data'
+    data.mkdir(parents=True)
+    (data / 'malgarin-settings.json').symlink_to('missing')
+    (data / 'aurora-settings.json').write_text('{"version": 1, "values": {}}', encoding='utf-8')
+    workspace = sources.Workspace()
+    workspace.read(str(data.parent), tmp_path / 'new')
+    assert workspace.legacy is None
+    assert 'malgarin-settings.json' in ' '.join(workspace.warnings)
+
+
+@pytest.mark.parametrize('link', ['symlink', 'hardlink'])
+def test_destination_state_cannot_write_back_to_source(tmp_path, monkeypatch, fake_args, link):
+    monkeypatch.setenv('XDG_DATA_HOME', str(tmp_path))
+    profiles = registry.Registry()
+    work = registry.Profile('work', 'Work', '1234567890abcdef', 'earth')
+    root = profiles.root / work.directory
+    (root / 'data').mkdir(parents=True)
+    snapshot = profiles.load()
+    with profiles._open(write=True) as fd:
+        registry._publish(fd, registry.Snapshot((*snapshot.profiles, work), snapshot.default))
+    fake_args.basedir = str(root)
+    old = tmp_path / 'old'
+    old.write_text('private', encoding='utf-8')
+    state = root / 'data/state'
+    if link == 'symlink':
+        state.symlink_to(old)
+    else:
+        os.link(old, state)
+    with pytest.raises(ValueError, match='state'):
+        importer._destination(profiles, work)

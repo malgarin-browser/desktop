@@ -71,10 +71,10 @@ class ImportView(QWidget):
     def begin(self, directory):
         self.profile = self.page.current
         self.destination.setText('To ' + self.profile.name)
-        self.details.setText('Copy supported settings, shortcuts, bookmarks and saved sessions. '
-                             'Existing items stay as they are.')
+        self.details.setText('Copy supported settings, extra shortcuts, bookmarks, quickmarks and named sessions. '
+                             'Your existing choices stay in place.')
         self.note.setText('Leave blank for qutebrowser, or choose a folder containing config/ and data/. '
-                          'Malgarin never runs the old config.py.')
+                          'Malgarin never runs the old config.py or copies permissions.')
         self.note.setStyleSheet(f'color: {MUTED};')
         self.note.setToolTip('')
         self.directory.setText(directory)

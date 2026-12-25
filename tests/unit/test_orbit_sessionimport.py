@@ -132,3 +132,10 @@ def test_reject_malformed_native_fields(fields):
 def test_reject_unusable_session(data):
     with pytest.raises(ValueError):
         normalize(data)
+
+
+def test_known_help_article_and_library_are_inert_session_destinations():
+    data = _session({'url': 'qute://help/getting-started.html#settings', 'active': True},
+                    {'url': 'qute://library/'})
+    history = normalize(data)['windows'][0]['tabs'][0]['history']
+    assert [entry['url'] for entry in history] == ['qute://help/getting-started.html#settings', 'qute://library/']

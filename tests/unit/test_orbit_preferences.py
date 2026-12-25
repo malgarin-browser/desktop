@@ -4,11 +4,17 @@
 
 import json
 
+import pytest
+
 from qutebrowser.qt.widgets import QTabWidget
 
+from qutebrowser.config import configfiles
 from qutebrowser.keyinput import keyutils
 from qutebrowser.malgarin import shortcuts
 from qutebrowser.malgarin.orbit import preferences
+
+
+pytestmark = pytest.mark.usefixtures('state_config')
 
 
 def _native(values):
@@ -120,3 +126,139 @@ def test_retry_does_not_restore_moved_shortcut(config_stub, key_config_stub):
     shortcuts.rebind('malgarin-layout', '<Ctrl+Alt+y>', '<Ctrl+Alt+u>')
     assert preferences.apply(native, None, []) == (0, 0)
     assert config_stub.get_obj('bindings.commands') == {'normal': {'<Ctrl+Alt+u>': 'malgarin-layout'}}
+
+
+def test_legacy_namespace_and_restored_controls(config_stub):
+    legacy = {'version': 1, 'values': {
+        'aurora.background': 'moonpine', 'aurora.find_keep_open': 'true',
+        'aurora.find_clear_on_cancel': 'true', 'aurora.suggestion_minimum': '6',
+        'aurora.suggestion_delay': '750', 'aurora.suggestion_limit': '3',
+        'search.incremental': 'false', 'search.wrap': 'false', 'search.wrap_messages': 'false',
+        'new_instance_open_target': 'current', 'new_instance_open_target_window': 'last-visible',
+        'confirm_quit': '["multiple-tabs", "downloads"]', 'tabs.close_mouse_button': 'none',
+        'tabs.background': 'true', 'tabs.wrap': 'false', 'tabs.undo_stack_size': '15',
+        'tabs.tabs_are_windows': 'true', 'window.transparent': 'false',
+        'input.insert_mode.auto_enter': 'false', 'input.insert_mode.auto_leave': 'false',
+        'input.insert_mode.auto_load': 'true', 'input.links_included_in_focus_chain': 'false',
+        'hints.mode': 'number', 'hints.chars': 'asdfqwer', 'hints.auto_follow': 'full-match',
+        'fonts.web.size.minimum': '16', 'zoom.mouse_divider': '0', 'downloads.remove_finished': '10000',
+    }}
+    assert preferences.apply(None, legacy, []) == (len(legacy['values']), 0)
+    assert config_stub.val.malgarin.background == 'moonpine'
+    assert config_stub.val.malgarin.find_keep_open and config_stub.val.malgarin.find_clear_on_cancel
+    assert config_stub.val.malgarin.suggestion_minimum == 6 and not config_stub.val.malgarin.online_suggestions
+    assert not config_stub.val.search.incremental and not config_stub.val.search.wrap_messages
+    assert config_stub.val.new_instance_open_target == 'current'
+    assert config_stub.val.confirm_quit == ['multiple-tabs', 'downloads']
+    assert config_stub.val.tabs.close_mouse_button == 'none' and config_stub.val.tabs.undo_stack_size == 15
+    assert config_stub.val.hints.chars == 'asdfqwer' and config_stub.val.hints.mode == 'number'
+    assert config_stub.val.fonts.web.size.minimum == 16
+    assert config_stub.val.zoom.mouse_divider == 0 and config_stub.val.downloads.remove_finished == 10000
+
+
+def test_older_qute_options_and_current_spelling_win(config_stub):
+    native = {'config_version': 1, 'global': {
+        'tabs.width.bar': 220, 'tabs.width': 195, 'tabs.width.indicator': 3,
+        'ignore_case': 'never', 'content.windowed_fullscreen': True,
+        'window.hide_wayland_decoration': True, 'scrolling.bar': False, 'statusbar.hide': True,
+        'tabs.favicons.show': False, 'colors.webpage.force_dark_color_scheme': True,
+        'content.ssl_strict': False, 'content.javascript.can_access_clipboard': True,
+        'aurora.density': 'compact',
+    }}
+    legacy = {'version': 1, 'values': {
+        'aurora.appearance': 'light', 'malgarin.appearance': 'system', 'malgarin.density': 'spacious',
+    }}
+    assert preferences.apply(native, legacy, []) == (11, 0)
+    assert config_stub.val.tabs.width == 195 and config_stub.val.tabs.indicator.width == 3
+    assert config_stub.get_obj('search.ignore_case') == 'never'
+    assert config_stub.val.content.fullscreen.window and config_stub.val.window.hide_decoration
+    assert config_stub.get_obj('scrolling.bar') == 'overlay'
+    assert config_stub.get_obj('statusbar.show') == 'never'
+    assert config_stub.val.tabs.favicons.show == 'never'
+    assert config_stub.val.colors.webpage.preferred_color_scheme == 'dark'
+    assert config_stub.val.malgarin.density == 'compact'
+    assert config_stub.val.malgarin.appearance == 'system'
+
+
+def test_reject_unsafe_controls_and_respect_dragged_width(config_stub, state_config):
+    state_config['geometry']['malgarin-sidebar-width'] = '178:224'
+    native = _native({
+        'tabs.width': 250, 'downloads.remove_finished': 2**31, 'fonts.web.size.minimum': 2**20,
+        'hints.chars': '<abc', 'hints.mode': 'word', 'hints.dictionary': '/tmp/secret',
+        'window.title_format': '{secret}', 'malgarin.background': 'custom-' + '0' * 64,
+        'malgarin.suggestion_delay': 0, 'downloads.prevent_mixed_content': False,
+        'content.pdfjs': True, 'downloads.location.prompt': False, 'url.auto_search': 'dns',
+        'aurora.site_permissions': {}, 'aurora.online_suggestions': True,
+    })
+    legacy = {'version': 1, 'values': {
+        'aurora.background': 'missing', 'aurora.clear_on_exit': 'cache',
+        'aurora.sleep_sites': 'user:secret@example.org', 'hints.chars': 'aA',
+        'confirm_quit': '!!python/object:builtins.object {}', 'aurora.suggestion_limit': '10',
+        'search.wrap': 'false',
+    }}
+    warnings = []
+    assert preferences.apply(native, legacy, warnings) == (1, 0)
+    assert [v.opt.name for v in config_stub if v] == ['search.wrap']
+    assert 'secret' not in str(warnings) and 'secret' not in str(dict(state_config['general']))
+
+
+def test_renamed_shortcuts_and_native_unbindings(config_stub, key_config_stub):
+    native = _native({'bindings.commands': {'normal': {
+        '<Control-Alt-Y>': None, '<Ctrl-Alt-B>': 'spawn secret',
+        '<Ctrl-Alt-H>': 'aurora-help', '<Ctrl-Alt-T>': 'aurora-new-tab',
+    }}})
+    legacy = {'version': 1, 'values': {'aurora.shortcuts': json.dumps({'normal': {
+        '<Ctrl+Alt+y>': ['aurora-layout', ''], '<Ctrl+Alt+b>': ['aurora', ''],
+        '<Ctrl+Alt+k>': ['aurora --quickmarks --tab', ''], '<Ctrl+Alt+l>': ['malgarin-help', ''],
+        '<Ctrl+Alt+d>': ['download-toggle', ',d'], '<Ctrl+Alt+a>': ['open -t qute://tabs/', ''],
+        '<Ctrl+Alt+r>': ['aurora-help ;; spawn secret', ''], '<Ctrl+Alt+s>': ['aurora --edit secret', ''],
+    }})}}
+    assert preferences.apply(native, legacy, []) == (0, 6)
+    assert config_stub.get_obj('bindings.commands') == {'normal': {
+        '<Ctrl+Alt+h>': 'help -t', '<Ctrl+Alt+t>': 'malgarin-new-tab',
+        '<Ctrl+Alt+k>': 'malgarin --quickmarks --tab', '<Ctrl+Alt+l>': 'help -t',
+        '<Ctrl+Alt+d>': 'download-toggle', '<Ctrl+Alt+a>': 'open -t qute://tabs/',
+    }}
+
+
+def test_retry_after_reset_and_unbind_across_restart(config_stub, key_config_stub, yaml_config_stub,
+                                                   state_config, monkeypatch):
+    keys = {'normal': {'<Ctrl+Alt+h>': ['malgarin-help', ''], '<Ctrl+Alt+y>': ['malgarin-layout', '']}}
+    legacy = {'version': 1, 'values': {
+        'malgarin.find_keep_open': 'true', 'malgarin.shortcuts': json.dumps(keys),
+    }}
+    assert preferences.apply(None, legacy, []) == (1, 2)
+    config_stub.unset('malgarin.find_keep_open', save_yaml=True)
+    key_config_stub.unbind(keyutils.KeySequence.parse('<Ctrl+Alt+h>'), mode='normal', save_yaml=True)
+    shortcuts.rebind('malgarin-layout', '<Ctrl+Alt+y>', '<Ctrl+Alt+u>')
+    yaml_config_stub._save()
+    state_config._save()
+    config_stub.clear()
+    config_stub.read_yaml()
+    monkeypatch.setattr(configfiles, 'state', configfiles.StateConfig())
+    assert preferences.apply(None, legacy, []) == (0, 0)
+    assert not config_stub.val.malgarin.find_keep_open
+    assert config_stub.get_obj('bindings.commands') == {'normal': {'<Ctrl+Alt+u>': 'malgarin-layout'}}
+    # A retry may still pick up genuinely new items.
+    extra = _native({'malgarin.find_clear_on_cancel': True,
+                     'bindings.commands': {'normal': {'<Ctrl+Alt+d>': 'download-toggle'}}})
+    assert preferences.apply(extra, legacy, []) == (1, 1)
+    assert config_stub.val.malgarin.find_clear_on_cancel
+    assert config_stub.get_obj('bindings.commands')['normal']['<Ctrl+Alt+d>'] == 'download-toggle'
+
+
+def test_managed_shortcuts_are_not_copied_into_yaml(config_stub):
+    with config_stub.sourcing():
+        config_stub.set_obj('bindings.commands', {'normal': {'<Ctrl+Alt+d>': 'nop'}})
+    native = _native({'bindings.commands': {'normal': {'<Ctrl+Alt+y>': 'malgarin-layout'}}})
+    assert preferences.apply(native, None, []) == (0, 0)
+    assert config_stub.get_obj('bindings.commands') == {'normal': {'<Ctrl+Alt+d>': 'nop'}}
+
+
+def test_bad_move_metadata_does_not_install_a_shortcut(config_stub, key_config_stub):
+    keys = {'normal': {'<Ctrl+Alt+y>': ['malgarin-layout', '<invalid-key>'],
+                       '<Ctrl+Alt+h>': ['malgarin-help', '<F1>']}}
+    legacy = {'version': 1, 'values': {'malgarin.shortcuts': json.dumps(keys)}}
+    assert preferences.apply(None, legacy, []) == (0, 1)
+    assert config_stub.get_obj('bindings.commands') == {'normal': {'<Ctrl+Alt+h>': 'help -t'}}
+    assert key_config_stub.get_command(keyutils.KeySequence.parse('<F1>'), 'normal') == 'help -t'
