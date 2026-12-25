@@ -127,7 +127,7 @@ class _ToastCard(QWidget):
             QToolButton {{ border: 0; border-radius: 5px; color: {self._quiet}; background: transparent; }}
             QToolButton:hover {{ background: {rim}; color: {text}; }}
             QToolButton:focus {{ border: 1px solid {ink.accent}; }}
-            QToolButton#undo {{ color: {ink.accent}; }}
+            QToolButton#undo, QToolButton#retry {{ color: {ink.accent}; }}
         ''')
         self.body.ensurePolished()
         row = max(_ROW, self.body.fontMetrics().height() + 4)
@@ -169,16 +169,21 @@ class MessageCard(_ToastCard):
     def __init__(self, parent):
         super().__init__(parent)
         self.details_button = None
+        self.retry_button = None
+        self._retry = None
 
     @property
     def expanded(self):
         return self.details_button is not None and self.details_button.isChecked()
 
-    def set_info(self, info, ink):
+    def set_info(self, info, ink, *, retry=None):
         # A repeated notice should not interrupt reading or copying its details.
-        if self.info == info:
+        if self.info == info and self._retry is retry:
             return
         self.info = info
+        self._retry = retry
+        if self.retry_button is not None:
+            self.retry_button.hide()
         veto = info.replace in _VETO_KEYS
         history = _HISTORY.get(info.text) if not info.rich and info.level == _Level.error else None
         name, self._glyph, self._tone = _TONES[info.level]
@@ -232,6 +237,23 @@ class MessageCard(_ToastCard):
         else:
             self.detail.setPlainText(self._extra if self.body.text() == self._headline else self._text)
         self.detail.show()
+        if self._retry is not None:
+            if self.retry_button is None:
+                button = QToolButton(self)
+                button.setObjectName('retry')
+                button.setText('Allow once')
+                button.setAccessibleName('Allow this blocked request once')
+                button.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+                button.setCursor(Qt.CursorShape.PointingHandCursor)
+                button.setFixedHeight(self.body.height())
+                button.clicked.connect(self._allow_once)
+                self.layout().addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
+                self.retry_button = button
+            self.retry_button.show()
+
+    def _allow_once(self):
+        if self._retry is not None:
+            self._retry()
 
     def _caret(self):
         direction = 'caret-up' if self.details_button.isChecked() else 'caret-down'
@@ -242,6 +264,8 @@ class MessageCard(_ToastCard):
             self._show_detail()
         else:
             self.detail.hide()
+            if self.retry_button is not None:
+                self.retry_button.hide()
             self._fitted = None  # The window may now fit the full headline.
         self._caret()
         self.update()
@@ -282,6 +306,8 @@ class MessageCard(_ToastCard):
             document.setTextWidth(max(1, width - _LEFT - _RIGHT - 11))
             self.detail.setFixedHeight(document.size().toSize().height() + 8)
             height += self.layout().spacing() + self.detail.height()
+            if self.retry_button is not None and not self.retry_button.isHidden():
+                height += self.layout().spacing() + self.retry_button.height()
         return height
 
 

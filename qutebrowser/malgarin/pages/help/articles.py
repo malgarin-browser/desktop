@@ -287,11 +287,18 @@ GUIDES = {
         <p>Having trouble? See <a href="troubleshooting.html#permission-denied">Permission denied</a>
         or <a href="troubleshooting.html#no-notifications">No notifications</a>.</p>
         <h2><a name="ad-blocking"></a>Ad blocking</h2>
-        <p>Choose a blocker under <a href="qute://settings/#protection">Settings → Ad blocking &amp; Veto</a>.
+        <p>Choose a blocker under <a href="qute://settings/#ad-blocking">Settings → Ad blocking &amp; Veto</a>.
         To use Veto, update the lists first, then select Veto. Run <code>:veto-status</code> to check the result
         or <code>:veto-rollback</code> to restore the previous lists.</p>
-        <p>The shield pauses blocking on one host for this session. Reload the page to apply the change.
-        Private windows keep separate pauses and no counts.
+        <p>Open the address bar and press <strong>Alt+P</strong> to pause protection on the current host.
+        New requests change immediately. Choose <strong>Reload page</strong> to refresh existing content.
+        Private windows keep separate pauses and no counts.</p>
+        <p>For a trusted blocked pop-up, open <strong>Details → Allow once</strong> and repeat the action
+        in the same tab within 30 seconds. Nothing is sent automatically.</p>
+        <p>In a regular window, run <code>:veto-repair</code>, repeat a broken action and run it again
+        to review blocked resources. Only retry a resource you trust. Cancel with <code>:veto-repair stop</code>.</p>
+        <p>Use <code>:veto-observe</code> and <code>:veto-observations</code> to inspect local counts without
+        changing blocking. Clear them with <code>:veto-observe --stop</code>. Automatic list updates are opt-in.
         <a href="troubleshooting.html#page-not-loading">Fix a page that won’t load</a>.</p>
         <h2><a name="tracking"></a>Limit tracking</h2>
         <p>Do Not Track asks websites not to track you. Many sites ignore this preference.</p>

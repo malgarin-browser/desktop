@@ -22,6 +22,7 @@ from qutebrowser.browser.webengine import webenginesettings, certificateerror
 from qutebrowser.config import config
 from qutebrowser.malgarin import veto
 from qutebrowser.malgarin.pages.settings import tracking
+from qutebrowser.malgarin.veto import navigation as veto_navigation, page_input, popups
 from qutebrowser.utils import log, debug, usertypes, qtutils
 
 
@@ -129,6 +130,16 @@ class WebEngineView(QWebEngineView):
                 target = usertypes.ClickTarget.tab
         else:
             raise ValueError("Invalid wintype {}".format(debug_type))
+
+        opener = self.page()
+        protection = opener._protection
+        if protection is not None and protection.active:
+            # A blank shell can inherit this origin before its first navigation.
+            if protection.repair is not None and protection.repair.page is opener:
+                protection.repair.end()
+            source = page_input.committed(opener)
+            if protection.guard_enabled(opener, source):
+                return popups.PendingPopup(self, target, source).tab._widget
 
         tab = shared.get_tab(self._win_id, target, opener=self._tab)
         return tab._widget  # pylint: disable=protected-access
@@ -351,6 +362,15 @@ class WebEnginePage(QWebEnginePage):
         self.navigation_request.emit(navigation)
         if not is_main_frame:
             return navigation.accepted
+        if not navigation.accepted:
+            self.__dict__.pop('_veto_explicit', None)
+            popup = self.__dict__.get('_veto_popup')
+            if popup is not None:
+                popup.deny()
+        elif self._protection is not None:
+            navigation.accepted = veto_navigation.decide(self, url, typ)
+            if navigation.accepted and self._protection.repair is not None:
+                self._protection.repair.navigation(self, url, typ)
         if not navigation.accepted:
             self._set_veto_script(self._active_veto_script)
             self._privacy.restore()

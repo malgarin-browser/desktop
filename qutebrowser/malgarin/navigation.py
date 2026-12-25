@@ -3,7 +3,6 @@
 """Own the active search, its asynchronous results and the originating tab."""
 
 from qutebrowser.qt.core import QEvent, QTime, QTimer, QUrl, Qt, pyqtSignal
-from qutebrowser.qt.widgets import QToolButton
 
 from qutebrowser.api import cmdutils
 from qutebrowser.browser import urlmarks
@@ -94,12 +93,8 @@ class Navigation(SearchView):
             # Select back to the start so a narrow field shows the origin, not a query or path.
             self.field.home(True)
             if scope == 'all' and url.scheme() in ('http', 'https') and url == current.url():
-                self.shield_button = QToolButton(self.surface)
-                self.shield_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-                self.shield_button.setCursor(Qt.CursorShape.PointingHandCursor)
-                shield = Shield(window, self.shield_button)
-                shield.refresh()
-                shield.visibility_changed.connect(self.fit)
+                self.shield_button = Shield(window, self.surface, self.profile, panel=self)
+                self.shield_button.visibility_changed.connect(self.fit)
         self._edited.connect(self._flush_edit, Qt.ConnectionType.QueuedConnection)
         self.field.textEdited.connect(self.refresh)
         self.browser.current_tab_changed.connect(self._tab_changed)

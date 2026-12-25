@@ -2,6 +2,7 @@
 
 """Exercise Orbit through the checkout launcher and real WebEngine processes."""
 
+from collections import Counter
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -11,6 +12,7 @@ import select
 import subprocess
 import sys
 import threading
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
@@ -236,6 +238,82 @@ def test_veto(profiles):
         assert headers.get_all('Sec-GPC', []) == ([] if path == '/after-failure' else ['1']), path
         assert headers.get_all('DNT') == ['0'], path
         assert headers.get_all('X-Malgarin-Probe') == ['kept'], path
+
+
+@pytest.mark.parametrize('name, marker', [
+    ('shield', 'shield'), ('navigation', 'veto navigation'),
+    ('policy', 'veto-policy'), ('repair', 'veto repair'),
+])
+def test_veto_interactions(profiles, name, marker):
+    """Use the pinned engine and real WebEngine pages, never public lists or websites."""
+    hits = Counter()
+
+    class Page(BaseHTTPRequestHandler):
+        def do_GET(self):
+            target = urlsplit(self.path)
+            path = target.path
+            hits[path] += 1
+            mime = 'text/html'
+            if path == '/hits':
+                mime = 'text/plain'
+                body = str(hits[parse_qs(target.query)['path'][0]])
+            elif path == '/policy-list.txt':
+                mime = 'text/plain'
+                body = f'[Adblock Plus]\n/subscription-{hits[path]}$script\n'
+            elif path == '/redirect':
+                self.send_response(302)
+                self.send_header('Location', '/bounce')
+                self.end_headers()
+                return
+            elif path.endswith('.js'):
+                mime = 'application/javascript'
+                body = 'window.ran = (window.ran || 0) + 1;'
+            else:
+                title = {'/allowed': 'Allowed', '/bounce': 'Bounce', '/document': 'Document'}.get(path, 'Home')
+                if path.startswith('/denied'):
+                    title = 'Denied'
+                body = f'<!doctype html><title>{title}</title><body id="page">{title}</body>'
+            self.send_response(200)
+            self.send_header('Content-Type', mime)
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(body.encode())
+
+        def do_POST(self):
+            hits['POST ' + self.path] += 1
+            self.send_response(204)
+            self.end_headers()
+
+    directory = Path(profiles.basedir('work')) / 'config'
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / 'veto.txt').write_text(
+        '/denied$popup\n/bounce$redirect\n/document$document\n/ads.js$script\n/track$xhr\n',
+        encoding='utf-8')
+    probe = PROBE.with_name(f'veto_{name}_probe.py')
+    args = [LAUNCHER, '--no-err-windows', '--backend', 'webengine', '--qt-wrapper', 'PyQt6',
+            '--profile', 'work', *testutils.SOFTWARE_RENDERING_ARGS,
+            '--set', 'url.start_pages', 'about:blank', '--set', 'malgarin.duplicate_tabs', 'allow',
+            '--set', 'content.blocking.method', 'veto',
+            '--set', 'content.javascript.can_open_tabs_automatically', 'true',
+            'about:blank', f':config-source "{probe}"']
+    with ThreadingHTTPServer(('127.0.0.1', 0), Page) as server:
+        thread = threading.Thread(target=server.serve_forever, args=(0.01,))
+        thread.start()
+        try:
+            env = os.environ | {
+                'MALGARIN_VETO_ORIGIN': f'http://127.0.0.1:{server.server_port}',
+                'MALGARIN_VETO_OTHER': f'http://localhost:{server.server_port}',
+            }
+            result = subprocess.run(args, check=True, text=True, stdout=subprocess.PIPE,
+                                    timeout=60, env=env)
+        finally:
+            server.shutdown()
+            thread.join()
+    assert f'PASS: {marker}' in result.stdout.splitlines()
+    assert hits['/policy-list.txt'] == (2 if name == 'policy' else 0)
+    if name == 'repair':
+        assert hits['/ads.js'] == 1
+        assert hits['/track'] == hits['POST /track'] == 0
 
 
 def test_workspace_import(profiles, tmp_path):

@@ -94,15 +94,22 @@ def toggle(window):
     assert rail.width() == 178
     assert all(rail.rect().contains(tool.geometry()) for tool in rail.findChildren(QToolButton)
                if tool.isVisible())
-    button.click()
+    until(lambda: window.childAt(button.mapTo(window, button.rect().center())) is button,
+          'Sidebar shield did not slide into view')
+    QTest.mouseClick(window.windowHandle(), Qt.MouseButton.LeftButton,
+                     pos=button.mapTo(window, button.rect().center()))
     menu = objects.qapp.activePopupWidget()
+    assert menu and QTest.qWaitForWindowExposed(menu)
     items = [action.text() for action in menu.actions()]
     if window.is_private:
-        assert not any('Blocked' in item or 'Update' in item or 'Settings' in item for item in items)
+        assert not any('Blocked' in item or 'Update' in item or 'Manage' in item for item in items)
     else:
-        assert 'Blocked this session: 1' in items, items
-    action, = [item for item in menu.actions() if item.objectName() == 'veto-toggle']
-    action.trigger()
+        assert 'Manage protection' in items
+        assert veto.for_window(window).count('127.0.0.1') == 1
+    action, = (item for item in menu.actions() if item.text() == 'Protect this website')
+    assert action.isChecked()
+    QTest.mouseClick(menu.windowHandle(), Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
+    assert not action.isChecked() and menu.isVisible()
     menu.close()
     assert 'paused' in button.accessibleName()
 

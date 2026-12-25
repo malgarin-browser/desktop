@@ -268,6 +268,26 @@ def test_duplicate_keeps_details_but_update_collapses(view):
     assert card.details_button.isHidden() and view._timer.isActive()
 
 
+def test_replaced_denial_never_retries_the_previous_request(view):
+    info = message.MessageInfo(usertypes.MessageLevel.info, 'Blocked\nDestination: example.org',
+                               replace='veto-navigation')
+    choices = []
+    view.show_message(info, retry=lambda: choices.append('first'))
+    card, = view._cards
+    card.details_button.click()
+    assert not card.retry_button.isHidden()
+    # Identical labels don't mean identical requests, even in the same tab.
+    view.show_message(info, retry=lambda: choices.append('second'))
+    assert not card.expanded and card.retry_button.isHidden()
+    card.details_button.click()
+    card.retry_button.click()
+    assert choices == ['second']
+    view.show_message(info)
+    card.details_button.click()
+    assert card.retry_button.isHidden()
+
+
+
 def test_native_overrides(view, config_stub):
     view.show_message(message.MessageInfo(usertypes.MessageLevel.warning, 'Warning'))
     card, = view._cards

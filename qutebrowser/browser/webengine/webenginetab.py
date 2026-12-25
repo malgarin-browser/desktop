@@ -28,6 +28,7 @@ from qutebrowser.utils import (usertypes, qtutils, log, javascript, utils,
                                resources, message, jinja, debug, version, urlutils)
 from qutebrowser.qt import sip, machinery
 from qutebrowser.malgarin import permissions, tabicons
+from qutebrowser.malgarin.veto import page_input
 from qutebrowser.misc import objects, miscwidgets
 
 
@@ -1373,6 +1374,11 @@ class WebEngineTab(browsertab.AbstractTab):
 
     def _install_event_filter(self):
         fp = self._widget.focusProxy()
+        protection = self._widget.page()._protection
+        if protection is not None:
+            inputs = page_input.Input(self, protection)
+            if fp is not None:
+                fp.installEventFilter(inputs)
         if fp is not None:
             fp.installEventFilter(self._tab_event_filter)
 
@@ -1381,6 +1387,11 @@ class WebEngineTab(browsertab.AbstractTab):
             widget=self._widget,
             parent=self)
         self._widget.installEventFilter(self._child_event_filter)
+        if protection is not None:
+            # Qt runs filters in reverse installation order. On renderer swaps
+            # attach Input first so the native tab filter can consume a press.
+            self._widget.installEventFilter(eventfilter.ChildEventFilter(
+                eventfilter=inputs, parent=inputs))
 
     @pyqtSlot()
     def _restore_zoom(self):

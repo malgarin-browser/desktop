@@ -117,6 +117,7 @@ jobs:
           tests/unit/test_orbit_preferences.py
           tests/unit/test_orbit_sessionimport.py
           tests/unit/test_veto_download.py
+          tests/unit/mainwindow/test_messageview.py
           tests/unit/test_malgarin_answers.py
           tests/unit/test_malgarin_suggestions.py
           tests/unit/test_malgarin_shortcuts.py

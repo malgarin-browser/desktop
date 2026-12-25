@@ -43,7 +43,9 @@ class OptionState:
         if key == tracking.REFERRER:
             return 'never' if self.store.value(key) == 'never' else 'same-domain'
         if key == blocking.ENABLED:
-            return blocking.selected()
+            return blocking.selected(self)
+        if key in blocking.LIVE:
+            return blocking.live_value(self, key)
         if key == blocking.PAUSED:
             return '' if self.host.is_private else blocking.pauses(self)
         if key in (data.ON_EXIT, cookies.RULES) and self.host.is_private:
@@ -69,6 +71,8 @@ class OptionState:
             return ''
         if key == blocking.ENABLED:
             return 'stock'
+        if key in blocking.LIVE:
+            return blocking.LIVE[key]
         if key == STARTUP:
             return 'continue'
         return self.store.default(key)
@@ -87,7 +91,7 @@ class OptionState:
     def lock(self, item):
         if item.kind in ('clear', 'manage', 'local_shortcuts') and item.key != 'bindings.commands':
             return ''
-        if self.store.managed(item.key) or (item.key == blocking.ENABLED and self.store.managed(blocking.METHOD)):
+        if self.store.managed(item.key) or (item.group == blocking.GROUP and blocking.managed(self, item.key)):
             return 'Managed'
         if item.key != 'bindings.commands' and self.store.protected(item.key):
             return 'Read-only'

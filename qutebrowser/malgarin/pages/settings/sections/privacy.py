@@ -41,6 +41,30 @@ def register(group):
     add(blocking.LISTS, 'Veto lists',
         'Install or update lists for this profile. Select Veto as your ad blocker to use them.',
         kind='manage')
+    add(blocking.SESSION, 'Use Veto this session',
+        'Turn Veto off temporarily without changing your default blocker.',
+        kind='toggle')
+    add(blocking.LEVEL, 'Protection level',
+        'Standard is recommended. Strict blocks more but may interrupt sign-ins. '
+        'Changing a check below selects Custom.')
+    add(blocking.NAVIGATION, 'Pop-up and redirect protection',
+        'Block suspicious pop-ups and redirects, even on unfamiliar sites.',
+        kind='toggle')
+    add(blocking.MEDIA, 'Protect media controls',
+        'Stop Play and Pause buttons from opening unrelated sites.',
+        kind='toggle')
+    add(blocking.REDIRECTS, 'Block redirect chains',
+        'Stop suspicious detours through ad and tracking sites.',
+        kind='toggle')
+    add(blocking.STRICT, 'Stricter checks',
+        'Block more unexpected windows and redirects. Some sign-ins may need a retry.',
+        kind='toggle')
+    add(blocking.NOTICES, 'Blocking notifications',
+        'See what Veto stopped and allow a trusted pop-up or redirect once.',
+        kind='toggle')
+    add(blocking.AUTOMATIC, 'Automatic updates',
+        'Let Veto check for updates while a regular window is open.',
+        kind='toggle')
     add(blocking.PAUSED, 'Paused sites', 'Pause Veto on selected sites until you quit Malgarin.',
         kind='sites')
 

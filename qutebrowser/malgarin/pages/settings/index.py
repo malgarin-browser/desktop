@@ -153,6 +153,8 @@ def options() -> dict[str, Option]:
         choices = tuple(interface.choices.get(key, {}).items())
         if key == blocking.ENABLED:
             kind, choices = 'select', tuple(blocking.CHOICES.items())
+        elif key == blocking.LEVEL:
+            kind, choices = 'select', tuple(blocking.LEVELS.items())
         elif key in TAB_CHOICES:
             kind, choices = 'select', tuple(TAB_CHOICES[key].items())
         elif key in suggestions.LOCAL or key == suggestions.ONLINE or key in FIND_LOCAL:

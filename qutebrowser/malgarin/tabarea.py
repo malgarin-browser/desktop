@@ -2,8 +2,8 @@
 
 """Place a single Sidebar or Cove beside (or over) the live browser pages."""
 
-from qutebrowser.qt.core import QRect, QSize, Qt, pyqtSignal
-from qutebrowser.qt.widgets import QFrame, QToolButton, QWidget
+from qutebrowser.qt.core import QRect, pyqtSignal
+from qutebrowser.qt.widgets import QFrame, QWidget
 
 from qutebrowser.config import config, stylesheet
 from qutebrowser.malgarin.motion import ChromeMotion
@@ -41,12 +41,6 @@ class TabArea(QWidget):
         self._strip = TabStrip(browser, self._rail, splits)
         self._strip.setMinimumSize(1, 1)
         self.cove = None
-        self._veto = QToolButton(self._rail)
-        self._veto.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self._veto.setFixedSize(28, 28)
-        self._veto.setIconSize(QSize(18, 18))
-        self._shield = Shield(parent, self._veto)
-        self._shield.visibility_changed.connect(self._place_shield)
         stylesheet.set_register(self._rail, self.STYLESHEET)
         self._strip.ensurePolished()
         self._strip.command.connect(self.command)
@@ -61,6 +55,8 @@ class TabArea(QWidget):
         self._configure()
 
     def install_motion(self, profile):
+        self._veto = Shield(self.window(), self._rail, profile)
+        self._veto.visibility_changed.connect(self._place_shield)
         self._strip.install(self, profile, self._veto)
         self._strip.grip.resized.connect(self._arrange)
         profile.interface_changed.connect(self._interface_changed)
@@ -92,13 +88,15 @@ class TabArea(QWidget):
             self._rail.clearMask()
             self._veto.setParent(strip.stations.footer)
             self._veto.installEventFilter(strip.rail)
-        self._shield.refresh()
+        self._place_shield()
 
     def _place_shield(self):
         if self.cove is not None:
             self.cove.schedule()
-        elif self._strip.sidebar and self._strip.isVisible():
-            self._strip.place_footer()
+        elif self._strip.sidebar:
+            self._veto.setVisible(bool(self._veto.state))
+            if self._strip.isVisible():
+                self._strip.place_footer()
 
     def reveal_cove(self):
         if self.cove is None:
@@ -127,9 +125,6 @@ class TabArea(QWidget):
         elif option == 'tabs.width':
             self._strip.grip.configured_width_changed()
             self._arrange()
-        elif option == 'colors.tabs.odd.fg':
-            self._shield.refresh()
-            self._strip.viewport().update()
         elif option == 'malgarin.tab_layout' or option.startswith('fonts.tabs.') or option == 'tabs.padding':
             self._interface_changed()
             self._strip.reflow()
