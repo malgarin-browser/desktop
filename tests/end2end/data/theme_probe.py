@@ -11,7 +11,8 @@ from qutebrowser.qt.widgets import QLabel
 
 from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.config import config
-from qutebrowser.mainwindow import messageview, prompt
+from qutebrowser.mainwindow import prompt
+from qutebrowser.malgarin.notifications.cards import MessageCard
 from qutebrowser.misc import objects, quitter
 from qutebrowser.utils import message, objreg, usertypes
 
@@ -112,7 +113,7 @@ def exercise():
     check_interface()
     message.global_bridge.clear_messages.emit()
     message.info('Bookmark saved')
-    notices = {w.win_id: next(m for m in w.findChildren(messageview.Message) if m.isVisible())
+    notices = {w.win_id: next(m.body for m in w.findChildren(MessageCard) if m.isVisible())
                for w in objreg.window_registry.values()}
     for command in ('set malgarin.accent #ff91b3', 'set fonts.default_size 18px'):
         QTest.keyClick(first.windowHandle(), Qt.Key.Key_Colon)

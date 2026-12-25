@@ -154,7 +154,8 @@ class QuickmarkManager(UrlMarkManager):
             "Add quickmark:", usertypes.PromptMode.text,
             functools.partial(self.quickmark_add, urlstr),
             text="Please enter a quickmark name for<br/><b>{}</b>".format(
-                html.escape(url.toDisplayString())), url=urlstr)
+                html.escape(url.toDisplayString())), url=urlstr,
+            quickmark=('', urlstr))
 
     @cmdutils.register(instance='quickmark-manager')
     def quickmark_add(self, url, name):
@@ -176,16 +177,22 @@ class QuickmarkManager(UrlMarkManager):
             message.error("Can't set mark with empty URL!")
             return
 
+        previous = self.marks.get(name)
+
         def set_mark():
             """Really set the quickmark."""
+            if previous is not None and self.marks.get(name) != previous:
+                message.error("Quickmark changed while you were deciding. Save it again.")
+                return
             self.marks[name] = url
             self.changed.emit()
             log.misc.debug("Added quickmark {} for {}".format(name, url))
 
-        if name in self.marks:
+        if previous is not None:
             message.confirm_async(
                 title="Override existing quickmark?",
-                yes_action=set_mark, default=True, url=url)
+                yes_action=set_mark, default=True, url=url,
+                quickmark=(name, previous))
         else:
             set_mark()
 

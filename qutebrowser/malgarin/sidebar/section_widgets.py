@@ -9,18 +9,11 @@ from qutebrowser.qt.gui import (
 from qutebrowser.qt.widgets import QApplication, QMenu, QToolButton, QWidget
 
 from qutebrowser.malgarin import icons, typography
+from qutebrowser.malgarin.drawing import draw_frame, draw_keycap
 from .labels import tint
 
 
 _ALIGN = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
-
-
-def _draw_keycap(p, rect, key, color):
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(tint(color, 24 / 255))
-    p.drawRoundedRect(rect, 5, 5)
-    p.setPen(QColor(color))
-    p.drawText(rect, Qt.AlignmentFlag.AlignCenter, key)
 
 
 def paint_callout(p, width, height, anchor_y, points_left, ink):
@@ -239,14 +232,7 @@ class _ManageMenu(_SpaceMenu):
     def paintEvent(self, event):
         ink = self._profile.ink
         p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        bounds = QRectF(self.rect()).adjusted(.5, .5, -.5, -.5)
-        face = QLinearGradient(bounds.topLeft(), bounds.bottomLeft())
-        face.setColorAt(0, QColor(ink.top))
-        face.setColorAt(1, QColor(ink.base))
-        p.setBrush(face)
-        p.setPen(QColor(ink.rim))
-        p.drawRoundedRect(bounds, 16, 16)
+        draw_frame(p, self.rect(), ink, 16)
         for action in self.actions():
             rect = self.actionGeometry(action)
             if rect.isEmpty():
@@ -274,7 +260,7 @@ class _ManageMenu(_SpaceMenu):
                 p.setOpacity(.52)
             width = max(23, p.fontMetrics().horizontalAdvance(key) + 12)
             cap = QRect(right - width, y - self._key_height // 2, width, self._key_height)
-            _draw_keycap(p, cap, key, color)
+            draw_keycap(p, cap, key, color)
             right -= width + 8
             p.setFont(self._bold if hot else self._face)
             text = ink.accent if hot else ink.text

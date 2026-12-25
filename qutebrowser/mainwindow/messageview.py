@@ -2,152 +2,138 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Showing messages above the statusbar."""
+"""Route native browser messages and per-window undo actions to one overlay."""
 
-from typing import Optional
-from collections.abc import MutableSequence
+from qutebrowser.qt.core import QTimer, pyqtSlot
 
-from qutebrowser.qt.core import pyqtSlot, pyqtSignal, Qt
-from qutebrowser.qt.gui import QPaintEvent
-from qutebrowser.qt.widgets import QWidget, QVBoxLayout, QLabel, QSizePolicy
-
-from qutebrowser.config import config, stylesheet
-from qutebrowser.malgarin import icons
-from qutebrowser.utils import usertypes, message
+from qutebrowser.config import config
+from qutebrowser.malgarin.notifications.cards import MessageCard, UndoCard
+from qutebrowser.malgarin.notifications.stack import ToastStack
+from qutebrowser.utils import message, qtutils
 
 
-class Message(QLabel):
+class MessageView(ToastStack):
 
-    """A single error/warning/info message."""
+    """Newest notices first, below any active one-shot actions."""
 
-    def __init__(
-            self,
-            level: usertypes.MessageLevel,
-            text: str,
-            replace: Optional[str],
-            text_format: Qt.TextFormat,
-            parent: QWidget = None,
-    ) -> None:
-        super().__init__(text, parent)
-        self.replace = replace
-        self.level = level
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setWordWrap(True)
-        self.setTextFormat(text_format)
-        self._icon = {
-            usertypes.MessageLevel.error: 'x-circle',
-            usertypes.MessageLevel.warning: 'warning-circle',
-            usertypes.MessageLevel.info: 'info',
-        }[level]
-        qss = """
-            padding: 8px 12px 8px 38px;
-            background-color: {{ conf.colors.messages.LEVEL.bg }};
-            color: {{ conf.colors.messages.LEVEL.fg }};
-            font: {{ conf.fonts.messages.LEVEL }};
-            border-left: 3px solid {{ conf.colors.messages.LEVEL.border }};
-        """
-        stylesheet.set_register(self, qss.replace('LEVEL', level.name))
+    def __init__(self, parent, profile):
+        super().__init__(parent, profile)
+        self._cards = []
+        self._undos = {}
+        self._hovered = False
+        self._timer = QTimer(self)
+        self._timer.setSingleShot(True)
+        self._timer.timeout.connect(self.clear_messages)
+        parent.tabbed_browser.shutting_down.connect(self.clear_undos)
+        config.instance.changed.connect(self._config_changed)
 
-    def paintEvent(self, event: QPaintEvent) -> None:
-        super().paintEvent(event)
-        icons.paint(self, self._icon, left=12)
+    def _reset_message_timer(self):
+        timeout = config.val.messages.timeout
+        if not timeout or not self._cards or self._hovered or any(card.expanded for card in self._cards):
+            self._timer.stop()
+            return
+        # Commands can set arbitrary durations, and a stack adds reading time.
+        self._timer.start(min(qtutils.MAXVALS['int'], timeout * min(5, len(self._cards))))
 
-    @staticmethod
-    def _text_format(info: message.MessageInfo) -> Qt.TextFormat:
-        """The Qt.TextFormat to use based on the given MessageInfo."""
-        return Qt.TextFormat.RichText if info.rich else Qt.TextFormat.PlainText
+    def _expanded(self):
+        self.update_geometry.emit()
+        self._reset_message_timer()
 
-    @classmethod
-    def from_info(cls, info: message.MessageInfo, parent: QWidget = None) -> "Message":
-        return cls(
-            level=info.level,
-            text=info.text,
-            replace=info.replace,
-            text_format=cls._text_format(info),
-            parent=parent,
-        )
+    def _reset_timers(self):
+        self._reset_message_timer()
+        for card in self._undos.values():
+            card.reset_timer(self._hovered)
 
-    def update_from_info(self, info: message.MessageInfo) -> None:
-        """Update the text from the given info.
+    def enterEvent(self, event):
+        self._hovered = True
+        self._reset_timers()
+        super().enterEvent(event)
 
-        Both the message this gets called on and the given MessageInfo need to have
-        the same level.
-        """
-        assert self.level == info.level, (self, info)
-        self.setTextFormat(self._text_format(info))
-        self.setText(info.text)
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self._hovered = False
+        self._reset_timers()
 
-
-class MessageView(QWidget):
-
-    """Widget which stacks error/warning/info messages."""
-
-    update_geometry = pyqtSignal()
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._messages: MutableSequence[Message] = []
-        self._vbox = QVBoxLayout(self)
-        self._vbox.setContentsMargins(0, 0, 0, 0)
-        self._vbox.setSpacing(0)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-
-        self._clear_timer = usertypes.Timer()
-        self._clear_timer.timeout.connect(self.clear_messages)
-        config.instance.changed.connect(self._set_clear_timer_interval)
-
-        self._last_info = None
-
-    @config.change_filter('messages.timeout')
-    def _set_clear_timer_interval(self):
-        """Configure self._clear_timer according to the config."""
-        interval = config.val.messages.timeout
-        if interval > 0:
-            interval *= min(5, len(self._messages))
-            self._clear_timer.setInterval(interval)
-
-    def _remove_message(self, widget):
-        """Fully remove and destroy widget from this object."""
-        self._vbox.removeWidget(widget)
-        widget.hide()
-        widget.deleteLater()
-
-    @pyqtSlot()
-    def clear_messages(self):
-        """Hide and delete all messages."""
-        for widget in self._messages:
-            self._remove_message(widget)
-        self._messages = []
-        self._last_info = None
-        self.hide()
-        self._clear_timer.stop()
+    def _config_changed(self, setting):
+        if setting == 'messages.timeout':
+            self._reset_timers()
+        elif setting.startswith(('fonts.messages.', 'colors.messages.')):
+            self.refresh_theme()
 
     @pyqtSlot(message.MessageInfo)
     def show_message(self, info: message.MessageInfo) -> None:
-        """Show the given message with the given MessageLevel."""
-        if info == self._last_info:
-            return
+        first_message = len(self._undos)
+        for index, card in enumerate(self._cards):
+            if card.info == info or (info.replace is not None and card.info.replace == info.replace):
+                card.set_info(info, self._profile.ink)
+                if index:
+                    self._cards.pop(index)
+                    self._cards.insert(0, card)
+                    self._layout.removeWidget(card)
+                    self._layout.insertWidget(first_message, card)
+                break
+        else:
+            card = MessageCard(self._content)
+            card.resized.connect(self._expanded)
+            card.set_info(info, self._profile.ink)
+            card.dismissed.connect(self._dismiss)
+            self._cards.insert(0, card)
+            self._layout.insertWidget(first_message, card)
+            card.show()
+        self._show_stack()
+        self._reset_message_timer()
 
-        if info.replace is not None:
-            existing = [msg for msg in self._messages if msg.replace == info.replace]
-            if existing:
-                assert len(existing) == 1, existing
-                existing[0].update_from_info(info)
-                self.update_geometry.emit()
-                return
+    def show_undo(self, kind, text, callback) -> UndoCard:
+        self.clear_undo(kind)
+        card = UndoCard(kind, text, callback, self._content, self._profile.ink)
+        card.reset_timer(self._hovered)
+        card.dismissed.connect(self._dismiss)
+        self._layout.insertWidget(len(self._undos), card)
+        self._undos[kind] = card
+        card.show()
+        self._show_stack()
+        return card
 
-        widget = Message.from_info(info)
-        self._vbox.addWidget(widget)
-        widget.show()
-        self._messages.append(widget)
-        self._last_info = info
-        self.show()
-        self.update_geometry.emit()
-        if config.val.messages.timeout != 0:
-            self._set_clear_timer_interval()
-            self._clear_timer.start()
+    def undo_card(self, kind) -> UndoCard | None:
+        return self._undos.get(kind)
 
-    def mousePressEvent(self, e):
-        """Clear messages when they are clicked on."""
-        if e.button() in [Qt.MouseButton.LeftButton, Qt.MouseButton.MiddleButton, Qt.MouseButton.RightButton]:
-            self.clear_messages()
+    def clear_undo(self, kind):
+        card = self.undo_card(kind)
+        if card is not None:
+            card.dismiss()
+
+    @pyqtSlot()
+    def clear_undos(self):
+        for card in tuple(self._undos.values()):
+            card.dismiss()
+
+    def _remove(self, card):
+        card.dismissed.disconnect(self._dismiss)
+        self._layout.removeWidget(card)
+        card.hide()
+        card.deleteLater()
+
+    def _dismiss(self, card):
+        if isinstance(card, UndoCard):
+            del self._undos[card.kind]
+        else:
+            self._cards.remove(card)
+            self._reset_message_timer()
+        self._remove(card)
+        self._after_removal()
+
+    def _after_removal(self):
+        if self._layout.count():
+            self.update_geometry.emit()
+        else:
+            self._hovered = False
+            self.hide()
+
+    @pyqtSlot()
+    def clear_messages(self):
+        """Clear ordinary messages, not independent undo actions."""
+        for card in self._cards:
+            self._remove(card)
+        self._cards.clear()
+        self._timer.stop()
+        self._after_removal()

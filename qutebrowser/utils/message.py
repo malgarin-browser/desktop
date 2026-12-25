@@ -117,6 +117,8 @@ def _build_question(title: str,
                     option: str = None,
                     permission: 'permissions.Request' = None,
                     site_message: str = None,
+                    confirmation: str = None,
+                    quickmark: tuple[str, str] = None,
                     certificate_error: int = None) -> usertypes.Question:
     """Common function for ask/ask_async."""
     question = usertypes.Question()
@@ -134,6 +136,8 @@ def _build_question(title: str,
     question.option = option
     question.permission = permission
     question.site_message = site_message
+    question.confirmation = confirmation
+    question.quickmark = quickmark
     question.certificate_error = certificate_error
 
     for sig in abort_on:

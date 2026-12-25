@@ -7,8 +7,9 @@ from qutebrowser.qt.gui import QColor, QFontMetrics, QPainter, QPen
 from qutebrowser.qt.widgets import QGraphicsBlurEffect, QToolButton, QWidget, QWidgetAction
 
 from qutebrowser.malgarin import icons, typography
+from qutebrowser.malgarin.drawing import draw_keycap
 from .labels import tab_logo, tint
-from .section_widgets import _ALIGN, _SpaceMenu, _StationButton, _draw_keycap, paint_callout
+from .section_widgets import _ALIGN, _SpaceMenu, _StationButton, paint_callout
 
 
 class _ClearChoice(QToolButton):
@@ -41,7 +42,7 @@ class _ClearChoice(QToolButton):
         if self.cancel:
             p.drawText(self.rect().adjusted(0, 0, -42, 0), Qt.AlignmentFlag.AlignCenter, self.text())
             p.setFont(panel.mono)
-            _draw_keycap(p, QRect(self.width() - 57, 8, 34, 20), 'Esc', tone)
+            draw_keycap(p, QRect(self.width() - 57, 8, 34, 20), 'Esc', tone)
         else:
             p.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, self.text())
         p.end()

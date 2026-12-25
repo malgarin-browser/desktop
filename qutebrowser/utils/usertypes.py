@@ -373,9 +373,10 @@ class Question(QObject):
         permission: Originating WebEngine request for site permission prompts.
         site_message: Plain text for a JavaScript, HTTP authentication or permission dialog.
         certificate_error: WebEngine error number for an overridable main-frame warning.
+        confirmation: Native browser action requiring confirmation, never inferred from text.
+        quickmark: Alias and existing URL, or an empty alias and the URL to save.
         answer: The value the user entered (as password for user_pwd).
         is_aborted: Whether the question was aborted.
-        interrupted: Whether the question was interrupted by another one.
 
     Signals:
         answered: Emitted when the question has been answered by the user.
@@ -408,9 +409,11 @@ class Question(QObject):
         self.permission: Optional[permissions.Request] = None
         self.site_message: Optional[str] = None
         self.certificate_error: Optional[int] = None
+        self.confirmation: Optional[str] = None
+        self.quickmark: Optional[tuple[str, str]] = None
         self.answer: Union[str, bool, None] = None
         self.is_aborted = False
-        self.interrupted = False
+        self._completed = False
 
     def __repr__(self) -> str:
         return utils.get_repr(self, title=self.title, text=self.text,
@@ -420,6 +423,11 @@ class Question(QObject):
     @pyqtSlot()
     def done(self) -> None:
         """Must be called when the question was answered completely."""
+        if self._completed:
+            return
+        # Answer handlers can close the originating tab, emitting abort_on
+        # synchronously before we have finished delivering this answer.
+        self._completed = True
         self.answered.emit(self.answer)
         if self.mode == PromptMode.yesno:
             if self.answer:
@@ -431,15 +439,18 @@ class Question(QObject):
     @pyqtSlot()
     def cancel(self) -> None:
         """Cancel the question (resulting from user-input)."""
+        if self._completed:
+            return
+        self._completed = True
         self.cancelled.emit()
         self.completed.emit()
 
     @pyqtSlot()
     def abort(self) -> None:
         """Abort the question."""
-        if self.is_aborted:
-            log.misc.debug("Question was already aborted")
+        if self._completed:
             return
+        self._completed = True
         self.is_aborted = True
         self.aborted.emit()
         self.completed.emit()

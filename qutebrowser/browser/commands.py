@@ -833,7 +833,7 @@ class CommandDispatcher:
                 pinned == 'close',
                 lambda: self.tab_only(
                     prev=prev, next_=next_, pinned='close'),
-                text="Are you sure you want to close pinned tabs?")
+                group=True)
 
     @cmdutils.register(instance='command-dispatcher', scope='window')
     @cmdutils.argument('count', value=cmdutils.Value.count)

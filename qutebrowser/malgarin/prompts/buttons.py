@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """Keep keyboard focus on the prompt editor when an action is clicked."""
-from qutebrowser.malgarin.sidebar.section_widgets import _draw_keycap
+from qutebrowser.malgarin.drawing import draw_keycap
 from qutebrowser.malgarin.typography import font
 from qutebrowser.qt.core import QRect, Qt
 from qutebrowser.qt.gui import QColor, QPainter
@@ -68,7 +68,7 @@ class DialogButton(PromptAction):
             if room < width + 26:
                 continue
             right -= width
-            _draw_keycap(p, QRect(right, 9, width, 22), key, color)
+            draw_keycap(p, QRect(right, 9, width, 22), key, color)
             right -= 5
             room -= width + 5
             show_key = True

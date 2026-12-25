@@ -282,10 +282,12 @@ class Config(QObject):
 
     Signals:
         changed: Emitted with the option name when an option changed.
+        sourced: Emitted once after the outermost config.py execution.
     """
 
     MUTABLE_TYPES = (dict, list)
     changed = pyqtSignal(str)
+    sourced = pyqtSignal()
 
     def __init__(self,
                  yaml_config: 'configfiles.YamlConfig',
@@ -328,6 +330,8 @@ class Config(QObject):
             yield
         finally:
             self._sourcing = previous
+            if not previous:
+                self.sourced.emit()
 
     def is_managed(self, name: str) -> bool:
         """Whether config.py, rather than the settings UI, controls a global."""

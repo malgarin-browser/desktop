@@ -50,7 +50,8 @@ class _TabMenu(PopupMenu):
         if title.startswith(url.scheme() + ':'):
             title = site if url.scheme() != 'qute' else 'Browser page'
         logo = bar.tab_icon(tab)
-        super().__init__(bar, ('globe-simple' if logo.isNull() else logo, title), wide=True)
+        super().__init__(bar, ('globe-simple' if logo.isNull() else logo, title), wide=True, compact=True)
+        self.setContentsMargins(0, 19, 0, 9)
         details = []
         if url.scheme() in ('http', 'https') and site != title:
             details.append(site)
@@ -460,7 +461,7 @@ class TopBar(Strip):
             event.ignore()
 
     def _menu(self, anchor, title, glyph, rows, *, target=None):
-        menu = PopupMenu(self, (glyph, title))
+        menu = PopupMenu(self, (glyph, title), compact=True)
         self._open_menu(menu, anchor, rows, target)
 
     def _open_menu(self, menu, anchor, rows, target=None):

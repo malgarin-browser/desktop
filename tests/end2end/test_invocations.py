@@ -598,7 +598,7 @@ def test_malgarin_theme(short_tmpdir, run_malgarin):
     assert 'Answer: research' in report
     for index in (0, 1):
         assert f'Window {index}: tabs hidden, #ff91b3 18px' in report
-        assert f'Notice {index}: #ff91b3 18px' in report
+        assert f'Notice {index}: #eef3f2 16px' in report
         assert f'Prompt {index}: #80b6ff 20px' in report
         assert f'Prompt {index}: clear of status bar' in report
         assert f'Override {index}: #ff91b3' in report
@@ -1149,6 +1149,32 @@ def test_malgarin_tracking(run_malgarin):
     source = f':config-source "{probe}"'
     assert 'Tracking: requests, overrides and private pages' in run_malgarin('qute://settings/', source)
     assert 'Tracking: restart and reset' in run_malgarin('qute://settings/', source)
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_context_menu(server, run_malgarin):
+    probe = Path(__file__).resolve().parent / 'data' / 'context_menu_probe.py'
+    report = run_malgarin('about:blank', f':config-source "{probe}"',
+                          extra_env={'MALGARIN_TEST_ORIGIN': f'http://localhost:{server.port}'})
+    assert 'Context menus: page, links, images, media, editing, navigation and dismissal passed' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+@pytest.mark.parametrize('name, marker', [
+    ('controls', 'Controls: tooltip, confirmations, cancellation, focus and native fallback'),
+    ('quickmark_forms', 'Quickmark forms: save, keep, replace, stale and removed'),
+    ('notifications', 'MALGARIN_NOTIFICATIONS_OK'),
+    ('undo_notices', 'Undo notices: independent actions, replacement, expiry, reload and shutdown'),
+], ids=['controls', 'quickmark-forms', 'notifications', 'undo-notices'])
+def test_malgarin_controls(run_malgarin, name, marker):
+    probe = Path(__file__).resolve().parent / 'data' / f'{name}_probe.py'
+    assert marker in run_malgarin('about:blank', f':config-source "{probe}"')
 
 
 @pytest.mark.linux

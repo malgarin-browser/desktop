@@ -5,6 +5,7 @@ from functools import partial
 from html import escape
 
 from qutebrowser.browser import history
+from qutebrowser.malgarin.notifications.cards import MARK_REMOVAL
 from qutebrowser.malgarin.typography import font
 from qutebrowser.qt.core import QRect, Qt
 from qutebrowser.qt.gui import QFontMetrics, QPainter
@@ -18,7 +19,6 @@ from ..shared.drawing import text
 from ..shared.frames import FrameButton
 from ..shared.lists import Button
 from . import picker
-from .removal import Removal
 
 
 _KEY, _MOD = Qt.Key, Qt.KeyboardModifier
@@ -49,6 +49,7 @@ class BookmarksPage(LibraryPage):
         self.field.setToolTip('Search titles, addresses and aliases. Use site:example.com for one website.')
         self.field.setAccessibleDescription(self.field.toolTip())
         self.quickmarks = objreg.get('quickmark-manager')
+        self._notices = objreg.get('message-view', scope='window', window=window.win_id)
         self.collections = collections_for(self.profile.library)
         self.collections.changed.connect(self.changed)
         self.bookmarks.changed.connect(self.changed)
@@ -124,7 +125,7 @@ class BookmarksPage(LibraryPage):
             return True
         if (event.key() == _KEY.Key_Z and event.modifiers() == _MOD.ControlModifier
                 and not self.field.hasFocus() and not event.isAutoRepeat()):
-            if card := Removal.current(self.host):
+            if card := self._notices.undo_card(MARK_REMOVAL):
                 card.undo_button.click()
                 return True
             return False
@@ -443,6 +444,6 @@ class BookmarksPage(LibraryPage):
             store.remove_marks(records)
             if self.bulk.active:
                 self.bulk.toggle()
-            Removal(self.host, notice, partial(store.restore_marks, records))
+            self._notices.show_undo(MARK_REMOVAL, notice, partial(store.restore_marks, records))
 
         return remove

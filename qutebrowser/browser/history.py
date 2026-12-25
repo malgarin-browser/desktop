@@ -449,6 +449,7 @@ def history_clear(force=False):
         web_history.clear()
     else:
         message.confirm_async(yes_action=web_history.clear,
+                              confirmation='history',
                               title="Clear all browsing history?")
 
 

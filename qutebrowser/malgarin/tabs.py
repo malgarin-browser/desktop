@@ -144,6 +144,7 @@ def maybe_reuse(browser: 'TabbedBrowser', url: QUrl, *,
         answer = message.ask('Switch to the open tab?',
                              'Choose No to open another copy, or Escape to cancel.',
                              mode=usertypes.PromptMode.yesno, default=True,
+                             confirmation='duplicate',
                              abort_on=[match.shutting_down, browser.shutting_down])
         if answer is None or not _live(browser, match):
             return True, None

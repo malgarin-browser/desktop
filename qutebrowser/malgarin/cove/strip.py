@@ -6,7 +6,7 @@ from qutebrowser.qt.core import QPoint, QRect, QRectF
 from qutebrowser.qt.gui import QColor, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QRegion
 from qutebrowser.qt.widgets import QWidget
 
-from qutebrowser.malgarin.sidebar.section_widgets import _draw_keycap
+from qutebrowser.malgarin.drawing import draw_keycap
 from qutebrowser.malgarin.typography import font, spacing
 
 from .buttons import TabButton
@@ -47,7 +47,7 @@ class Strip(QWidget):
         if not centered:
             box.moveLeft(area.left())
         color = self.ink.accent if index in self.pin_keys else self.ink.text
-        _draw_keycap(painter, box, label, color)
+        draw_keycap(painter, box, label, color)
         painter.restore()
         return width
 

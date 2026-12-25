@@ -76,7 +76,7 @@ def check_rows(pins):
     QTest.mouseRelease(handle, left, pos=edge)
     assert cell(pins[1]).top() < cell(pins[2]).top() < cell(pins[3]).top()
     assert list(browser.widgets()) == order
-    button(window, 'Undo Space move').click()
+    button(window, 'Undo filing').click()
     assert spaces.pin_rows == (3, 1, 2) and cell(pins[2]).top() == row.top()
     run('pin-rows auto')
     assert cell(pins[0]).top() == cell(pins[3]).top()

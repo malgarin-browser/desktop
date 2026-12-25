@@ -18,6 +18,21 @@ def create(question, win_id):
         mode = usertypes.PromptMode
         panel = {mode.alert: sites.Alert, mode.text: sites.SiteInput,
                  mode.yesno: sites.SiteConfirmation, mode.user_pwd: sites.SignIn}[question.mode]
+    elif question.quickmark is not None:
+        from .quickmarks import ReplaceMark, SaveMark
+        panel = ReplaceMark if question.quickmark[0] else SaveMark
+    elif question.confirmation is not None and question.mode == usertypes.PromptMode.yesno:
+        from . import confirmations
+        panel = {
+            'pinned': confirmations.Pinned,
+            'pinned-group': confirmations.Pinned,
+            'duplicate': confirmations.DuplicateTab,
+            'history': confirmations.ClearHistory,
+            'close': confirmations.CloseWindow,
+            'quit': confirmations.CloseWindow,
+        }.get(question.confirmation)
+        if panel is None:
+            return None
     else:
         return None
     controller = objreg.get('malgarin-window', scope='window', window=win_id)

@@ -139,7 +139,7 @@ def init(*, args: argparse.Namespace) -> None:
     objects.qapp.setQuitLockEnabled(False)
     quitter.instance.shutting_down.connect(QApplication.closeAllWindows)
 
-    application.Profile(objects.qapp, config.val)
+    objreg.register('malgarin-profile', application.Profile(objects.qapp, config.val))
 
     loader.init()
     loader.load_components()

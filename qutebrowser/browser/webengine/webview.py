@@ -134,16 +134,16 @@ class WebEngineView(QWebEngineView):
         return tab._widget  # pylint: disable=protected-access
 
     def contextMenuEvent(self, ev):
-        """Prevent context menus when rocker gestures are enabled."""
+        """Build the menu while Qt's context request is still valid."""
         if config.val.input.mouse.rocker_gestures:
             ev.ignore()
             return
-        if self._tab.data.is_preview:
-            ev.accept()
-            return
         if machinery.IS_QT6:
-            from qutebrowser.malgarin import glance
-            if glance.link_menu(self, self._tab, ev):
+            request = self.lastContextMenuRequest()
+            if request is not None:
+                from qutebrowser.malgarin.menus.web import WebContextMenu
+                ev.accept()
+                WebContextMenu(self, self._tab, request).open_at(ev.globalPos())
                 return
         super().contextMenuEvent(ev)
 

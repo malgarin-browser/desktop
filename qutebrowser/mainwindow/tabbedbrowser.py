@@ -443,19 +443,19 @@ class TabbedBrowser(QWidget):
                              add_undo=tab is not self._skip_undo_on_shutdown)
         self.shutting_down.emit()
 
-    def tab_close_prompt_if_pinned(
-            self, tab, force, yes_action,
-            text="Are you sure you want to close a pinned tab?"):
+    def tab_close_prompt_if_pinned(self, tab, force, yes_action, *, group=False):
         """Helper method for tab_close.
 
         If tab is pinned, prompt. If not, run yes_action.
-        If tab is destroyed, abort question.
+        Abort the question as soon as the originating tab shuts down.
         """
         if tab.data.pinned and not force and config.val.malgarin.protect_pinned:
             message.confirm_async(
                 title='Pinned Tab',
-                text=text,
-                yes_action=yes_action, default=False, abort_on=[tab.destroyed])
+                text=("Are you sure you want to close pinned tabs?" if group else
+                      "Are you sure you want to close a pinned tab?"),
+                confirmation='pinned-group' if group else 'pinned',
+                yes_action=yes_action, default=False, abort_on=[tab.shutting_down])
         else:
             yes_action()
 
@@ -527,6 +527,10 @@ class TabbedBrowser(QWidget):
         tab.pending_removal = True
         saved = tab.data.pending_session
         url = saved.url if saved is not None else tab.url()
+        if url.isEmpty() and add_undo:
+            # History is restored synchronously, before WebEngine publishes
+            # the page URL. A second close must capture that same entry.
+            url = tab.history.current_item().url()
         entry = None
 
         if url.isEmpty():
@@ -542,7 +546,7 @@ class TabbedBrowser(QWidget):
             urlutils.invalid_url_error(url, "saving tab")
         elif add_undo and config.val.tabs.undo_stack_size != 0:
             try:
-                entry = _UndoEntry.capture(self, tab, index=idx,
+                entry = _UndoEntry.capture(self, tab, url=url, index=idx,
                                            active=tab is self.widget.currentWidget())
             except (browsertab.WebTabError, sessions.SessionError):
                 pass  # special URL

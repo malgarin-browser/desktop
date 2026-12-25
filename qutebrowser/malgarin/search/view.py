@@ -6,16 +6,16 @@ from typing import NamedTuple
 
 from qutebrowser.config import config
 from qutebrowser.malgarin import icons, typography
+from qutebrowser.malgarin.drawing import ALIGN_LEFT, draw_keycap
 from qutebrowser.malgarin.pages.addresses import HOME_TITLE
 from qutebrowser.malgarin.pages.router import home_page
-from qutebrowser.malgarin.sidebar.section_widgets import _draw_keycap
 from qutebrowser.malgarin.tabicons import site_icons
 from qutebrowser.qt.core import QRect, QRectF, QSize, QUrl, Qt
 from qutebrowser.qt.gui import QColor, QPainter
 from qutebrowser.qt.widgets import QFrame, QLineEdit, QListView, QToolButton
 
 from .branding import site_logo
-from .drawing import ALIGN_LEFT, glyph, palette_plate
+from .drawing import glyph, palette_plate
 from .routing import DESTINATIONS
 from .surface import MAX_RESULTS, Palette, Selector
 from .actions import CHOICES
@@ -222,7 +222,7 @@ class SearchView(Palette):
             p.setPen(color)
             p.drawText(QRect(left + width + 8, h - 36, length + 1, 24), ALIGN_LEFT, action)
             p.setFont(self.mono)
-            _draw_keycap(p, QRect(left, h - 35, width, 22), key, color)
+            draw_keycap(p, QRect(left, h - 35, width, 22), key, color)
             right = left - 22
         p.end()
 
