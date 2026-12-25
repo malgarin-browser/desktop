@@ -6,7 +6,9 @@ from qutebrowser.qt.core import QEvent, QObject, QSignalBlocker, Qt, QTimer
 from qutebrowser.qt.gui import QInputDevice
 from qutebrowser.qt.widgets import QApplication
 from qutebrowser.config import config
+from qutebrowser.keyinput import modeman
 
+from .labels import ADDRESS_MODES, update_pin_keys
 from .viewport_controls import PinPager, RailHandle, TabCompass
 from .viewport_motion import RailMotion
 
@@ -46,6 +48,8 @@ class RailViewport(QObject):
         self._wheel_angle = 0
 
     def place(self, layout):
+        if self.strip.alt:
+            self.strip.rail_keys.refresh()
         body = layout.body
         self._limit = layout.limit
         self.spring.edge_cap = max(0., min(72., body.height() * .22, layout.content_height * .5))
@@ -190,6 +194,31 @@ class RailKeys(QObject):
     def __init__(self, strip):
         super().__init__(strip)
         self.strip = strip
+        self.pin_keys = {}
+        self.manager = modeman.instance(strip.window().win_id)
+        self.manager.entered.connect(self._mode_changed)
+        self.manager.left.connect(self._mode_changed)
+        config.instance.changed.connect(self._config_changed)
+
+    def refresh(self):
+        update_pin_keys(self.pin_keys, self.manager, self.strip.spaces)
+
+    def _set_alt(self, pressed):
+        self.strip.alt = pressed and self.manager.mode in ADDRESS_MODES
+        if self.strip.alt:
+            self.refresh()
+        else:
+            self.pin_keys.clear()
+        self.strip.viewport().update()
+
+    def _mode_changed(self):
+        if self.strip.alt:
+            self._set_alt(True)
+
+    def _config_changed(self, key):
+        if self.strip.alt and key in ('bindings.commands', 'bindings.default'):
+            self.refresh()
+            self.strip.viewport().update()
 
     def eventFilter(self, watched, event):
         kind = event.type()
@@ -201,12 +230,10 @@ class RailKeys(QObject):
         if kind == QEvent.Type.WindowDeactivate:
             if watched is strip.window():
                 strip.reset_gesture()
-                strip.alt = False
-                strip.viewport().update()
+                self._set_alt(False)
         elif strip.window().isActiveWindow() and not event.isAutoRepeat():
             if event.key() == Qt.Key.Key_Alt:
-                strip.alt = kind == QEvent.Type.KeyPress
-                strip.viewport().update()
+                self._set_alt(kind == QEvent.Type.KeyPress)
             elif event.key() == Qt.Key.Key_Escape:
                 strip.hover.cancel_preview()
         return False

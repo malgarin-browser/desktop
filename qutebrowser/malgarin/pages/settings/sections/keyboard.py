@@ -11,7 +11,7 @@ TYPING_GROUP = 'Typing & navigation'
 
 def register(group):
     add = group('Shortcuts', 'shortcuts')
-    add('bindings.commands', 'Keyboard shortcuts', 'Record keys for Malgarin actions. Matching Insert mode shortcuts change too.',
+    add('bindings.commands', 'Keyboard shortcuts', 'Find, record or change shortcuts for each browser mode.',
         kind='manage')
 
     add = group(TYPING_GROUP, 'shortcuts')

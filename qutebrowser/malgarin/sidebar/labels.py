@@ -10,12 +10,31 @@ from qutebrowser.qt.gui import (
     QColor, QGuiApplication, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QPixmapCache,
 )
 from qutebrowser.config import config
+from qutebrowser.keyinput import keyutils
 from qutebrowser.utils import usertypes
 
 TAB_NUMBER_PX = 10
 TAB_LOGO = 18
 TAB_INSET = 4
 MARK_X = TAB_INSET + 1.5  # Center of the 3px selection stripe.
+ADDRESS_MODES = (usertypes.KeyMode.normal, usertypes.KeyMode.insert)
+_DIGITS = [(keyutils.KeySequence.parse(f'<Alt-{n}>'), n) for n in '1234567890']
+
+
+def update_pin_keys(pin_keys, manager, spaces):
+    """Label the same pins as :pinned-tab-focus using this mode's live bindings."""
+    bindings = manager.parsers[manager.mode].bindings
+    keys = {}
+    for seq, digit in _DIGITS:
+        action = bindings.matches(seq).command
+        if action and action.startswith('pinned-tab-focus '):
+            keys.setdefault(action, digit)
+    pin_keys.clear()
+    for ordinal, index in enumerate(spaces.pin_indices(), 1):
+        if digit := keys.pop(f'pinned-tab-focus {ordinal}', None):
+            pin_keys[index] = digit
+        if not keys:
+            break
 
 
 def tint(color, alpha):

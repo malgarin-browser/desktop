@@ -72,8 +72,6 @@ class NormalKeyParser(CommandKeyParser):
         _partial_timer: Timer to clear partial keypresses.
     """
 
-    _sequence: keyutils.KeySequence
-
     def __init__(self, *, win_id: int,
                  commandrunner: 'runners.CommandRunner',
                  parent: QObject = None) -> None:
@@ -81,7 +79,7 @@ class NormalKeyParser(CommandKeyParser):
                          commandrunner=commandrunner, parent=parent)
         self._partial_timer = usertypes.Timer(self, 'partial-match')
         self._partial_timer.setSingleShot(True)
-        self._partial_timer.timeout.connect(self._clear_partial_match)
+        self._partial_timer.timeout.connect(self.clear_keystring)
         self._inhibited = False
         self._inhibited_timer = usertypes.Timer(self, 'normal-inhibited')
         self._inhibited_timer.setSingleShot(True)
@@ -116,14 +114,6 @@ class NormalKeyParser(CommandKeyParser):
             self._inhibited = True
             self._inhibited_timer.setInterval(timeout)
             self._inhibited_timer.start()
-
-    @pyqtSlot()
-    def _clear_partial_match(self) -> None:
-        """Clear a partial keystring after a timeout."""
-        self._debug_log("Clearing partial keystring {}".format(
-            self._sequence))
-        self._sequence = keyutils.KeySequence()
-        self.keystring_updated.emit(str(self._sequence))
 
     @pyqtSlot()
     def _clear_inhibited(self) -> None:

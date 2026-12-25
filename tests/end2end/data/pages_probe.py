@@ -26,7 +26,7 @@ host, = objreg.window_registry.values()
 browser = host.tabbed_browser
 tabs = browser.widget
 run = CommandRunner(host.win_id).run
-editor = '''document.querySelector('[data-action="malgarin --edit"]')'''
+
 shortcut = '<Ctrl-Shift-Y>'
 
 
@@ -60,16 +60,20 @@ def change_shortcut(tab):
     page = tab.focusProxy()
     page.choose('Keyboard')
     page.activate(options()['bindings.commands'], 'edit')
-    sheet = page.dialog
-    sheet.search.setText('malgarin --edit')
-    assert sheet.command == 'malgarin --edit'
+    until(lambda: getattr(tabs.currentWidget().focusProxy(), 'kind', None) == 'bindings', 'Keyboard guide')
+    guide = tabs.currentWidget().focusProxy()
+    guide.lookup('<Ctrl+l>')
+    guide.activate('edit')
+    sheet = guide.dialog
+    assert sheet.before.command == 'malgarin --edit'
     sheet.record.click()
     QTest.keyClick(host.windowHandle(), Qt.Key.Key_Y,
                    Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier)
     QTest.keyClick(host.windowHandle(), Qt.Key.Key_Return)
     assert sheet.key == str(key)
     sheet.submit.click()
-    assert page.dialog is None, sheet.error.text()
+    assert guide.dialog is None, sheet.error.text()
+    assert config.key_instance.get_command(KeySequence.parse('<Ctrl+l>'), 'insert') == 'malgarin --edit'
     assert config.key_instance.get_command(key, 'normal') == 'malgarin --edit'
     print('Settings: shortcut changed')
 
@@ -87,8 +91,15 @@ def check_shortcut(target):
     assert target.isAncestorOf(objects.qapp.focusWidget())
 
     url = 'qute://bindings/'
-    text = js(open_tab(host, url), editor + '.textContent')
-    assert 'ctrl+shift+y' in text.lower().replace('-', '+'), (url, text)
+    guide = open_tab(host, url).focusProxy()
+    guide.choose('My changes')
+    assert [(item.key, item.reset_key, item.command) for item in guide.rows.items] == [
+        (str(KeySequence.parse(shortcut)), '<Ctrl+l>', 'malgarin --edit')]
+    guide.set_mode('insert')
+    guide.choose('My changes')
+    assert not guide.rows.items
+    guide.lookup('<Ctrl+l>')
+    assert guide.current().command == 'malgarin --edit'
     print('Shortcut:', url)
 
     guide = open_tab(host, 'qute://help/tabs-and-spaces.html#sidebar')

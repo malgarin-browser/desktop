@@ -89,11 +89,11 @@ class OptionState:
         return self.store.native_value(key) != self.store.native_value(key, default=True)
 
     def lock(self, item):
-        if item.kind in ('clear', 'manage', 'local_shortcuts') and item.key != 'bindings.commands':
+        if item.kind in ('clear', 'manage', 'local_shortcuts'):
             return ''
         if self.store.managed(item.key) or (item.group == blocking.GROUP and blocking.managed(self, item.key)):
             return 'Managed'
-        if item.key != 'bindings.commands' and self.store.protected(item.key):
+        if self.store.protected(item.key):
             return 'Read-only'
         return ''
 

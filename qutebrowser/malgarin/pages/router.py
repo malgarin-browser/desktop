@@ -9,7 +9,7 @@ from qutebrowser.utils import usertypes
 
 from .addresses import native_kind
 
-_URL_PAGES = ('help', 'settings', 'log', 'configdiff')
+_URL_PAGES = ('help', 'settings', 'bindings', 'log', 'configdiff')
 
 
 def home_page(tab):
@@ -32,6 +32,9 @@ def _create(kind, tab, window):
     if kind == 'tabs':
         from .tabs.page import TabsPage
         return TabsPage(tab, window)
+    if kind == 'bindings':
+        from .shortcuts.page import BindingsPage
+        return BindingsPage(tab, window)
     if kind == 'log':
         from .diagnostics.messages import DiagnosticsPage
         return DiagnosticsPage(tab, window)
@@ -134,7 +137,7 @@ class _Surface(QObject):
             page.set_url(self.tab.url())
         page.profile.interface_changed.connect(page.retheme)
         page.retheme()
-        if kind == 'settings':
+        if kind in ('settings', 'bindings'):
             page.set_url(self.tab.url())
         self.tab.setFocusProxy(page)
         page.show()

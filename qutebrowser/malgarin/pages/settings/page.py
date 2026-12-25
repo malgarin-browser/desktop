@@ -28,7 +28,6 @@ from .dialogs.cookies import CookieRules
 from .dialogs.editors import Editor, FontPicker
 from .dialogs.permissions import SavedPermissions
 from .dialogs.search import LocalShortcuts, SearchManager
-from .dialogs.shortcuts import ShortcutEditor
 from .dialogs.sites import SiteList
 from .dialogs.startup import StartupPages
 from .dialogs.stored_cookies import StoredCookies
@@ -240,10 +239,7 @@ class SettingsPage(SettingsFrame, OptionState):
 
     def details(self, item):
         if item.key == 'bindings.commands':
-            if self.lock(item):
-                message.info('Keyboard shortcuts are managed by the profile configuration.')
-            else:
-                ShortcutEditor(self)
+            self.navigate('qute://bindings/', new=True)
             return
         if item.group == blocking.GROUP and self.host.is_private:
             message.info(self.note(item))
@@ -459,11 +455,6 @@ class SettingsPage(SettingsFrame, OptionState):
             rows.append((key, 'Help for the selected setting'))
         rows.extend([('Tab', 'Move between controls'), ('Esc', 'Clear search or close dialog'), ('?', 'Shortcuts')])
         self.shortcuts(rows)
-
-    def _key(self, event, focus):
-        if isinstance(self.dialog, ShortcutEditor) and self.dialog.handle_key(event, focus):
-            return True
-        return super()._key(event, focus)
 
     def handle_key(self, event):
         key, mods = event.key(), event.modifiers() & ~_MOD.KeypadModifier
