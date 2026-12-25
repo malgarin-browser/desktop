@@ -38,6 +38,7 @@ from qutebrowser.qt.gui import QDesktopServices
 from qutebrowser.qt.core import pyqtSlot, QUrl, QObject, QEvent, pyqtSignal, Qt
 
 import qutebrowser
+from qutebrowser import malgarin
 from qutebrowser.commands import runners
 from qutebrowser.config import (config, websettings, configfiles, configinit,
                                 qtargs)
@@ -85,7 +86,7 @@ def run(args):
     app.setApplicationName(qutebrowser.APP_NAME)
     app.setApplicationDisplayName(qutebrowser.DISPLAY_NAME)
     app.setDesktopFileName(args.desktop_file_name)
-    app.setApplicationVersion(qutebrowser.__version__)
+    app.setApplicationVersion(malgarin.__version__)
 
     if args.version:
         print(version.version_info())

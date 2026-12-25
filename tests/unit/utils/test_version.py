@@ -27,6 +27,7 @@ from qutebrowser.qt.core import PYQT_VERSION_STR, QUrl
 from qutebrowser.qt.webenginecore import QWebEngineProfile
 
 import qutebrowser
+from qutebrowser import malgarin
 from qutebrowser.config import config, websettings
 from qutebrowser.utils import version, usertypes, utils, standarddir
 from qutebrowser.misc import pastebin, objects, elf, wmname
@@ -1416,6 +1417,7 @@ def test_version_info(params, stubs, monkeypatch, config_stub):
         raise utils.Unreachable(params.gui_platform)
 
     substitutions = {
+        'desktop_version': malgarin.__version__,
         'git_commit': params.git_commit or 'unversioned (revision unavailable)',
         'style': '\nStyle: STYLE' if params.qapp else '',
         'platform_plugin': (
@@ -1489,7 +1491,7 @@ def test_version_info(params, stubs, monkeypatch, config_stub):
         monkeypatch.delattr(sys, 'frozen', raising=False)
 
     template = textwrap.dedent("""
-        Malgarin (qutebrowser vVERSION)
+        Malgarin v{desktop_version}
         Malgarin build: {git_commit}
         Upstream base: qutebrowser vVERSION
         Backend: {backend}

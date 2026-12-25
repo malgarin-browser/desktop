@@ -31,33 +31,41 @@ GUIDES = {
         <h2><a name="shortcuts"></a>Use shortcuts</h2>
         <p>In Normal mode, keys control the browser. In Insert mode, they type into a website.
         Leave Insert mode [insert|mode-leave] to use browser shortcuts again.</p>
-        <p>Open Malgarin Help [help -t] or run <code>:help</code> to search directly.
+        <p>Open Malgarin Help [help -t] or run <code>:help</code>, then press <strong>/</strong> to search.
         <a href="qute://bindings/">Keyboard shortcuts</a> [open -t qute://bindings/] shows the keys for each mode.
         In <a href="qute://settings/#keyboard">Settings → Keyboard</a> [open -t qute://settings/], open
         <strong>Keyboard shortcuts</strong>. Choose an action, record the new keys, then save.</p>
+        <p>For help with a setting, click the question mark beside it or use the arrow keys
+        and [help -t] to open its guide in a new tab.</p>
         <p>If you prefer to stay in Normal mode when a site focuses a field, turn off
-        <a href="qute://settings/#input-input.insert_mode.auto_load">input.insert_mode.auto_load</a>. You can still click
-        a field to type with <code>input.insert_mode.auto_enter</code> on. <code>input.links_included_in_focus_chain</code>
+        <a href="qute://settings/#input-input.insert_mode.auto_load">Type on page load</a>. You can still click
+        a field to type with <strong>Type on click</strong> on. <strong>Tab through links</strong>
         includes links as you move between fields and buttons.</p>
         <h2><a name="link-hints"></a>Use link hints</h2>
         <p>On a website, show link hints [hint], then type the label beside a link.
-        In Settings, search for <code>hints.mode</code> to choose letters, numbers or words.
-        <code>hints.chars</code> changes the letters you can type. Set <code>hints.auto_follow</code>
-        to <strong>never</strong> to confirm with Enter rather than following the last match immediately.</p>
+        In Settings → Keyboard, choose letters, numbers or words under
+        <a href="qute://settings/#input-hints.mode">Hint style</a>. <strong>Hint keys</strong> changes
+        the letters you can type. Choose <strong>Manual</strong> under
+        <a href="qute://settings/#input-hints.auto_follow">Follow a link</a> to confirm with Enter
+        rather than following the last matching link immediately.</p>
         <h2><a name="new-tabs"></a>New tab page</h2>
-        <p>In Settings, change <a href="qute://settings/#input-url.default_page">url.default_page</a> to
-        <code>qute://start/</code> for Malgarin Home, <code>about:blank</code> for a blank page or your own address.</p>
-        <p>Turn off <a href="qute://settings/#input-malgarin.auto_search">malgarin.auto_search</a>
-        to see the page before you type. Press Esc to dismiss search just this once.</p>
+        <p>In Settings → General, choose Malgarin Home, a blank page or your own address.
+        If you want to see that page before you type, turn off
+        <a href="qute://settings/#input-malgarin.auto_search">Open Malgarin search on new tabs</a>.
+        Press Esc to dismiss search just this once.</p>
         <p>On Home, choose <strong>Add favorite</strong> to add a shortcut. Right-click a favorite
         to edit or remove it. Favorites are separate from your bookmarks.</p>
         <p>To change what opens when you launch Malgarin, see <a href="tabs-and-spaces.html#startup">Startup pages</a>.</p>
         <h2><a name="appearance"></a>Theme and wallpaper</h2>
-        <p>Open <a href="qute://settings/#input-malgarin.appearance">Settings → Appearance</a> or run
-        <code>:malgarin-theme</code> [malgarin-theme]. Choose <strong>System</strong> to follow your desktop
-        or choose Light or Dark. On Home, choose <strong>Customize → Background</strong> to
-        select a wallpaper or import an image. Hush Bay and six other scenes follow your theme.</p>
-        <p>To change how sites look, see <a href="advanced-reference.html#page-display">Website display</a>.</p>
+        <p>Type <code>about:preference</code> in Malgarin search to open Settings → Appearance.
+        Choose <strong>System</strong> to follow your desktop or choose Light or Dark.
+        You can also run <code>:malgarin-theme</code> [malgarin-theme].</p>
+        <p>Hush Bay is the default. It and six other scenes switch between light and dark versions
+        with your theme. Select <strong>View all</strong> to choose a background or add your own image.
+        On Home, choose <strong>Customize → Background</strong>. Your choice appears on Malgarin Home
+        and behind Settings and Help. About always shows Hush Bay.</p>
+        <p>To change how sites look, see <a href="advanced-reference.html#page-display">Website display</a>.
+        To change the browser itself, open <a href="qute://settings/#appearance">Settings → Appearance</a>.</p>
         <h2><a name="interface"></a>Browser controls</h2>
         <p>Change the interface font or size to make tabs, menus and results easier to read.
         Density changes their spacing. The accent color marks selections and active controls.
@@ -71,14 +79,39 @@ GUIDES = {
         <p>To search this window by title, address or Space, open the tab switcher [malgarin-tab-search].
         Use ↑ and ↓ to choose a result and Enter to switch. Press Esc to cancel.</p>
         <p>To retrace the path that led to the current tab, open its Trail [cmd-set-text -s :trail].</p>
+        <p>For an overview, choose <a href="qute://tabs/">Open tabs</a> from the Malgarin menu.
+        Each window lists pins outside Spaces first, followed by your Spaces and unpinned tabs.
+        Regular windows show only regular tabs. Private windows show only private tabs.</p>
+        <p>Press <code>/</code> or <code>Ctrl + F</code> to search by title, address or Space.
+        Press <code>↓</code> to focus the first match and <code>Enter</code> to switch to it.
+        Use <code>←</code> to return to a heading and collapse it, or <code>→</code> to expand it.
+        Press <code>Space</code> on a tab for actions like pinning or moving it to a Space.</p>
+        <p>Choose <strong>Pinned</strong>, <strong>Sleeping</strong> or <strong>Playing audio</strong>
+        to narrow the list. Counts follow your search and window choice. Muted tabs don’t count as playing.
+        In a narrow window, open the filter menu beside <strong>Recently closed</strong>.
+        Choose <strong>All</strong> (<strong>All tabs</strong> in the menu) to clear the filter but keep your search.</p>
+        <p>Start a selection with <strong>Select</strong>, <code>Ctrl + click</code> or <code>Ctrl + Space</code>.
+        Extend it with <code>Shift + click</code> or <code>Shift + Space</code>. Use
+        <code>Ctrl + A</code> for all matches in expanded groups. Pin, unpin or close the
+        selection, or choose tabs in one window to move them to a Space. Press <code>Esc</code> to cancel.</p>
+        <p><strong>Duplicates</strong> groups tabs with the same web address, including the query and
+        fragment. Review the tabs marked <strong>Keep</strong>, then choose <strong>Close extras</strong>.
+        Only expanded groups are included. Pinned, active, split-view and audio tabs stay open.
+        To choose which copies to close, use <strong>Select</strong>. <strong>Select extras</strong>,
+        <code>Ctrl + A</code> and range selection skip tabs marked <strong>Keep</strong>.
+        You can still select those tabs individually.</p>
         <h2><a name="pin-tabs"></a>Pin a tab</h2>
         <p>Pin the current tab [tab-pin] to keep it before your other tabs. Use the same shortcut to unpin it.
-        Pins outside Spaces appear together in the sidebar or on Cove, the top bar.</p>
+        The sidebar’s <strong>Clear</strong> action keeps your pins and the current tab.</p>
+        <p>On Cove, the top bar, pins outside Spaces appear beside the navigation buttons. Hover over an
+        icon to see its title and address. Click the count beside the icons to search the remaining
+        pins. In narrow windows, use the pin button or <strong>Malgarin menu → Pinned tabs</strong>.</p>
         <p>Hold <strong>Alt</strong> to see pin shortcuts. By default, <strong>Alt + 1</strong> through
         <strong>Alt + 9</strong> select the first nine pins and <strong>Alt + 0</strong> selects the tenth.
         See <a href="qute://bindings/">Keyboard shortcuts</a> for your current assignments.</p>
         <p><a href="qute://settings/#input-malgarin.protect_pinned">Protect pinned tabs</a> asks before closing a pin.
-        <code>tabs.pinned.frozen</code> opens new addresses in another tab so the pin stays on its original page.</p>
+        <a href="qute://settings/#input-tabs.pinned.frozen">Lock pinned tab URLs</a> opens new addresses in
+        another tab so the pin stays on its original page.</p>
         <h2><a name="spaces"></a>Organize Spaces</h2>
         <p>A Space is a folder for pinned tabs. Create one with <code>:space-create Work</code>,
         then run <code>:space-add Work</code> to pin the current tab there.
@@ -92,24 +125,33 @@ GUIDES = {
         <p>Reopen the last closed tab [undo]. Search this window by title or address with
         <code>:recently-closed</code> followed by a search term.</p>
         <p>Open the Recently closed picker [cmd-set-text -s :recently-closed] to choose a result.
-        Tabs closed together reopen as one group in the original window.</p>
+        Choose <a href="qute://tabs/">Open tabs</a> → <strong>Recently closed</strong> to search the selected
+        window or <strong>All windows</strong>. Each result shows where it will reopen. Tabs closed together
+        reopen as one group per window. Unloaded background tabs stay asleep until you select them.</p>
         <p>Set <a href="qute://settings/#input-tabs.undo_stack_size">Recently closed limit</a> above zero to keep a
-        history of closes. <code>malgarin.close_notification</code> controls the Undo notification.</p>
+        history of closes. Zero disables recovery. Turn off
+        <a href="qute://settings/#input-malgarin.close_notification">Show Undo after closing</a>
+        to hide only the notification.</p>
         <h2><a name="sidebar"></a>Sidebar or top bar</h2>
-        <p>In Settings, choose a <a href="qute://settings/#input-malgarin.tab_bar">Tab layout</a> for this profile.
+        <p>In <strong>Settings → Tabs &amp; windows</strong>, choose a
+        <a href="qute://settings/#input-malgarin.tab_bar">Tab bar layout</a> for this profile.
         Run <code>:malgarin-layout</code> to switch, or choose <code>:malgarin-layout top</code>
         or <code>:malgarin-layout sidebar</code> directly.</p>
-        <p>Both layouts share <a href="qute://settings/#input-tabs.show">Tab bar visibility</a>,
-        tab appearance and hover delays. With <strong>switching</strong>, move to the top edge for Cove or
-        to the chosen side for the sidebar. Press [malgarin-toggle-compact] to toggle compact tabs
-        without changing your saved preference.</p>
+        <p>Sidebar and Cove share <a href="qute://settings/#input-tabs.show">Tab bar visibility</a>,
+        tab appearance and hover delays. With <strong>Auto-hide</strong>, move to the top edge for Cove
+        or to the chosen side for the sidebar. Press [malgarin-toggle-compact] to toggle compact tabs
+        without changing your saved preference. With the sidebar this also toggles the status bar.
+        With Cove the status bar stays independent.</p>
         <p>On <strong>Cove</strong>, click the active tab or press [malgarin --edit] to edit the current address.
-        When the strip fills up, scroll over the tabs or use the arrows without switching pages.</p>
+        When the strip fills up, scroll over the tabs or use the arrows without switching pages.
+        Hover over an unpinned tab to close it. Open <strong>Downloads</strong> from the Malgarin menu.</p>
         <p>Hold <strong>Alt</strong> to see tab numbers without moving focus. A label such as
         <strong>#12</strong> means <code>:tab-focus 12</code>, not a pin shortcut.
         Release Alt to return to the usual view.</p>
-        <p>Search open tabs [malgarin-tab-search] by title, address or Space name.
-        For tabs in other windows, use <code>@tabs</code> in Malgarin search.</p>
+        <p>Click the tab count to browse previews, or search open tabs [malgarin-tab-search].
+        Type a title, address or Space name. Use ↑ and ↓ to choose a result and Enter to switch.
+        Esc clears the search, then closes the switcher. For tabs in other windows,
+        use <code>@tabs</code> in Malgarin search.</p>
         <p>Right-click a tab or pin to copy its address, pin it to a Space or close it.
         <strong>Duplicate tab</strong> opens an unpinned copy in the background with its browsing history.
         In the tab switcher, press <code>Shift+F10</code> on a tab to open the same menu.</p>
@@ -119,11 +161,14 @@ GUIDES = {
         <p>Drag a tab to reorder it. The highlighted gap shows where it will land. Hold near either
         end of a full strip to scroll, or press <strong>Esc</strong> to cancel. Pins stay with pins
         and tabs in a Space stay in that Space.</p>
-
+        <p>With the top bar set to <strong>Always visible</strong>, scroll down to let the page pass under the controls.
+        To reach a fixed website header, scroll up a little or choose <strong>Show page header</strong> in the
+        Malgarin menu. Tab and link hints also make room for the page.</p>
         <p>With <strong>Sidebar</strong>, choose a <a href="qute://settings/#input-tabs.position">side</a>
         and drag the sidebar edge to adjust its width.
-        Set <code>malgarin.tab_layout</code> to <strong>title</strong> to show both icon and title,
-        <strong>url</strong> to see addresses, or <strong>icon</strong> for a compact view.</p>
+        Choose <strong>Icon and title</strong> under <a href="qute://settings/#input-malgarin.tab_layout">Tab appearance</a>
+        if you have trouble telling tabs apart. To resize icons on unpinned tabs, first set
+        <strong>Show favicons</strong> to <strong>All tabs</strong>.</p>
         <p>Loading progress shows which pages are still opening. In either layout, turn on
         <a href="qute://settings/#input-tabs.tooltips">Tab previews on hover</a> to see the title and site.
         The top bar can also show a recent snapshot of a background tab. Private windows and sleeping
@@ -132,14 +177,16 @@ GUIDES = {
         <h2><a name="opening-tabs"></a>Open and close tabs</h2>
         <p>New tabs and links opened in tabs can appear in different places. To keep reading while you open
         links, turn on <a href="qute://settings/#input-tabs.background">Open links in the background</a> and middle-click a link.
-        Use <code>malgarin.duplicate_tabs</code> to decide what to do with a repeated address.</p>
+        Choose <strong>Switch to existing</strong> under <a href="qute://settings/#input-malgarin.duplicate_tabs">Duplicate tabs</a>
+        to reuse an exact web address in this window.</p>
         <p>Choose which tab becomes active after a close and what happens when you close the last tab.
         Middle-click can close a tab. If the wheel changes tabs instead of scrolling the sidebar,
         turn off <strong>Switch tabs with the wheel</strong>.</p>
         <h2><a name="startup"></a>Startup and restore</h2>
-        <p>Turn on <a href="qute://settings/#input-auto_save.session">auto_save.session</a> to reopen your last session.
-        With <code>session.lazy_restore</code>, restored tabs load when you select them.
-        Set <code>url.start_pages</code> to start with specific pages instead.</p>
+        <p>Under <a href="qute://settings/#input-auto_save.session">On startup</a>, choose
+        <strong>Continue where you left off</strong> to reopen your last session.
+        <a href="qute://settings/#input-session.lazy_restore">Load restored tabs on demand</a> opens visible pages first
+        and waits until you select other tabs. Choose <strong>Specific pages</strong> to start with the same set each time.</p>
         <p>For unexpected exits, see <a href="troubleshooting.html#missing-tabs">Missing tabs</a>.</p>
         <h2><a name="sleeping-tabs"></a>Sleeping tabs</h2>
         <p>After the delay you choose, Malgarin can put inactive tabs to sleep. A dashed ring marks a sleeping tab
@@ -161,7 +208,7 @@ GUIDES = {
         <p>Type <code>@</code> in Malgarin search to see your shortcuts. Try <code>@duckduckgo northern lights</code>
         to search with DuckDuckGo once without changing your default engine.</p>
         <p>Choose your default engine in <a href="qute://settings/#input-url.searchengines">Settings</a>.
-        Under Search, use Search engines or Site search to add or change a shortcut.
+        Under Search, use <strong>Manage search engines</strong> or <strong>Site search</strong> to add or change a shortcut.
         Try <code>@wiki Saturn</code>.</p>
         <h2><a name="saved-pages"></a>Bookmarks and quickmarks</h2>
         <p>A <strong>bookmark</strong> saves a page with a title. A <strong>quickmark</strong> gives a page
@@ -236,13 +283,14 @@ GUIDES = {
         <h2><a name="find-in-page"></a>Find in page</h2>
         <p>Search forward [cmd-set-text /] or backward [cmd-set-text ?]. Type a phrase and press Enter.
         Once Find closes, go to the next match [search-next] or the previous one [search-prev].</p>
-        <p>Change <a href="qute://settings/#input-search.ignore_case">search.ignore_case</a> in Settings
-        to control case sensitivity.</p>
+        <p>Change <a href="qute://settings/#input-search.ignore_case">Case sensitivity</a> or
+        <a href="qute://settings/#input-malgarin.find_keep_open">Keep Find open on Enter</a> in Settings.</p>
         <h2><a name="suggestions"></a>Online suggestions</h2>
         <p>With <a href="qute://settings/#input-malgarin.online_suggestions">Suggest as you type</a> on, Google or DuckDuckGo
         can receive your text before you press Enter when that engine is selected. Private windows never request suggestions.</p>
-        <p>Suggestions start after three characters and a short pause. Turn them off to search locally
-        until you press Enter.</p>
+        <p>Increase <a href="qute://settings/#input-malgarin.suggestion_minimum">Minimum characters</a> or
+        <a href="qute://settings/#input-malgarin.suggestion_delay">Typing delay</a> to send fewer partial searches.
+        The suggestion limit changes how many answers you see, not what you send.</p>
         <h2><a name="search-behavior"></a>Control search results</h2>
         <p>Turn off automatic web search if you want to use an explicit engine shortcut for searches.
         With <strong>Open site for empty shortcuts</strong> on, Enter opens the shortcut’s home page;
@@ -266,8 +314,9 @@ GUIDES = {
         <p>Open a private window [open -p] to browse without saving visits to your history.
         Bookmarks and downloaded files stay on your device. Websites and your network can still see your activity.</p>
         <h2><a name="profiles"></a>Separate profiles</h2>
-        <p>For separate work and personal sign-ins, run <code>:orbit</code> or type <code>@profiles</code>
-        in Malgarin search. Choose or create a profile in Orbit. Each profile has its own cookies, bookmarks and sessions.</p>
+        <p>For separate work and personal sign-ins, run <code>:orbit</code> or type <code>about:profiles</code>
+        or <code>@profiles</code> in Malgarin search. Choose or create a profile in Orbit.
+        Each profile has its own cookies, bookmarks and sessions.</p>
         <p>Run <code>:orbit-import</code> in a new profile to import supported preferences, shortcuts,
         bookmarks, quickmarks and named sessions. Existing items win on repeat imports.
         Reopen a saved workspace with <code>:session-load</code>.</p>
@@ -276,20 +325,27 @@ GUIDES = {
         <strong>Stored cookies</strong> to remove one cookie or all cookies for a domain. This can sign you out of that site.</p>
         <p>Choose <strong>Clear browsing data</strong> to remove history, searches, cookies or cached files.
         Changing the <a href="qute://settings/#input-content.cookies.accept">cookie policy</a> controls future access.</p>
-        <p>Keeping cookies between sessions can keep you signed in. Removing cookies does not clear
-        <a href="#site-storage">local storage</a>. Downloaded files and bookmarks stay.</p>
+        <p>Use a cookie exception for a trusted site instead of relaxing the policy everywhere.
+        Keeping cookies between sessions can keep you signed in. Removing cookies does not clear
+        <a href="#site-storage">local storage</a>.</p>
+        <p><strong>Clear data on exit</strong> runs on a normal quit after using a regular window.
+        It does not run on a crash, restart or private-only session. Downloaded files and bookmarks stay.</p>
         <h2><a name="permissions"></a>Site permissions</h2>
         <p>To undo a camera, microphone or notification decision, go to
-        <a href="qute://settings/#permissions">Settings → Site permissions</a>. Find the site and forget the decision.
+        <a href="qute://settings/#permissions">Settings → Site permissions</a> → <strong>Saved permissions</strong>.
+        Find the site and forget the decision.
         Malgarin will use your default the next time the site asks.</p>
-        <p>Blocking new requests does not erase remembered decisions. You can still copy and paste manually when
-        clipboard access is blocked. Private permissions expire when you close the last private window.</p>
+        <p>Blocking new requests does not erase remembered decisions. Blocking either camera or microphone
+        can also block a combined request. You can still copy and paste manually when clipboard access
+        is blocked. Private permissions expire when you close the last private window.</p>
         <p>Having trouble? See <a href="troubleshooting.html#permission-denied">Permission denied</a>
         or <a href="troubleshooting.html#no-notifications">No notifications</a>.</p>
         <h2><a name="ad-blocking"></a>Ad blocking</h2>
         <p>Choose a blocker under <a href="qute://settings/#ad-blocking">Settings → Ad blocking &amp; Veto</a>.
         To use Veto, update the lists first, then select Veto. Run <code>:veto-status</code> to check the result
         or <code>:veto-rollback</code> to restore the previous lists.</p>
+        <p>Start with <strong>Standard</strong>. Strict blocks more but can interrupt sign-ins.
+        Changing individual checks selects Custom.</p>
         <p>Open the address bar and press <strong>Alt+P</strong> to pause protection on the current host.
         New requests change immediately. Choose <strong>Reload page</strong> to refresh existing content.
         Private windows keep separate pauses and no counts.</p>
@@ -301,9 +357,13 @@ GUIDES = {
         changing blocking. Clear them with <code>:veto-observe --stop</code>. Automatic list updates are opt-in.
         <a href="troubleshooting.html#page-not-loading">Fix a page that won’t load</a>.</p>
         <h2><a name="tracking"></a>Limit tracking</h2>
-        <p>Do Not Track asks websites not to track you. Many sites ignore this preference.</p>
+        <p><a href="qute://settings/#input-malgarin.global_privacy_control">Global Privacy Control</a>
+        asks sites not to sell or share your data. Do Not Track sends a separate preference that
+        many sites ignore. Neither stops all tracking.</p>
         <p>Block link pings to stop extra click reports, limit referrer sharing to reveal less about the previous
-        page, or prevent early DNS lookups.</p>
+        page, or prevent early DNS lookups. <a href="qute://settings/#input-malgarin.clean_links">Clean copied links</a>
+        removes common tracking tags without changing the page you open. If a copied link stops
+        working, right-click it and choose <strong>Copy original link</strong>.</p>
         <h2><a name="fingerprinting"></a>Fingerprinting protection</h2>
         <p>WebRTC protection limits which IP addresses a call can reveal. Restart Malgarin after changing it.
         Canvas protection stops sites reading image pixels. If a trusted editor cannot export an image,
@@ -311,8 +371,9 @@ GUIDES = {
         <h2><a name="certificates"></a>Certificate warnings</h2>
         <p>A certificate error means Malgarin cannot verify the connection. Check the address and your device’s
         clock before continuing. Avoid entering passwords or payment details until the error is resolved.</p>
-        <p><code>ask-block-thirdparty</code> asks about the page and blocks embedded content with invalid certificates.
-        <code>block</code> blocks both. <code>ask</code> prompts for both.</p>
+        <p>Under <a href="qute://settings/#input-content.tls.certificate_errors">Certificate protection</a>,
+        <strong>Balanced</strong> asks about the page and blocks embedded content with invalid certificates.
+        <strong>Strict</strong> blocks both. <strong>Ask first</strong> prompts for both.</p>
         <h2><a name="website-behavior"></a>Website behavior</h2>
         <p>Turn off autoplay to keep a site from playing media before you interact with it.
         Blocking automatic pop-ups still lets you follow links. If forms or sign-ins stop working,
@@ -333,21 +394,22 @@ GUIDES = {
         <p>Check <a href="qute://settings/#input-malgarin.tab_bar">Tab bar layout</a> to see which edge to use.
         If the bar is hidden, press [malgarin-toggle-compact] to show it temporarily or set
         <a href="qute://settings/#input-tabs.show">Tab bar visibility</a> to <strong>Always visible</strong>.</p>
-        <p>For temporary access set <code>tabs.show</code> to <strong>switching</strong> and turn on
-        <code>malgarin.reveal_on_hover</code>. Shorten the reveal delay to see tabs sooner, or lengthen
-        the hide delay to give yourself time to return. The delay after switching tabs is separate.</p>
+        <p>For temporary access choose <strong>Auto-hide</strong> and turn on
+        <a href="qute://settings/#input-malgarin.reveal_on_hover">Reveal on hover</a>.
+        Shorten the reveal delay to see tabs sooner, or lengthen the hide delay to give yourself time to return.
+        The delay after switching tabs is separate.</p>
         <h2><a name="shortcut-not-working"></a>Fix a shortcut</h2>
         <p>If a key types into the page, leave Insert mode [insert|mode-leave].
         In <a href="qute://bindings/">Keyboard shortcuts</a>, choose the mode you were using.
         Search by key to check what that shortcut does without running it.</p>
         <p>If a sequence expires while you wait for hints, choose a shorter
-        <a href="qute://settings/#input-keyhint.delay">Key hint delay</a> or a longer shortcut timeout.
-        With <code>input.partial_timeout</code> set to zero, press Esc to cancel an unfinished sequence.</p>
+        <a href="qute://settings/#input-keyhint.delay">Key hint delay</a> or a longer
+        <a href="qute://settings/#input-input.partial_timeout">Shortcut timeout</a>.
+        With <strong>No timeout</strong>, press Esc to cancel an unfinished sequence.</p>
         <h2><a name="page-not-loading"></a>Page won’t load</h2>
         <p><strong>Try another site.</strong> If neither opens, check your internet connection,
-        reconnect and select <strong>Try again</strong>. If only one fails, check the address.
-        On <strong>Site not found</strong>, choose <strong>Edit address</strong>. If the connection
-        timed out, wait a moment before retrying.</p>
+        reconnect and reload [reload]. If only one fails, check the address [malgarin --edit].
+        If the connection timed out, wait a moment before retrying.</p>
         <p><strong>Blank or partly loaded page?</strong> Check whether the site needs
         <a href="qute://settings/#input-content.javascript.enabled">JavaScript</a>. If you use Veto,
         open the address bar [malgarin --edit] and use the shield to pause blocking on that trusted
@@ -356,17 +418,22 @@ GUIDES = {
         <strong>Back to safety</strong>. Check the address and your device’s clock before trying again.</p>
         <h2><a name="site-not-working"></a>Sign-in problems</h2>
         <p>If a site keeps sending you back to sign-in, check that you’re in the right
-        <a href="privacy-and-security.html#profiles">profile</a>. Check the <a href="privacy-and-security.html#cookies">cookie policy</a>
-        before changing it for every site.</p>
-        <p>If the form itself is blank, see <a href="#page-not-loading">Page won’t load</a>.</p>
+        <a href="privacy-and-security.html#profiles">profile</a>. In Settings → Privacy &amp; security,
+        check <strong>Cookie exceptions</strong> for that site before changing the
+        <a href="privacy-and-security.html#cookies">cookie policy</a> for every site.</p>
+        <p>If the sign-in window never opens, look for a Veto notification. Allow the redirect once
+        only if you recognize the destination. If the form itself is blank, see
+        <a href="#page-not-loading">Page won’t load</a>.</p>
         <h2><a name="download-failed"></a>Download failed</h2>
-        <p>Check the error beside the file. If the connection dropped, reconnect and run
+        <p>Open Downloads [download-toggle] and choose <strong>Failed</strong>. Check the error beside
+        the file. If the connection dropped, reconnect and select <strong>Retry</strong> or run
         <code>:download-retry</code>. If the link expired, return to the original site and start a fresh download.</p>
         <p><strong>Can’t save the file?</strong> Check free disk space. Turn on
         <a href="qute://settings/#input-downloads.location.prompt">Ask where to save files</a>,
         then start the download again and choose a folder you can write to.</p>
         <p>If a secure page offers a file over HTTP, look for an HTTPS link from the publisher.
-        Keep <strong>Block insecure downloads</strong> on. Use <code>:download-clear</code>
+        Keep <strong>Block insecure downloads</strong> on. For a finished file, choose
+        <strong>Complete</strong> → <strong>Open folder</strong>. Use <code>:download-clear</code>
         to remove finished items from the list without deleting the files.</p>
         <h2><a name="high-memory"></a>High memory usage</h2>
         <p>Save your work first. Close unused tabs one at a time, starting with video streams
@@ -384,14 +451,14 @@ GUIDES = {
         in the same window. Search <code>@history</code> for older pages.</p>
         <p><strong>After a restart:</strong> select a restored tab to load it on demand.
         For future launches, set <a href="qute://settings/#input-auto_save.session">On startup</a>
-        to <strong>On</strong>.</p>
+        to <strong>Continue where you left off</strong>.</p>
         <p><strong>After a crash:</strong> choose <strong>Restore open pages</strong> if prompted,
         or reopen Malgarin normally in the same profile.
         If <a href="qute://settings/#input-malgarin.crash_recovery">Recover after a crash</a> was on,
         Malgarin can restore sleeping tabs and each tab’s Back and Forward history from the last snapshot.
         Private windows aren’t restored. Turning recovery on now won’t recover an unsaved session.</p>
         <h2><a name="permission-denied"></a>Permission denied</h2>
-        <p>In <a href="qute://settings/#permissions">Settings → Site permissions</a>, find the exact site.
+        <p>In Settings → Site permissions → <strong>Saved permissions</strong>, find the exact site.
         If you blocked it by mistake, forget just that decision. Check that the permission is set
         to <strong>Ask</strong>, then reload the site and try the action again.</p>
         <p>For a video call, check both <a href="qute://settings/#input-content.media.video_capture">Camera</a>
@@ -414,7 +481,8 @@ GUIDES = {
         <p><strong>Reporting outside GitHub?</strong> Choose <strong>Copy offline draft</strong>,
         paste it into a text editor and fill it in before sharing it with whoever provided Malgarin.</p>
         <p>Remove personal details, private addresses and sensitive screenshots before sharing.
-        GitHub issues are public.</p>'''),
+        GitHub issues are public. To copy just the system details, open <a href="qute://version/">About Malgarin</a>
+        → <strong>System information</strong> → <strong>Copy details</strong>.</p>'''),
 
     REFERENCE: ('Advanced reference', 'books', '''
         <h2><a name="manual"></a>Malgarin and qutebrowser</h2>
@@ -428,9 +496,9 @@ GUIDES = {
         <h2><a name="settings"></a>Setting lookup</h2>
         <p>Run <code>:help tabs.position</code> to read about <a href="settings.html#tabs.position">tabs.position</a>.
         To change it in Malgarin, open <a href="qute://settings/#input-tabs.position">Sidebar position</a>.</p>
-        <p>In <a href="qute://settings/">Malgarin Settings</a>, search by option name. Expand
-        <strong>More settings</strong> for technical options or use <code>:set</code> with the option name.
-        The <a href="settings.html">settings reference</a> also covers options that can’t be changed there.</p>
+        <p><a href="qute://settings/">Malgarin Settings</a> shows common controls, not every option in the
+        <a href="settings.html">settings reference</a>. For technical options, use
+        <code>:set</code> with the option name or edit <code>config.py</code>.</p>
         <h2><a name="zoom"></a>Zoom and text size</h2>
         <p>Change <a href="qute://settings/#input-zoom.default">Default zoom</a> to resize text and images on new pages.
         Set a minimum text size instead if only small print is hard to read. Reload open pages to apply it.</p>
