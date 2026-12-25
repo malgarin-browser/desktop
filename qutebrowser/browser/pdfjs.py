@@ -5,6 +5,8 @@
 
 """pdf.js integration for qutebrowser."""
 
+from base64 import b64encode
+from hashlib import sha256
 import os
 
 from qutebrowser.qt.core import QUrl, QUrlQuery
@@ -59,11 +61,25 @@ def generate_pdfjs_page(filename, url):
     html = get_pdfjs_res('web/viewer.html').decode('utf-8')
 
     script = _generate_pdfjs_script(filename)
+    # PDF.js 6 restricts scripts via CSP. Allow only this document's loader,
+    # including its encoded temporary URL, not arbitrary inline JavaScript.
+    policy = "script-src 'self'"
+    if policy in html:
+        digest = b64encode(sha256(script.encode()).digest()).decode('ascii')
+        html = html.replace(policy, f"{policy} 'sha256-{digest}'", 1)
     return html.replace('</body>', f'</body><script>{script}</script>')
 
 
 def _get_polyfills() -> str:
     return resources.read_file("javascript/pdfjs_polyfills.js")
+
+
+def _document_query(filename: str) -> QUrlQuery:
+    # QUrlQuery takes percent-encoded input. A literal "%20" in a download
+    # name must identify that file, not a different name containing a space.
+    query = QUrlQuery()
+    query.addQueryItem('filename', filename.replace('%', '%25'))
+    return query
 
 
 def _generate_pdfjs_script(filename):
@@ -73,9 +89,7 @@ def _generate_pdfjs_script(filename):
         filename: The name of the file to open.
     """
     url = QUrl('qute://pdfjs/file')
-    url_query = QUrlQuery()
-    url_query.addQueryItem('filename', filename)
-    url.setQuery(url_query)
+    url.setQuery(_document_query(filename))
 
     js_url = javascript.to_js(url.toString(urlutils.FormatOption.ENCODED))
 
@@ -252,8 +266,7 @@ def should_use_pdfjs(mimetype, url):
 def get_main_url(filename: str, original_url: QUrl) -> QUrl:
     """Get the URL to be opened to view a local PDF."""
     url = QUrl('qute://pdfjs/web/viewer.html')
-    query = QUrlQuery()
-    query.addQueryItem('filename', filename)  # read from our JS
+    query = _document_query(filename)
     query.addQueryItem('file', '')  # to avoid pdfjs opening the default PDF
     urlstr = original_url.toString(urlutils.FormatOption.ENCODED)
     query.addQueryItem('source', urlstr)

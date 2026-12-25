@@ -5,10 +5,10 @@
 from html import escape
 
 from qutebrowser.qt.core import QCoreApplication, QEvent, Qt
-from qutebrowser.qt.gui import (QColor, QFontMetrics, QMouseEvent, QPainter,
-                                  QRegion, QTextLayout, QTextOption)
+from qutebrowser.qt.gui import QFontMetrics, QMouseEvent, QRegion, QTextLayout, QTextOption
 from qutebrowser.qt.widgets import QFrame, QHBoxLayout, QLabel, QStyle, QStyleOptionFrame
 
+from qutebrowser.malgarin.drawing import draw_ghost
 from .routing import SHORT_CHIPS, provider_match, search_icon
 
 
@@ -221,20 +221,6 @@ class EngineBadge(QFrame):
         return super().event(event)
 
 
-def _draw_ghost(field, suffix, ink):
-    """Paint a completion after the native caret without editing the field."""
-    if (not suffix or not field.hasFocus() or field.hasSelectedText()
-            or field.inputMethodQuery(Qt.InputMethodQuery.ImTextAfterCursor)):
-        return
-    room = field.rect().adjusted(field.cursorRect().center().x() + 2, 0, -2, 0)
-    if room.width() > 0:
-        p = QPainter(field)
-        p.setPen(QColor(ink.quiet))
-        p.drawText(room, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-                   field.fontMetrics().elidedText(suffix, Qt.TextElideMode.ElideRight, room.width()))
-        p.end()
-
-
 def command_ghost(view):
     """Preview only the part of the first Tab result that extends this token."""
     if (not view._active or view.isHidden() or not view.pattern
@@ -272,4 +258,4 @@ def paint_command(command):
     view = panel.results
     if (panel.ghost and view.isVisible() and not view.currentIndex().isValid()
             and command.text() == panel.ghost[0]):
-        _draw_ghost(command, panel.ghost[1], panel.ink)
+        draw_ghost(command, panel.ghost[1], panel.ink)

@@ -75,12 +75,12 @@ def _clear_last_used():
     last_used_directory = None
 
 
-def download_dir():
-    """Get the download directory to use."""
+def download_dir(*, use_last=True):
+    """Return the configured directory, optionally honoring the last picker choice."""
     directory = config.val.downloads.location.directory
     remember_dir = config.val.downloads.location.remember
 
-    if remember_dir and last_used_directory is not None:
+    if use_last and remember_dir and last_used_directory is not None:
         ddir = last_used_directory
     elif directory is None:
         ddir = standarddir.download()
@@ -119,13 +119,14 @@ def immediate_download_path(prompt_download_directory=None):
     if prompt_download_directory is None:
         prompt_download_directory = config.val.downloads.location.prompt
 
-    if not prompt_download_directory:
-        return download_dir()
+    if prompt_download_directory:
+        return None
 
-    return None
+    # Even a missing directory must never be mistaken for a filename.
+    return os.path.join(download_dir(use_last=False), '')
 
 
-def _path_suggestion(filename):
+def _path_suggestion(filename, *, private):
     """Get the suggested file path.
 
     Args:
@@ -134,11 +135,11 @@ def _path_suggestion(filename):
     suggestion = config.val.downloads.location.suggestion
     if suggestion == 'path':
         # add trailing '/' if not present
-        return os.path.join(download_dir(), '')
+        return os.path.join(download_dir(use_last=not private), '')
     elif suggestion == 'filename':
         return filename
     elif suggestion == 'both':
-        return os.path.join(download_dir(), filename)
+        return os.path.join(download_dir(use_last=not private), filename)
     else:  # pragma: no cover
         raise ValueError("Invalid suggestion value {}!".format(suggestion))
 
@@ -171,13 +172,14 @@ def create_full_filename(basename, filename):
     return None
 
 
-def get_filename_question(*, suggested_filename, url, parent=None):
+def get_filename_question(*, suggested_filename, url, parent=None, private=False):
     """Get a Question object for a download-path.
 
     Args:
         suggested_filename: The "default"-name that is pre-entered as path.
         url: The URL the download originated from.
         parent: The parent of the question (a QObject).
+        private: Do not offer a previous non-private save location.
     """
     suggested_filename = utils.sanitize_filename(suggested_filename)
 
@@ -188,7 +190,8 @@ def get_filename_question(*, suggested_filename, url, parent=None):
     q.url = url.toString(QUrl.UrlFormattingOption.RemovePassword | QUrl.ComponentFormattingOption.FullyEncoded)
     q.mode = usertypes.PromptMode.download
     q.completed.connect(q.deleteLater)
-    q.default = _path_suggestion(suggested_filename)
+    q.suggested_filename = suggested_filename
+    q.default = _path_suggestion(suggested_filename, private=private)
     return q
 
 
@@ -451,12 +454,16 @@ class AbstractDownloadItem(QObject):
     cancelled = pyqtSignal()
     remove_requested = pyqtSignal()
     pdfjs_requested = pyqtSignal(str, QUrl)
+    blocking_prompt = False
 
     def __init__(self, manager, parent=None, *, origin=None):
         super().__init__(parent)
         self._manager = manager
         # Keep the initiating URL even if the tab navigates or closes before retry.
         self._origin = origin
+        self.win_id: Optional[int] = None
+        self.private_window: Optional[int] = None
+        self.is_file_save = False
         self.done = False
         self.stats = DownloadItemStats(self)
         self.index = 0
@@ -594,6 +601,30 @@ class AbstractDownloadItem(QObject):
         if self.done:
             self.remove_requested.emit()
 
+    @property
+    def can_pause(self) -> bool:
+        return False
+
+    @property
+    def paused(self) -> bool:
+        return False
+
+    def set_paused(self, paused: bool) -> None:
+        raise UnsupportedOperationError('This download cannot be paused.')
+
+    @property
+    def can_retry(self) -> bool:
+        return self.done and not self.successful
+
+    @pyqtSlot()
+    def _forget_private(self):
+        """Let a save finish after the private window closes, without keeping its row."""
+        if self.done:
+            self.remove()
+        else:
+            self.finished.connect(self.remove)
+            self.data_changed.connect(self.remove)
+
     def delete(self):
         """Delete the downloaded file."""
         try:
@@ -665,14 +696,40 @@ class AbstractDownloadItem(QObject):
         """Finish initialization based on self._filename."""
         raise NotImplementedError
 
-    def _ask_confirm_question(self, title, msg, *, custom_yes_action=None):
-        """Ask a confirmation question for the download."""
-        raise NotImplementedError
+    def _ask_confirm_question(self, title, msg, *, custom_yes_action=None,
+                              overwrite=False, directory=False):
+        """Use the same native question for both backends; only WebEngine blocks."""
+        assert self._filename is not None
+        question = usertypes.Question()
+        question.title = title
+        question.text = msg
+        path = os.path.dirname(self._filename) if directory else self._filename
+        question.url = 'file://' + path
+        question.mode = usertypes.PromptMode.yesno
+        if overwrite:
+            question.confirmation = 'overwrite'
+        question.answered_yes.connect(custom_yes_action or self._after_set_filename)
+        decline = functools.partial(self.cancel, remove_data=False)
+        question.answered_no.connect(decline)
+        question.cancelled.connect(decline)
+        if not self.blocking_prompt:
+            question.completed.connect(question.deleteLater)
+        self.ask(question)
 
-    def _ask_create_parent_question(self, title, msg,
-                                    force_overwrite, remember_directory):
-        """Ask a confirmation question for the parent directory."""
-        raise NotImplementedError
+    def ask(self, question):
+        question.win_id = self.win_id
+        self.cancelled.connect(question.abort)
+        self.error.connect(question.abort)
+        if self.win_id is not None:
+            owner = objreg.window_registry[self.win_id]
+            owner.destroyed.connect(question.abort)
+            question.aborted.connect(self._abort_prompt)
+        message.global_bridge.ask(question, blocking=self.blocking_prompt)
+
+    @pyqtSlot()
+    def _abort_prompt(self):
+        if not self.done and not self._dead:
+            self.cancel(remove_data=False)
 
     def _set_fileobj(self, fileobj, *, autoclose=True):
         """Set a file object to save the download to.
@@ -690,7 +747,7 @@ class AbstractDownloadItem(QObject):
         raise NotImplementedError
 
     def _set_filename(self, filename, *, force_overwrite=False,
-                      remember_directory=True):
+                      remember_directory=False):
         """Set the filename to save the download to.
 
         Args:
@@ -731,9 +788,10 @@ class AbstractDownloadItem(QObject):
             txt = ("<b>{}</b> does not exist. Create it?".
                    format(html.escape(
                        os.path.join(dirname, ""))))
-            self._ask_create_parent_question("Create directory?", txt,
-                                             force_overwrite,
-                                             remember_directory)
+            create = functools.partial(self._after_create_parent_question,
+                                       force_overwrite, remember_directory)
+            self._ask_confirm_question('Create directory?', txt, directory=True,
+                                       custom_yes_action=create)
         else:
             self._after_create_parent_question(force_overwrite,
                                                remember_directory)
@@ -754,6 +812,7 @@ class AbstractDownloadItem(QObject):
             os.makedirs(os.path.dirname(self._filename), exist_ok=True)
         except OSError as e:
             self._die(e.strerror)
+            return
 
         self.basename = os.path.basename(self._filename)
         if remember_directory:
@@ -773,7 +832,7 @@ class AbstractDownloadItem(QObject):
             # overwritten.
             txt = "<b>{}</b> already exists. Overwrite?".format(
                 html.escape(self._filename))
-            self._ask_confirm_question("Overwrite existing file?", txt)
+            self._ask_confirm_question("Overwrite existing file?", txt, overwrite=True)
         # FIFO, device node, etc. Make sure we want to do this
         elif (os.path.exists(self._filename) and
               not os.path.isdir(self._filename)):
@@ -840,17 +899,21 @@ class AbstractDownloadItem(QObject):
             return True
         return False
 
-    def set_target(self, target):
+    def set_target(self, target, *, from_picker=False):
         """Set the target for a given download.
 
         Args:
             target: The DownloadTarget for this download.
+            from_picker: Only user-selected destinations update the last folder.
         """
         if isinstance(target, FileObjDownloadTarget):
             self._set_fileobj(target.fileobj, autoclose=False)
         elif isinstance(target, FileDownloadTarget):
+            self.is_file_save = True
             self._set_filename(
-                target.filename, force_overwrite=target.force_overwrite)
+                target.filename, force_overwrite=target.force_overwrite,
+                remember_directory=(from_picker and self.private_window is None and
+                                    config.val.downloads.location.remember))
         elif isinstance(target, (OpenFileDownloadTarget, PDFJSDownloadTarget)):
             try:
                 fobj = temp_download_manager.get_tmpfile(self.basename)
@@ -882,19 +945,13 @@ class AbstractDownloadManager(QObject):
         _networkmanager: A NetworkManager for generic downloads.
 
     Signals:
-        begin_remove_row: Emitted before downloads are removed.
-        end_remove_row: Emitted after downloads are removed.
-        begin_insert_row: Emitted before downloads are inserted.
-        end_insert_row: Emitted after downloads are inserted.
-        data_changed: Emitted when the data of the model changed.
-                      The argument is the index of the changed download
+        added, removed: Job lifetime. Each window projects only its visible rows.
+        data_changed: A changed item, or None for a periodic progress refresh.
     """
 
-    begin_remove_row = pyqtSignal(int)
-    end_remove_row = pyqtSignal()
-    begin_insert_row = pyqtSignal(int)
-    end_insert_row = pyqtSignal()
-    data_changed = pyqtSignal(int)
+    added = pyqtSignal(AbstractDownloadItem)
+    removed = pyqtSignal(AbstractDownloadItem)
+    data_changed = pyqtSignal(AbstractDownloadItem)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -912,18 +969,27 @@ class AbstractDownloadManager(QObject):
         assert self.downloads
         for dl in self.downloads:
             dl.stats.update_speed()
-        self.data_changed.emit(-1)
+        self.data_changed.emit(None)
 
     @pyqtSlot(str, QUrl)
     def _on_pdfjs_requested(self, filename: str, original_url: QUrl) -> None:
         """Open PDF.js when a download requests it."""
+        win_id = self.sender().win_id
+        if win_id is not None and win_id not in objreg.window_registry:
+            return
         tabbed_browser = objreg.get('tabbed-browser', scope='window',
-                                    window='last-focused')
+                                    window='last-focused' if win_id is None else win_id)
         tabbed_browser.tabopen(pdfjs.get_main_url(filename, original_url),
                                background=False)
 
-    def _init_item(self, download, auto_remove, suggested_filename):
+    def _init_item(self, download, auto_remove, suggested_filename, *, win_id=None):
         """Initialize a newly created DownloadItem."""
+        download.win_id = win_id
+        if win_id is not None:
+            window = objreg.window_registry[win_id]
+            if window.is_private:
+                download.private_window = win_id
+                window.destroyed.connect(download._forget_private)
         download.cancelled.connect(download.remove)
         download.remove_requested.connect(functools.partial(
             self._remove_item, download))
@@ -935,30 +1001,22 @@ class AbstractDownloadManager(QObject):
         elif auto_remove:
             download.finished.connect(download.remove)
 
-        download.data_changed.connect(
-            functools.partial(self._on_data_changed, download))
+        download.data_changed.connect(self._on_data_changed)
         download.error.connect(self._on_error)
         download.pdfjs_requested.connect(self._on_pdfjs_requested)
 
         download.basename = suggested_filename
         idx = len(self.downloads)
         download.index = idx + 1  # "Human readable" index
-        self.begin_insert_row.emit(idx)
         self.downloads.append(download)
-        self.end_insert_row.emit()
+        self.added.emit(download)
 
         if not self._update_timer.isActive():
             self._update_timer.start()
 
-    @pyqtSlot(AbstractDownloadItem)
-    def _on_data_changed(self, download):
-        """Emit data_changed signal when download data changed."""
-        try:
-            idx = self.downloads.index(download)
-        except ValueError:
-            # download has been deleted in the meantime
-            return
-        self.data_changed.emit(idx)
+    @pyqtSlot()
+    def _on_data_changed(self):
+        self.data_changed.emit(self.sender())
 
     @pyqtSlot(str)
     def _on_error(self, msg):
@@ -976,9 +1034,8 @@ class AbstractDownloadManager(QObject):
         except ValueError:
             # already removed
             return
-        self.begin_remove_row.emit(idx)
         del self.downloads[idx]
-        self.end_remove_row.emit()
+        self.removed.emit(download)
         download.deleteLater()
         self._update_indexes()
         if not self.downloads:
@@ -989,14 +1046,15 @@ class AbstractDownloadManager(QObject):
         """Update indexes of all DownloadItems."""
         for i, d in enumerate(self.downloads, 1):
             d.index = i
-        self.data_changed.emit(-1)
+        self.data_changed.emit(None)
 
-    def _init_filename_question(self, question, download):
-        """Set up an existing filename question with a download."""
-        question.answered.connect(download.set_target)
+    def _ask_filename(self, download):
+        question = get_filename_question(
+            suggested_filename=download.basename, url=download.url(), parent=self,
+            private=download.private_window is not None)
+        question.answered.connect(functools.partial(download.set_target, from_picker=True))
         question.cancelled.connect(download.cancel)
-        download.cancelled.connect(question.abort)
-        download.error.connect(question.abort)
+        download.ask(question)
 
     @pyqtSlot()
     def shutdown(self):
@@ -1010,103 +1068,62 @@ class DownloadModel(QAbstractListModel):
 
     """A list model showing downloads."""
 
-    def __init__(self, qtnetwork_manager, webengine_manager=None, parent=None):
+    def __init__(self, qtnetwork_manager, webengine_manager=None, parent=None, *, private_window=None):
         super().__init__(parent)
-        self._qtnetwork_manager = qtnetwork_manager
-        self._webengine_manager = webengine_manager
-
-        qtnetwork_manager.data_changed.connect(
-            functools.partial(self._on_data_changed, webengine=False))
-        qtnetwork_manager.begin_insert_row.connect(
-            functools.partial(self._on_begin_insert_row, webengine=False))
-        qtnetwork_manager.begin_remove_row.connect(
-            functools.partial(self._on_begin_remove_row, webengine=False))
-        qtnetwork_manager.end_insert_row.connect(self.endInsertRows)
-        qtnetwork_manager.end_remove_row.connect(self.endRemoveRows)
-
+        self._private_window = private_window
+        self._managers = [qtnetwork_manager]
         if webengine_manager is not None:
-            webengine_manager.data_changed.connect(
-                functools.partial(self._on_data_changed, webengine=True))
-            webengine_manager.begin_insert_row.connect(
-                functools.partial(self._on_begin_insert_row, webengine=True))
-            webengine_manager.begin_remove_row.connect(
-                functools.partial(self._on_begin_remove_row, webengine=True))
-            webengine_manager.end_insert_row.connect(self.endInsertRows)
-            webengine_manager.end_remove_row.connect(self._on_end_remove_row)
-
-    def _all_downloads(self):
-        """Combine downloads from both downloaders."""
-        if self._webengine_manager is None:
-            return self._qtnetwork_manager.downloads[:]
-        else:
-            return (self._qtnetwork_manager.downloads +
-                    self._webengine_manager.downloads)
+            self._managers.append(webengine_manager)
+        self._items: list[AbstractDownloadItem] = []
+        for manager in self._managers:
+            self._items.extend(item for item in manager.downloads
+                               if item.private_window == private_window)
+            manager.added.connect(self._added)
+            manager.removed.connect(self._removed)
+            manager.data_changed.connect(self._changed)
 
     def __len__(self):
-        return len(self._all_downloads())
+        return len(self._items)
 
     def __iter__(self):
-        return iter(self._all_downloads())
+        return iter(self._items)
 
     def __getitem__(self, idx):
-        return self._all_downloads()[idx]
+        return self._items[idx]
 
-    def _on_begin_insert_row(self, idx, webengine=False):
-        log.downloads.debug("_on_begin_insert_row with idx {}, "
-                            "webengine {}".format(idx, webengine))
-        if idx == -1:
-            self.beginInsertRows(QModelIndex(), 0, -1)
+    @pyqtSlot(AbstractDownloadItem)
+    def _added(self, item):
+        if item.private_window != self._private_window:
             return
+        row = len(self._items)
+        self.beginInsertRows(QModelIndex(), row, row)
+        self._items.append(item)
+        self.endInsertRows()
 
-        assert idx >= 0, idx
-        if webengine:
-            idx += len(self._qtnetwork_manager.downloads)
-        self.beginInsertRows(QModelIndex(), idx, idx)
-
-    def _on_begin_remove_row(self, idx, webengine=False):
-        if sip.isdeleted(self):
-            # https://github.com/qutebrowser/qutebrowser/issues/5865
+    @pyqtSlot(AbstractDownloadItem)
+    def _removed(self, item):
+        if item.private_window != self._private_window:
             return
-        log.downloads.debug("_on_begin_remove_row with idx {}, "
-                            "webengine {}".format(idx, webengine))
-        if idx == -1:
-            self.beginRemoveRows(QModelIndex(), 0, -1)
-            return
-
-        assert idx >= 0, idx
-        if webengine:
-            idx += len(self._qtnetwork_manager.downloads)
-        self.beginRemoveRows(QModelIndex(), idx, idx)
-
-    def _on_end_remove_row(self):
-        if sip.isdeleted(self):
-            # https://github.com/qutebrowser/qutebrowser/issues/5865
-            return
+        row = self._items.index(item)
+        self.beginRemoveRows(QModelIndex(), row, row)
+        del self._items[row]
         self.endRemoveRows()
 
-    def _on_data_changed(self, idx, *, webengine):
-        """Called when a downloader's data changed.
-
-        Args:
-            start: The first changed index as int.
-            end: The last changed index as int, or -1 for all indices.
-            webengine: If given, the QtNetwork download length is added to the
-                      index.
-        """
-        if sip.isdeleted(self):
-            # https://github.com/qutebrowser/qutebrowser/issues/5865
+    @pyqtSlot(AbstractDownloadItem)
+    def _changed(self, item):
+        if item is None:
+            if self._items:
+                self.dataChanged.emit(self.index(0, 0), self.last_index())
             return
-        if idx == -1:
-            start_index = self.index(0, 0)
-            end_index = self.last_index()
-        else:
-            if webengine:
-                idx += len(self._qtnetwork_manager.downloads)
-            start_index = self.index(idx, 0)
-            end_index = self.index(idx, 0)
-            qtutils.ensure_valid(start_index)
-            qtutils.ensure_valid(end_index)
-        self.dataChanged.emit(start_index, end_index)
+        if item.private_window != self._private_window:
+            return
+        try:
+            row = self._items.index(item)
+        except ValueError:
+            # Cancellation can remove a row before its final progress event.
+            return
+        index = self.index(row, 0)
+        self.dataChanged.emit(index, index)
 
     def _raise_no_download(self, count):
         """Raise an exception that the download doesn't exist.
@@ -1127,14 +1144,13 @@ class DownloadModel(QAbstractListModel):
             all_: Cancel all running downloads
             count: The index of the download to cancel.
         """
-        downloads = self._all_downloads()
         if all_:
-            for download in downloads:
+            for download in self._items.copy():
                 if not download.done:
                     download.cancel()
         else:
             try:
-                download = downloads[count - 1]
+                download = self[count - 1]
             except IndexError:
                 self._raise_no_download(count)
             if download.done:
@@ -1223,7 +1239,7 @@ class DownloadModel(QAbstractListModel):
     @cmdutils.register(instance='download-model', scope='window')
     def download_clear(self):
         """Remove all finished downloads from the list."""
-        for download in self:
+        for download in self._items.copy():
             if download.done:
                 download.remove()
 
@@ -1250,13 +1266,15 @@ class DownloadModel(QAbstractListModel):
                                             .format(count))
             download.remove()
 
-    def running_downloads(self):
+    def running_downloads(self, *, all_windows=False):
         """Return the amount of still running downloads.
 
         Return:
             The number of unfinished downloads.
         """
-        return sum(1 for download in self if not download.done)
+        if all_windows:
+            return sum(not item.done for manager in self._managers for item in manager.downloads)
+        return sum(not item.done for item in self)
 
     def last_index(self):
         """Get the last index in the model.

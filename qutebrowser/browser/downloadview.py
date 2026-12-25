@@ -2,188 +2,67 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""The ListView to display downloads in."""
+"""Actions shared by the Downloads library and its transfer rows."""
 
 import functools
-from typing import Union
-from collections.abc import MutableSequence, Callable
-
-from qutebrowser.qt.core import pyqtSlot, QSize, Qt
-from qutebrowser.qt.widgets import QListView, QSizePolicy, QMenu, QStyleFactory
+from collections.abc import Callable
+from typing import NamedTuple
 
 from qutebrowser.browser import downloads
-from qutebrowser.config import stylesheet
-from qutebrowser.utils import qtutils, utils
+from qutebrowser.utils import utils
 
 
-_ActionListType = MutableSequence[
-    Union[
-        tuple[None, None],  # separator
-        tuple[str, Callable[[], None]],
-    ]
-]
+class ActionState(NamedTuple):
+    """Capabilities that can change while a row or its menu is visible."""
+
+    phase: str
+    can_pause: bool = False
+    paused: bool = False
+    can_retry: bool = False
 
 
-class DownloadView(QListView):
+def action_state(item: downloads.AbstractDownloadItem) -> ActionState:
+    if not item.done:
+        return ActionState('active', can_pause=item.can_pause, paused=item.paused)
+    if item.successful:
+        return ActionState('complete')
+    phase = 'failed' if item.error_msg is not None else 'canceled'
+    return ActionState(phase, can_retry=item.can_retry)
 
-    """QListView which shows currently running downloads as a bar.
 
-    Attributes:
-        _menu: The QMenu which is currently displayed.
-    """
+_Action = tuple[None, None] | tuple[str, Callable[[], None]]
 
-    STYLESHEET = """
-        QListView {
-            background-color: {{ conf.colors.downloads.bar.bg }};
-            font: {{ conf.fonts.downloads }};
-            border: 0;
-        }
 
-        QListView::item {
-            padding-right: 2px;
-        }
-    """
+def get_menu_actions(model: downloads.DownloadModel,
+                     item: downloads.AbstractDownloadItem | None) -> list[_Action]:
+    """Keep a popup tied to the item and state it was opened on."""
+    actions: list[_Action] = []
+    state = action_state(item) if item is not None else None
 
-    def __init__(self, model, parent=None):
-        super().__init__(parent)
-        if not utils.is_mac:
-            self.setStyle(QStyleFactory.create('Fusion'))
-        stylesheet.set_register(self)
-        self.setResizeMode(QListView.ResizeMode.Adjust)
-        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.setSizePolicy(QSizePolicy.Policy.MinimumExpanding, QSizePolicy.Policy.Fixed)
-        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
-        self.setFlow(QListView.Flow.LeftToRight)
-        self.setSpacing(1)
-        self._menu = None
-        model.rowsInserted.connect(self._update_geometry)
-        model.rowsRemoved.connect(self._update_geometry)
-        model.dataChanged.connect(self._update_geometry)
-        self.setModel(model)
-        self.setWrapping(True)
-        self.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
-        self.customContextMenuRequested.connect(self.show_context_menu)
-        self.clicked.connect(self.on_clicked)
+    def add(label: str, handler: Callable[[], None]) -> None:
+        def invoke() -> None:
+            # A completed, retried or removed transfer can outlive the popup.
+            if item is None or (item in model and action_state(item) == state):
+                handler()
 
-    def __repr__(self):
-        model = qtutils.add_optional(self.model())
-        count: Union[int, str]
-        if model is None:
-            count = 'None'
-        else:
-            count = model.rowCount()
-        return utils.get_repr(self, count=count)
+        actions.append((label, invoke))
 
-    def _model(self) -> downloads.DownloadModel:
-        """Get the current download model.
-
-        Ensures the model is not None.
-        """
-        model = self.model()
-        assert isinstance(model, downloads.DownloadModel), model
-        return model
-
-    @pyqtSlot()
-    def _update_geometry(self):
-        """Wrapper to call updateGeometry.
-
-        For some reason, this is needed so that PyQt disconnects the signals and handles
-        arguments correctly. Probably a WORKAROUND for an unknown PyQt bug.
-        """
-        self.updateGeometry()
-
-    @pyqtSlot(bool)
-    def on_fullscreen_requested(self, on):
-        """Hide/show the downloadview when entering/leaving fullscreen."""
-        if on:
-            self.hide()
-        else:
-            self.show()
-
-    @pyqtSlot('QModelIndex')
-    def on_clicked(self, index):
-        """Handle clicking of an item.
-
-        Args:
-            index: The QModelIndex of the clicked item.
-        """
-        if not index.isValid():
-            return
-        item = self._model().data(index, downloads.ModelRole.item)
-        if item.done and item.successful:
-            item.open_file()
-            item.remove()
-
-    def _get_menu_actions(
-            self,
-            item: downloads.AbstractDownloadItem
-    ) -> _ActionListType:
-        """Get the available context menu actions for a given DownloadItem.
-
-        Args:
-            item: The DownloadItem to get the actions for, or None.
-        """
-        model = self._model()
-        actions: _ActionListType = []
-        if item is None:
-            pass
-        elif item.done:
+    if item is not None:
+        assert state is not None
+        if item.done:
             if item.successful:
-                actions.append(("Open", item.open_file))
-                actions.append(("Open directory", functools.partial(
-                    item.open_file, open_dir=True, cmdline=None)))
-            else:
-                actions.append(("Retry", item.try_retry))
-            actions.append(("Remove", item.remove))
+                add("Open", item.open_file)
+                add("Open directory", functools.partial(item.open_file, open_dir=True))
+            elif state.can_retry:
+                add("Retry", item.try_retry)
+            add("Remove", item.remove)
         else:
-            actions.append(("Cancel", item.cancel))
-
-        if item is not None:
-            actions.append(("Copy URL", functools.partial(
-                utils.set_clipboard, item.url().toDisplayString())))
-        if model.can_clear():
-            actions.append((None, None))
-            actions.append(("Remove all finished", model.download_clear))
-        return actions
-
-    @pyqtSlot('QPoint')
-    def show_context_menu(self, point):
-        """Show the context menu."""
-        index = self.indexAt(point)
-        if index.isValid():
-            item = self._model().data(index, downloads.ModelRole.item)
-        else:
-            item = None
-        self._menu = QMenu(self)
-        actions = self._get_menu_actions(item)
-        for (name, handler) in actions:
-            if name is None and handler is None:
-                self._menu.addSeparator()
-            else:
-                assert name is not None
-                assert handler is not None
-                action = self._menu.addAction(name)
-                assert action is not None
-                action.triggered.connect(handler)
-        if actions:
-            viewport = self.viewport()
-            assert viewport is not None
-            self._menu.popup(viewport.mapToGlobal(point))
-
-    def minimumSizeHint(self):
-        """Override minimumSizeHint so the size is correct in a layout."""
-        return self.sizeHint()
-
-    def sizeHint(self):
-        """Return sizeHint based on the view contents."""
-        idx = self._model().last_index()
-        bottom = self.visualRect(idx).bottom()
-        if bottom != -1:
-            margins = self.contentsMargins()
-            height = (bottom + margins.top() + margins.bottom() +
-                      2 * self.spacing())
-            size = QSize(0, height)
-        else:
-            size = QSize(0, 0)
-        qtutils.ensure_valid(size)
-        return size
+            if state.can_pause:
+                add("Resume" if state.paused else "Pause",
+                    functools.partial(item.set_paused, not state.paused))
+            add("Cancel", item.cancel)
+        add("Copy URL", functools.partial(utils.set_clipboard, item.url().toDisplayString()))
+    if model.can_clear():
+        actions.append((None, None))
+        add("Remove all finished", model.download_clear)
+    return actions

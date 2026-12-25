@@ -24,7 +24,7 @@ from qutebrowser.utils import message, log, usertypes, qtutils, objreg, utils, d
 from qutebrowser.mainwindow import messageview, prompt
 from qutebrowser.malgarin.commands import completions
 from qutebrowser.keyinput import modeman
-from qutebrowser.browser import downloadview, hints, downloads
+from qutebrowser.browser import hints, downloads
 from qutebrowser.misc import crashsignal, keyhintwidget, sessions, objects
 from qutebrowser.qt import sip
 
@@ -125,7 +125,7 @@ class MainWindow(QWidget):
         state_before_fullscreen: window state before activation of fullscreen.
         should_raise: Whether the window should be raised/activated when maybe_raise()
                       gets called.
-        _downloadview: The DownloadView widget.
+        _downloadview: The Downloads overlay for this window.
         _download_model: The DownloadModel instance.
         _vbox: The main QVBoxLayout.
         _commandrunner: The main CommandRunner instance.
@@ -208,6 +208,8 @@ class MainWindow(QWidget):
         from qutebrowser.mainwindow import tabbedbrowser
         from qutebrowser.mainwindow.statusbar import bar
         from qutebrowser.malgarin.tabarea import TabArea
+        from qutebrowser.malgarin.downloads.notifications import DownloadToasts
+        from qutebrowser.malgarin.downloads.library import DownloadLibrary
 
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         if config.val.window.transparent:
@@ -229,11 +231,8 @@ class MainWindow(QWidget):
         self._vbox.setContentsMargins(0, 0, 0, 0)
         self._vbox.setSpacing(0)
 
-        self._init_downloadmanager()
-        self._downloadview = downloadview.DownloadView(
-            model=self._download_model)
-
         self.is_private = config.val.content.private_browsing or private
+        self._init_downloadmanager()
 
         self.tabbed_browser: tabbedbrowser.TabbedBrowser = tabbedbrowser.TabbedBrowser(
             win_id=self.win_id, private=self.is_private, parent=self)
@@ -250,7 +249,6 @@ class MainWindow(QWidget):
 
         self._tab_area = TabArea(self.tabbed_browser, self)
         self._add_widgets()
-        self._downloadview.show()
 
         self._init_completion()
 
@@ -271,8 +269,10 @@ class MainWindow(QWidget):
                         scope='window', window=self.win_id, command_only=True)
         self._prompt_container.hide()
 
-        self._messageview = messageview.MessageView(
-            parent=self, profile=objreg.get('malgarin-profile'))
+        profile = objreg.get('malgarin-profile')
+        self._downloadview = DownloadLibrary(self, profile)
+        self._messageview = messageview.MessageView(parent=self, profile=profile)
+        DownloadToasts(self)
         objreg.register('message-view', self._messageview, scope='window', window=self.win_id)
         self._add_overlay(self._messageview, self._messageview.update_geometry)
 
@@ -392,7 +392,8 @@ class MainWindow(QWidget):
             webengine_download_manager = None
 
         self._download_model = downloads.DownloadModel(
-            qtnetwork_download_manager, webengine_download_manager)
+            qtnetwork_download_manager, webengine_download_manager, parent=self,
+            private_window=self.win_id if self.is_private else None)
         objreg.register('download-model', self._download_model,
                         scope='window', window=self.win_id,
                         command_only=True)
@@ -429,8 +430,6 @@ class MainWindow(QWidget):
         elif option == 'fonts.prompts' or option.startswith('fonts.messages.'):
             # Message labels register for changes after the main window.
             QTimer.singleShot(0, self._update_overlay_geometries)
-        elif option == 'downloads.position':
-            self._add_widgets()
         elif option == 'statusbar.position':
             self._add_widgets()
             self._update_overlay_geometries()
@@ -440,17 +439,8 @@ class MainWindow(QWidget):
     def _add_widgets(self):
         """Add or re-add all widgets to the VBox."""
         self._vbox.removeWidget(self._tab_area)
-        self._vbox.removeWidget(self._downloadview)
         self._vbox.removeWidget(self.status)
         widgets: list[QWidget] = [self._tab_area]
-
-        downloads_position = config.val.downloads.position
-        if downloads_position == 'top':
-            widgets.insert(0, self._downloadview)
-        elif downloads_position == 'bottom':
-            widgets.append(self._downloadview)
-        else:
-            raise ValueError("Invalid position {}!".format(downloads_position))
 
         status_position = config.val.statusbar.position
         if status_position == 'top':
@@ -650,7 +640,7 @@ class MainWindow(QWidget):
         """
         super().resizeEvent(e)
         self._update_overlay_geometries()
-        self._downloadview.updateGeometry()
+        self._downloadview.reposition()
         self.tabbed_browser.widget.tab_bar().refresh()
 
     def showEvent(self, e):
@@ -686,7 +676,7 @@ class MainWindow(QWidget):
         # Download managers are shared and survive closing a single window.
         if 'downloads' in flags and (all_windows or not any(
                 w is not self and not w.tabbed_browser.is_shutting_down for w in windows)):
-            downloads = self._download_model.running_downloads()
+            downloads = self._download_model.running_downloads(all_windows=True)
         if not ('always' in flags or ('multiple-tabs' in flags and count > 1) or downloads):
             return True
 

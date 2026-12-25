@@ -23,7 +23,7 @@ from collections.abc import Sequence, Callable
 from qutebrowser.qt.core import QUrlQuery, QUrl
 
 import qutebrowser
-from qutebrowser.browser import pdfjs, downloads, history
+from qutebrowser.browser import pdfjs, history
 from qutebrowser.config import config
 from qutebrowser.malgarin import shortcuts
 from qutebrowser.malgarin.pages import documents
@@ -456,12 +456,6 @@ def qute_pastebin_version(_url: QUrl) -> _HandlerRet:
     return 'text/plain', b'Paste called.'
 
 
-def _pdf_path(filename: str) -> str:
-    """Get the path of a temporary PDF file."""
-    return os.path.join(downloads.temp_download_manager.get_tmpdir().name,
-                        filename)
-
-
 @add_handler('pdfjs')
 def qute_pdfjs(url: QUrl) -> _HandlerRet:
     """Handler for qute://pdfjs.
@@ -469,34 +463,28 @@ def qute_pdfjs(url: QUrl) -> _HandlerRet:
     Return the pdf.js viewer or redirect to original URL if the file does not
     exist.
     """
-    if url.path() == '/file':
-        filename = QUrlQuery(url).queryItemValue('filename')
-        if not filename:
-            raise UrlInvalidError("Missing filename")
-        if '/' in filename or os.sep in filename:
-            raise RequestDeniedError("Path separator in filename.")
+    if url.path() in ('/file', '/web/viewer.html'):
+        from qutebrowser.malgarin.downloads import pdf
+        path = pdf.document_path(url)
+        if path is None:
+            if not QUrlQuery(url).queryItemValue('filename'):
+                raise UrlInvalidError("Missing filename")
+            raise RequestDeniedError("Invalid temporary PDF filename")
 
-        path = _pdf_path(filename)
-        with open(path, 'rb') as f:
-            data = f.read()
+        try:
+            with pdf.open_document(path) as stream:
+                if url.path() == '/file':
+                    return utils.guess_mimetype(path.name, fallback=True), stream.read()
+        except FileNotFoundError:
+            if url.path() == '/file':
+                raise
+            # History entries can outlive the temporary download directory.
+            source = QUrlQuery(url).queryItemValue('source')
+            if not source:
+                raise UrlInvalidError("Missing source") from None
+            raise Redirect(QUrl(source)) from None
 
-        mimetype = utils.guess_mimetype(filename, fallback=True)
-        return mimetype, data
-
-    if url.path() == '/web/viewer.html':
-        query = QUrlQuery(url)
-        filename = query.queryItemValue("filename")
-        if not filename:
-            raise UrlInvalidError("Missing filename")
-
-        path = _pdf_path(filename)
-        if not os.path.isfile(path):
-            source = query.queryItemValue('source')
-            if not source:  # This may happen with old URLs stored in history
-                raise UrlInvalidError("Missing source")
-            raise Redirect(QUrl(source))
-
-        data = pdfjs.generate_pdfjs_page(filename, url)
+        data = pdfjs.generate_pdfjs_page(path.name, url)
         return 'text/html', data
 
     try:

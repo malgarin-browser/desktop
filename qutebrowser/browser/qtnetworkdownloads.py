@@ -200,7 +200,7 @@ class DownloadItem(downloads.AbstractDownloadItem):
 
         new_reply = self._retry_info.manager.get(self._retry_info.request)
         new_download = self._manager.fetch(
-            new_reply, origin=self._origin, suggested_filename=self.basename)
+            new_reply, origin=self._origin, suggested_filename=self.basename, win_id=self.win_id)
         if new_download is not None:
             self.adopt_download.emit(new_download)
 
@@ -222,27 +222,6 @@ class DownloadItem(downloads.AbstractDownloadItem):
 
     def _after_set_filename(self):
         self._create_fileobj()
-
-    def _ask_confirm_question(self, title, msg, *, custom_yes_action=None):
-        yes_action = custom_yes_action or self._after_set_filename
-        no_action = functools.partial(self.cancel, remove_data=False)
-        url = 'file://{}'.format(self._filename)
-        message.confirm_async(title=title, text=msg, yes_action=yes_action,
-                              no_action=no_action, cancel_action=no_action,
-                              abort_on=[self.cancelled, self.error], url=url)
-
-    def _ask_create_parent_question(self, title, msg,
-                                    force_overwrite, remember_directory):
-        assert self._filename is not None
-        no_action = functools.partial(self.cancel, remove_data=False)
-        url = 'file://{}'.format(os.path.dirname(self._filename))
-        message.confirm_async(title=title, text=msg,
-                              yes_action=(lambda:
-                                          self._after_create_parent_question(
-                                              force_overwrite,
-                                              remember_directory)),
-                              no_action=no_action, cancel_action=no_action,
-                              abort_on=[self.cancelled, self.error], url=url)
 
     def _set_fileobj(self, fileobj, *, autoclose=True):
         """Set the file object to write the download to.
@@ -501,7 +480,7 @@ class DownloadManager(downloads.AbstractDownloadManager):
 
     @pyqtSlot('QNetworkReply')
     def fetch(self, reply, *, origin=None, target=None, auto_remove=False,
-              suggested_filename=None, prompt_download_directory=None):
+              suggested_filename=None, prompt_download_directory=None, win_id=None):
         """Download a QNetworkReply to disk.
 
         Args:
@@ -511,6 +490,7 @@ class DownloadManager(downloads.AbstractDownloadManager):
             auto_remove: Whether to remove the download even if
                          downloads.remove_finished is set to -1.
             suggested_filename: The filename to use for the file.
+            win_id: Window which requested the download, if any.
             prompt_download_directory: Whether to prompt for a location to
                                        download the file to.
 
@@ -535,7 +515,7 @@ class DownloadManager(downloads.AbstractDownloadManager):
         log.downloads.debug("fetch: {} -> {}".format(reply.url(),
                                                      suggested_filename))
         download = DownloadItem(reply, manager=self, origin=origin)
-        self._init_item(download, auto_remove, suggested_filename)
+        self._init_item(download, auto_remove, suggested_filename, win_id=win_id)
 
         if download.open_local_file():
             return download
@@ -553,12 +533,7 @@ class DownloadManager(downloads.AbstractDownloadManager):
             download.set_target(target)
             return download
 
-        # Ask the user for a filename
-        question = downloads.get_filename_question(
-            suggested_filename=suggested_filename, url=reply.url(),
-            parent=self)
-        self._init_filename_question(question, download)
-        message.global_bridge.ask(question, blocking=False)
+        self._ask_filename(download)
 
         return download
 

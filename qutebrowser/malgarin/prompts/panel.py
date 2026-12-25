@@ -3,7 +3,8 @@
 """Prompt geometry, focus and theme support shared by native question types."""
 from qutebrowser.keyinput import modeman
 from qutebrowser.mainwindow import prompt
-from qutebrowser.qt.gui import QColor
+from qutebrowser.qt.core import QRectF
+from qutebrowser.qt.gui import QColor, QPainterPath
 from qutebrowser.qt.widgets import QGraphicsDropShadowEffect
 
 
@@ -38,3 +39,12 @@ class PromptPanel:
         height = self.heightForWidth(w - 2 * self.margin) if self.hasHeightForWidth() else self.sizeHint().height()
         h = min(window.height(), height + 2 * self.margin)
         container.setGeometry((window.width() - w) // 2, (window.height() - h) // 2, w, h)
+
+    def _footer(self, p, w, h, depth):
+        ink = self.ink
+        clip = QPainterPath()
+        clip.addRoundedRect(QRectF(1, 1, w - 2, h - 2), 19, 19)
+        p.setClipPath(clip)
+        p.fillRect(0, h - depth, w, depth, QColor(ink.foot))
+        p.setPen(QColor(ink.rule))
+        p.drawLine(1, h - depth, w - 1, h - depth)

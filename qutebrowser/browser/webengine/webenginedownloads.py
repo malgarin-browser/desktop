@@ -6,14 +6,14 @@
 
 import re
 import os.path
-import functools
 
 from qutebrowser.qt import machinery
 from qutebrowser.qt.core import pyqtSlot, Qt, QUrl, QObject
 from qutebrowser.qt.webenginecore import QWebEngineDownloadRequest
+from qutebrowser.qt.widgets import QWidget
 
 from qutebrowser.browser import downloads, pdfjs
-from qutebrowser.utils import (debug, usertypes, message, log, objreg, urlutils,
+from qutebrowser.utils import (debug, usertypes, log, objreg, urlutils,
                                utils, version)
 
 
@@ -24,6 +24,8 @@ class DownloadItem(downloads.AbstractDownloadItem):
     Attributes:
         _qt_item: The wrapped item.
     """
+
+    blocking_prompt = True
 
     def __init__(self, qt_item: QWebEngineDownloadRequest,
                  manager: downloads.AbstractDownloadManager,
@@ -45,6 +47,7 @@ class DownloadItem(downloads.AbstractDownloadItem):
                     qt_item.totalBytes(),
                 )
             )
+            qt_item.isPausedChanged.connect(self.data_changed)
         qt_item.stateChanged.connect(
             self._on_state_changed)
 
@@ -111,6 +114,26 @@ class DownloadItem(downloads.AbstractDownloadItem):
                              QWebEngineDownloadRequest.DownloadState.DownloadCancelled], state_name
         self._qt_item.cancel()
 
+    @property
+    def can_pause(self) -> bool:
+        return (not self.done and not self._is_page_download() and
+                self._qt_item.state() == QWebEngineDownloadRequest.DownloadState.DownloadInProgress)
+
+    @property
+    def paused(self) -> bool:
+        return self.can_pause and self._qt_item.isPaused()
+
+    def set_paused(self, paused: bool) -> None:
+        if self.can_pause:
+            if paused:
+                self._qt_item.pause()
+            else:
+                self._qt_item.resume()
+
+    @property
+    def can_retry(self) -> bool:
+        return self._qt_item.state() == QWebEngineDownloadRequest.DownloadState.DownloadInterrupted
+
     def retry(self):
         state = self._qt_item.state()
         if state != QWebEngineDownloadRequest.DownloadState.DownloadInterrupted:
@@ -144,39 +167,6 @@ class DownloadItem(downloads.AbstractDownloadItem):
             raise ValueError("Trying to set filename {} on {!r} which is "
                              "state {} (not in requested state)!".format(
                                  filename, self, state_name))
-
-    def _ask_confirm_question(self, title, msg, *, custom_yes_action=None):
-        yes_action = custom_yes_action or self._after_set_filename
-        no_action = functools.partial(self.cancel, remove_data=False)
-        question = usertypes.Question()
-        question.title = title
-        question.text = msg
-        question.url = 'file://{}'.format(self._filename)
-        question.mode = usertypes.PromptMode.yesno
-        question.answered_yes.connect(yes_action)
-        question.answered_no.connect(no_action)
-        question.cancelled.connect(no_action)
-        self.cancelled.connect(question.abort)
-        self.error.connect(question.abort)
-        message.global_bridge.ask(question, blocking=True)
-
-    def _ask_create_parent_question(self, title, msg,
-                                    force_overwrite, remember_directory):
-        assert self._filename is not None
-        no_action = functools.partial(self.cancel, remove_data=False)
-        question = usertypes.Question()
-        question.title = title
-        question.text = msg
-        question.url = 'file://{}'.format(os.path.dirname(self._filename))
-        question.mode = usertypes.PromptMode.yesno
-        question.answered_yes.connect(lambda:
-                                      self._after_create_parent_question(
-                                          force_overwrite, remember_directory))
-        question.answered_no.connect(no_action)
-        question.cancelled.connect(no_action)
-        self.cancelled.connect(question.abort)
-        self.error.connect(question.abort)
-        message.global_bridge.ask(question, blocking=True)
 
     def _after_set_filename(self):
         assert self._filename is not None
@@ -256,10 +246,15 @@ class DownloadManager(downloads.AbstractDownloadManager):
         """Start a download coming from a QWebEngineProfile."""
         url = qt_item.url()
         origin = None
-        # Avoid querying page() for unrelated schemes (qutebrowser issue 7854).
-        if url.scheme() in ('http', 'file'):
-            page = qt_item.page()
-            if page is not None:
+        # Capture ownership while the requesting page is live. Only read its
+        # URL for origin checks (qutebrowser issue 7854).
+        page = qt_item.page()
+        win_id = None
+        if page is not None:
+            view = page.parent()
+            if isinstance(view, QWidget):
+                win_id = getattr(view.window(), 'win_id', None)
+            if url.scheme() in ('http', 'file'):
                 origin = page.url()
 
         # downloadRequested is our first opportunity to reject the response.
@@ -295,7 +290,7 @@ class DownloadManager(downloads.AbstractDownloadManager):
 
         download = DownloadItem(qt_item, manager=self, origin=origin)
         self._init_item(download, auto_remove=use_pdfjs,
-                        suggested_filename=suggested_filename)
+                        suggested_filename=suggested_filename, win_id=win_id)
 
         if mhtml_target is not None:
             download.set_target(mhtml_target)
@@ -314,14 +309,7 @@ class DownloadManager(downloads.AbstractDownloadManager):
         if download.open_local_file():
             return
 
-        # Ask the user for a filename - needs to be blocking!
-        question = downloads.get_filename_question(
-            suggested_filename=suggested_filename, url=qt_item.url(),
-            parent=self)
-        self._init_filename_question(question, download)
-        message.global_bridge.ask(question, blocking=True)
-        # The filename is set via the question.answered signal, connected in
-        # _init_filename_question.
+        self._ask_filename(download)
 
     def get_mhtml(self, tab, target):
         """Download the given tab as mhtml to the given target."""

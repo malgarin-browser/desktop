@@ -84,9 +84,20 @@ class _Surface(QObject):
             self.page.set_url(url)
             return
         self.detach()
-        if kind is None:
+        if kind is not None:
+            page = _create(kind, self.tab, self.window)
+        elif ok and url.scheme() == 'qute' and url.host() == 'pdfjs':
+            # Cover only the committed viewer's setup instructions. The real
+            # PDF.js document and its resources stay entirely in WebEngine.
+            from qutebrowser.malgarin.downloads import pdf
+            filename = pdf.missing(url)
+            if not filename:
+                return
+            from .pdf import PDFRecoveryPage
+            page = PDFRecoveryPage(self.tab, self.window, filename, self.detach)
+        else:
             return
-        page = self.page = _create(kind, self.tab, self.window)
+        self.page = page
         page.setGeometry(self.tab.rect())
         if kind == 'help':
             page.set_url(url)
