@@ -215,6 +215,12 @@ class TestHelpHandler:
                                 'read_file_binary', _read_file_binary)
         return _patch
 
+    def test_quickstart_after_move(self, config_stub, key_config_stub):
+        config_stub.val.bindings.commands = {'normal': {'<Ctrl+l>': None, ',xx': 'malgarin --edit'}}
+        html = qutescheme.documents.reference('quickstart.html')
+        assert '<kbd>,xx</kbd>' in html
+        assert '&lt;Ctrl+l&gt;' not in html
+
     def test_unknown_file_type(self, data_patcher):
         data_patcher('html/doc/foo.bin', b'\xff')
         mimetype, data = qutescheme.qute_help(QUrl('qute://help/foo.bin'))
@@ -326,6 +332,7 @@ class TestPDFJSHandler:
 
 
 @pytest.mark.parametrize('url, title', [
+    ('qute://bindings/#insert', b'Keyboard shortcuts'),
     ('qute://log/', b'Browser messages'),
     ('qute://log/?plain&level=debug&logfilter=message', b'Browser messages'),
     ('qute://configdiff/', b'Configuration changes'),

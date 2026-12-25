@@ -255,6 +255,8 @@ class TopBar(Strip):
             self.schedule()
         elif key == 'malgarin.background':
             self.inset.update()
+        elif self.show_addresses and key in ('bindings.commands', 'bindings.default'):
+            self.addresses.refresh()
 
     def schedule(self, *_):
         self._refresh_all = True

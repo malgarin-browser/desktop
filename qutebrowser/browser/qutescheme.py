@@ -23,7 +23,7 @@ from qutebrowser.qt.core import QUrlQuery, QUrl
 
 from qutebrowser.browser import pdfjs, history
 from qutebrowser.config import config
-from qutebrowser.malgarin import shortcuts
+
 from qutebrowser.malgarin.pages import documents
 from qutebrowser.malgarin.pages.addresses import BROWSER_PAGES, native_kind
 from qutebrowser.utils import (utils, jinja, log, message, docutils,
@@ -334,23 +334,6 @@ def qute_help(url: QUrl) -> _HandlerRet:
     else:
         return 'text/html', data
 
-
-@add_handler('bindings')
-def qute_bindings(_url: QUrl) -> _HandlerRet:
-    """Handler for qute://bindings. View keybindings."""
-    bindings = {}
-    defaults = config.val.bindings.default
-
-    config_modes = set(defaults.keys()).union(config.val.bindings.commands)
-    config_modes.remove('normal')
-
-    modes = ['normal'] + sorted(config_modes)
-    for mode in modes:
-        bindings[mode] = config.key_instance.get_bindings_for(mode)
-
-    return 'text/html', documents.render(
-        'bindings.html', 'Keyboard shortcuts', 'Shortcuts',
-        bindings=bindings, actions=shortcuts.actions())
 
 
 @add_handler('back')

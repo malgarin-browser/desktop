@@ -1008,6 +1008,21 @@ def test_malgarin_home_gallery(run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+@pytest.mark.parametrize('phase', ['guide', 'changes', 'defaults', 'edit'])
+def test_malgarin_shortcuts(run_malgarin, phase):
+    """Use the live key dispatcher and native guide, including a cold profile restart."""
+    probe = Path(__file__).resolve().parent / 'data' / 'shortcuts_probe.py'
+    phases = ('edit', 'modes', 'restart') if phase == 'edit' else (phase,)
+    for step in phases:
+        report = run_malgarin('--override-restore', 'about:blank', f':config-source "{probe}"',
+                              extra_env={'MALGARIN_KEYS': step})
+        assert f'PASS: shortcuts {step}' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_pages(short_tmpdir, server, run_malgarin):
     """Change a shortcut in Settings, then use it and the internal pages after restart."""
     probe = Path(__file__).resolve().parent / 'data' / 'pages_probe.py'

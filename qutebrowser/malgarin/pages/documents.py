@@ -2,10 +2,10 @@
 
 """Retained WebEngine documents."""
 
-from typing import Any
+from typing import Any, NamedTuple
 
 from qutebrowser.config import config, configdata
-from qutebrowser.malgarin import shortcuts
+from qutebrowser.malgarin.shortcuts.bindings import action_title
 from qutebrowser.misc import objects
 from qutebrowser.utils import jinja
 
@@ -22,10 +22,22 @@ def private_notice(host: str) -> str:
                   'Library' if history else '', history=history)
 
 
+class _Action(NamedTuple):
+    command: str
+    label: str
+    keys: list[str]
+
+
 def reference(path: str) -> str:
     """Keep :help links and topic anchors usable without generated AsciiDoc HTML."""
     if path == 'quickstart.html':
-        return render('quickstart.html', 'Getting started', 'Help', actions=shortcuts.actions())
+        commands = ('malgarin', 'malgarin --edit', 'malgarin-new-tab', 'malgarin --spaces',
+                    'cmd-set-text -s :tab-split', 'split-focus')
+        actions = {cmd: _Action(cmd, action_title(cmd), []) for cmd in commands}
+        for seq, command in config.key_instance.get_bindings_for('normal').items():
+            if command in actions:
+                actions[command].keys.append(str(seq))
+        return render('quickstart.html', 'Getting started', 'Help', actions=actions.values())
     if path == 'commands.html':
         title = 'Commands'
         topics = ((name, cmd.desc) for name, cmd in sorted(objects.commands.items())

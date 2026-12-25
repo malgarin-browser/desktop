@@ -67,6 +67,21 @@ class TestsNormalKeyParser:
         assert not keyparser._sequence
         assert blocker.args == ['']
 
+    @pytest.mark.parametrize('expired, expected', [
+        (False, ('message-info ba', 2)),
+        (True, ('message-info a', None)),
+    ])
+    def test_counted_partial_timeout(self, keyparser, config_stub, commandrunner,
+                                     expired, expected):
+        """An expired count belongs to the abandoned prefix, not the next command."""
+        config_stub.val.input.partial_timeout = 100
+        for info in keyutils.KeySequence.parse('2b'):
+            keyparser.handle(info.to_event())
+        if expired:
+            keyparser._partial_timer.timeout.emit()
+        keyparser.handle(keyutils.KeySequence.parse('a')[0].to_event())
+        assert commandrunner.commands == [expected]
+
 
 class TestHintKeyParser:
 

@@ -24,10 +24,18 @@ def _number(index):
     return f'{index + 1:02}'
 
 
+def _pin_number(strip, index):
+    if not strip.alt:
+        return _number(index)
+    if digit := strip.rail_keys.pin_keys.get(index):
+        return digit if digit == '0' else digit.zfill(2)
+    return f'#{index + 1}'
+
+
 def _filed_edge(strip, index, row):
     pad = 6 if strip.viewport().width() < 232 else 8
     metrics = QFontMetrics(typography.font(TAB_NUMBER_PX, 500))
-    return row.right() - pad - 8 - metrics.horizontalAdvance(_number(index))
+    return row.right() - pad - 8 - metrics.horizontalAdvance(_pin_number(strip, index))
 
 
 def audio_rect(strip, index, rect):
@@ -189,7 +197,7 @@ def _regular(painter, strip, index, rect, tab, selected, hovered, accent, slot):
 
 
 def _draw_filed_pin(painter, row, strip, index, icon, pane, marked, accent, foreground, selected, hovered, slot):
-    number = _number(index)
+    number = _pin_number(strip, index)
     painter.setFont(typography.font(TAB_NUMBER_PX, 500))
     if selected or hovered:
         face = QRectF(row).adjusted(.5, .5, -.5, -.5)
@@ -264,7 +272,7 @@ def _draw_loose_pin(painter, row, strip, index, icon, pane, marked, accent, fore
         painter.setPen(tint(foreground, .85))
         foot = min(12, (row.height() - TAB_LOGO) // 2)
         label = row.adjusted(0, row.height() - foot, 0, 0) if icon is not None or pane is not None else row
-        painter.drawText(label, Qt.AlignmentFlag.AlignCenter, _number(index))
+        painter.drawText(label, Qt.AlignmentFlag.AlignCenter, _pin_number(strip, index))
 
 
 def _pin(painter, strip, index, row, tab, selected, hovered, accent, slot):

@@ -95,7 +95,8 @@ def exercise():
             click('import-open')
             config.instance.set_obj('malgarin.sleep_minutes', 15, save_yaml=True)
             config.instance.unset('malgarin.find_keep_open', save_yaml=True)
-            shortcuts.rebind('malgarin-layout', '<Ctrl+Alt+y>', '<Ctrl+Alt+u>')
+            row = next(row for row in shortcuts.bindings.bindings('normal') if row.key == '<Ctrl+Alt+y>')
+            shortcuts.save_shortcut('normal', row, '<Ctrl+Alt+u>', 'malgarin-layout')
             config.key_instance.unbind(KeySequence.parse('<Ctrl+Alt+h>'), mode='normal', save_yaml=True)
         else:
             edited_preferences()

@@ -4387,6 +4387,16 @@ bindings.default:
       <Ctrl-Shift-B>: malgarin-layout
       <Ctrl-,>: open -t qute://settings/
       <Ctrl-Shift-K>: open -t qute://bindings/
+      <Alt-1>: pinned-tab-focus 1
+      <Alt-2>: pinned-tab-focus 2
+      <Alt-3>: pinned-tab-focus 3
+      <Alt-4>: pinned-tab-focus 4
+      <Alt-5>: pinned-tab-focus 5
+      <Alt-6>: pinned-tab-focus 6
+      <Alt-7>: pinned-tab-focus 7
+      <Alt-8>: pinned-tab-focus 8
+      <Alt-9>: pinned-tab-focus 9
+      <Alt-0>: pinned-tab-focus 10
       <Shift-Ins>: insert-text -- {primary}
       <Escape>: mode-leave
       <Shift-Escape>: fake-key <Escape>

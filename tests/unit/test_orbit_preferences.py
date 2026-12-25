@@ -123,7 +123,8 @@ def test_only_add_safe_nonconflicting_keys(config_stub, key_config_stub):
 def test_retry_does_not_restore_moved_shortcut(config_stub, key_config_stub):
     native = _native({'bindings.commands': {'normal': {'<Ctrl+Alt+y>': 'malgarin-layout'}}})
     assert preferences.apply(native, None, []) == (0, 1)
-    shortcuts.rebind('malgarin-layout', '<Ctrl+Alt+y>', '<Ctrl+Alt+u>')
+    row = next(row for row in shortcuts.bindings.bindings('normal') if row.key == '<Ctrl+Alt+y>')
+    shortcuts.save_shortcut('normal', row, '<Ctrl+Alt+u>', 'malgarin-layout')
     assert preferences.apply(native, None, []) == (0, 0)
     assert config_stub.get_obj('bindings.commands') == {'normal': {'<Ctrl+Alt+u>': 'malgarin-layout'}}
 
@@ -230,7 +231,8 @@ def test_retry_after_reset_and_unbind_across_restart(config_stub, key_config_stu
     assert preferences.apply(None, legacy, []) == (1, 2)
     config_stub.unset('malgarin.find_keep_open', save_yaml=True)
     key_config_stub.unbind(keyutils.KeySequence.parse('<Ctrl+Alt+h>'), mode='normal', save_yaml=True)
-    shortcuts.rebind('malgarin-layout', '<Ctrl+Alt+y>', '<Ctrl+Alt+u>')
+    row = next(row for row in shortcuts.bindings.bindings('normal') if row.key == '<Ctrl+Alt+y>')
+    shortcuts.save_shortcut('normal', row, '<Ctrl+Alt+u>', 'malgarin-layout')
     yaml_config_stub._save()
     state_config._save()
     config_stub.clear()
