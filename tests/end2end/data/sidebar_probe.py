@@ -158,6 +158,8 @@ def exercise():
     folder = strip.spaces.find('Cabinet')
     strip.spaces.file([hidden, long], folder)
     strip.spaces.toggle(folder)
+    # Measure the hover alone, not the fold's queued capture of the new rows.
+    until(strip.transitions.isHidden)
     badge = painting.folder_peek_rect(strip, folder, strip.header_rect(folder))
     peek = caption(strip, badge.center())
     assert peek.accessibleName() == 'Cabinet' and 'secret' not in peek.accessibleDescription()

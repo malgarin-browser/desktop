@@ -69,6 +69,7 @@ class Spaces(QObject):
 
     """Store only assignments, marks and the last inverse, never a second tab list."""
 
+    layout_changing = pyqtSignal(str, object)
     changed = pyqtSignal()
     marks_changed = pyqtSignal()
     audio_changed = pyqtSignal()
@@ -109,6 +110,7 @@ class Spaces(QObject):
 
     def _closing(self):
         tab = self.sender()
+        self.layout_changing.emit('close', tab)
         self._membership.pop(tab, None)
         self._forget(tab)
         self._summary = None
@@ -123,6 +125,7 @@ class Spaces(QObject):
         if self._filing:
             return
         tab = self.sender()
+        self.layout_changing.emit('pins', tab)
         if not pinned:
             self._membership.pop(tab, None)
         self._forget(tab)
@@ -196,6 +199,7 @@ class Spaces(QObject):
         if self.pin_rows != rows:
             if isinstance(self._last, filing.Filing) and self._last.old_rows is not None:
                 self._receipt(None)
+            self.layout_changing.emit('pins', None)
             self.pin_rows = rows
             self.changed.emit()
 
@@ -278,6 +282,7 @@ class Spaces(QObject):
 
     def toggle_section(self):
         if self._roots:
+            self.layout_changing.emit('folder', None)
             self.section_collapsed = self.focus_root is not None or not self.section_collapsed
             self.leave_focus()
             self.changed.emit()
@@ -285,6 +290,7 @@ class Spaces(QObject):
     def toggle(self, space):
         if space is self.focus_root:
             return
+        self.layout_changing.emit('folder', space)
         temporary = self.focus_root is not None
         if temporary:
             space.focus_fold = not space.folded
@@ -434,6 +440,7 @@ class Spaces(QObject):
             return False
         from qutebrowser.malgarin.batch import Positions
 
+        self.layout_changing.emit('pins', pages[0] if len(pages) == 1 else None)
         before = {tab: (tab.data.pinned, self.group(tab)) for tab in pages}
         inverse = filing.Filing(before, {tab: self.splits.group_partner(tab) for tab in before})
         if neighbor is not None:

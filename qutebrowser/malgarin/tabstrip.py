@@ -16,6 +16,7 @@ from qutebrowser.malgarin.sidebar.geometry import Bands
 from qutebrowser.malgarin.sidebar.hover import RailHover
 from qutebrowser.malgarin.sidebar.resize import RailResize
 from qutebrowser.malgarin.sidebar.sections import StationControls
+from qutebrowser.malgarin.sidebar.transitions import RailTransitions
 from qutebrowser.malgarin.sidebar.viewport import RailKeys, RailViewport
 from qutebrowser.malgarin.sound import SoundSources
 from qutebrowser.malgarin.spaces import Space, Spaces
@@ -79,6 +80,7 @@ class TabStrip(QAbstractScrollArea):
         self.stations = StationControls(self)
         self.rail_keys = RailKeys(self)
         selection.install(self)
+        self.transitions = RailTransitions(self)
         profile.interface_changed.connect(self.reflow)
         self.reflow()
 

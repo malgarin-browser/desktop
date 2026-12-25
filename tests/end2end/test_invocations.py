@@ -731,6 +731,21 @@ def test_malgarin_sidebar(run_malgarin, scale):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+@pytest.mark.parametrize('scale,side', [('1', 'left'), ('2', 'right')])
+def test_malgarin_sidebar_transitions(run_malgarin, scale, side):
+    """Track rendered icons independently of the live tab targets."""
+    probe = Path(__file__).resolve().parent / 'data' / 'sidebar_transitions_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', '--set', 'tabs.position', side,
+                          '--set', 'tabs.width', '134', '--set', 'tabs.favicons.show', 'always',
+                          '--set', 'malgarin.animations', 'reduced', 'about:blank',
+                          f':config-source "{probe}"', extra_env={'QT_SCALE_FACTOR': scale})
+    assert 'Sidebar motion: wrap, reversal, fold, pin, undo, close and interruption' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_sidebar_width(short_tmpdir, run_malgarin):
     """Restart between drags. A changed base width supersedes the saved pixels."""
     probe = Path(__file__).resolve().parent / 'data' / 'sidebar_width_probe.py'

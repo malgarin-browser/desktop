@@ -79,7 +79,12 @@ def exercise():
     for name in 'BD':
         run(f'tab-focus --no-last {widget.indexOf(tabs[name]) + 1}')
         run('tab-pin')
-    objects.qapp.processEvents()
+    # Qt subtracts the opaque moving layer from viewport.visibleRegion().
+    for _ in range(100):
+        if strip.transitions.isHidden():
+            break
+        QTest.qWait(10)
+    assert strip.transitions.isHidden()
     print('Interleaved:', order() == list(tabs.values()), groups())
     print('Grid:', strip.sidebar and center('B').y() == center('D').y() < center('A').y())
     drag('B', 'D')

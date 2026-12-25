@@ -68,6 +68,8 @@ class Filing:
         if any(spaces.splits.group_partner(tab) is not mate or tab.pending_removal
                for tab, mate in self.partners.items()):
             raise cmdutils.CommandError('The filed tabs or their split partners have changed.')
+        target = next(iter(self.before)) if len(self.before) == 1 else None
+        spaces.layout_changing.emit('pins', target)
         if self.old_rows is not None:
             spaces.pin_rows = self.old_rows
         for space in self.opened:
