@@ -16,7 +16,7 @@ _TERMS = {
     'work-with-tabs': 'switch close next previous',
     'run-a-command': 'command line prompt colon',
     'shortcuts': 'normal insert mode escape',
-    'find-a-tab': 'search switch @tabs',
+    'find-a-tab': 'search switch @tabs open tabs select duplicates close extras',
     'pin-tabs': 'unpin pinned tabs',
     'spaces': 'tab groups folders organize pinned tabs create move',
     'sidebar': 'vertical horizontal tabs cove switch layout malgarin-layout malgarin.tab_bar',

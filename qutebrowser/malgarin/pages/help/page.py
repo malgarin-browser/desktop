@@ -119,7 +119,7 @@ class HelpPage(SidebarFrame):
                     self.set_url(url, revisit=True)
                 else:
                     self.navigate(url)
-            elif (url.authority() in ('settings', 'bindings', 'bookmarks', 'history')
+            elif (url.authority() in ('settings', 'version', 'bindings', 'bookmarks', 'history', 'tabs')
                   and url.path() in ('', '/')):
                 self.navigate(url)
 
@@ -259,6 +259,9 @@ class HelpPage(SidebarFrame):
             found, headers = guides.suggestions() if suggest else [], {}
         self.rows.replace(found, headers)
         self.results.setVisible(self.searching or suggest)
+        # A reference or the shortcuts page unmounts Help. On Back the router
+        # focuses the newly mounted page after its saved search has been restored.
+        self.setFocusProxy(self.field if self.searching or suggest else None)
         self.results.setAccessibleName('Suggested topics' if suggest else 'Search results')
         if found:
             self.results.setCurrentIndex(self.rows.index(0))

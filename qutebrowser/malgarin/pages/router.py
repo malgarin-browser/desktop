@@ -30,6 +30,9 @@ def _create(kind, tab, window):
     if kind == 'tabs':
         from .tabs.page import TabsPage
         return TabsPage(tab, window)
+    if kind == 'version':
+        from .about.page import AboutPage
+        return AboutPage(tab, window)
     if kind == 'help':
         from .help.page import HelpPage
         return HelpPage(tab, window)

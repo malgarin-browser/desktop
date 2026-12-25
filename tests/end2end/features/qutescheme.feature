@@ -256,7 +256,8 @@ Feature: Special qute:// pages
     @qt69_ci_skip
     Scenario: Open qute://version
         When I open qute://version
-        Then the page should contain the plaintext "Version info"
+        Then the page should contain the html "<title>About Malgarin</title>"
+        And the page should not contain the plaintext "Imported from"
 
     # qute://gpl
 

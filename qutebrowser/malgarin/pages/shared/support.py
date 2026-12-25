@@ -4,6 +4,7 @@
 import platform
 
 import qutebrowser
+from qutebrowser.malgarin import __version__ as MALGARIN_VERSION
 from qutebrowser.qt.core import QTimer
 from qutebrowser.qt.widgets import QApplication, QHBoxLayout, QSizePolicy, QSpacerItem, QWidget
 from qutebrowser.utils import log, version
@@ -28,7 +29,7 @@ def system_info():
 
 
 def details(rows):
-    lines = [f'{qutebrowser.DISPLAY_NAME} Desktop']
+    lines = [f'{qutebrowser.DISPLAY_NAME}: {MALGARIN_VERSION}']
     lines.extend(f'{name}: {value}' for name, value in rows)
     return '\n'.join(lines)
 

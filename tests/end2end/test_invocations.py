@@ -26,6 +26,7 @@ from qutebrowser.qt.core import QProcess, QPoint
 
 from helpers import testutils
 from end2end.fixtures import quteprocess
+from qutebrowser import malgarin
 from qutebrowser.utils import qtutils, utils, version
 
 
@@ -275,8 +276,8 @@ def test_version(request):
     assert ok
     assert proc.exitStatus() == QProcess.ExitStatus.NormalExit
 
-    match = re.search(r'^Malgarin \(qutebrowser v\d+\.\d+', stdout, re.MULTILINE)
-    assert match is not None
+    assert f'Malgarin v{malgarin.__version__}' in stdout.splitlines()
+    assert re.search(r'^Upstream base: qutebrowser v\d+\.\d+', stdout, re.MULTILINE)
 
 
 @pytest.mark.linux
@@ -1038,6 +1039,25 @@ def test_malgarin_native_pages(server, run_malgarin):
     assert 'One view: back, forward, reload and undo' in report
     assert 'Controls: menu, shortcuts, filter, scrolling and address' in report
     assert 'Isolation: private window, theme and remote content' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+@pytest.mark.parametrize('probe, marker', [
+    ('help_guides', 'offline guides'),
+    ('about', 'about and credits'),
+    ('help_support', 'offline support'),
+])
+def test_malgarin_help(run_malgarin, probe, marker):
+    """Browse the installed guides and exercise explicit support actions offline."""
+    source = Path(__file__).resolve().parent / 'data' / f'{probe}_probe.py'
+    # Exercise the real external destinations without contacting a public site.
+    env = {'QTWEBENGINE_CHROMIUM_FLAGS': '--disable-gpu --proxy-server=http://127.0.0.1:9'}
+    result = run_malgarin('--override-restore', '--set', 'tabs.show', 'never', 'about:blank',
+                          f':config-source "{source}"', extra_env=env)
+    assert f'PASS: {marker}' in result
 
 
 @pytest.mark.linux

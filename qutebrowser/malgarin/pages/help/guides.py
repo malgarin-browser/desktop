@@ -102,6 +102,8 @@ def catalog():
         ),
         'qutebrowser manual': (
             Entry('Quick start', 'qutebrowser', 'books', 'quickstart.html', 'Getting started'),
-            *(Entry(title, 'qutebrowser', 'books', path, 'qutebrowser manual') for path, title in MANUAL.items()),
+            *(Entry(title, 'qutebrowser', 'books', path,
+                    'Release notes' if path == 'changelog.html' else 'qutebrowser manual')
+              for path, title in MANUAL.items()),
         ),
     }

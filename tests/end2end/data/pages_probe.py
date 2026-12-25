@@ -12,6 +12,7 @@ from qutebrowser.qt.webenginewidgets import QWebEngineView
 from qutebrowser.qt.widgets import QLineEdit
 
 import qutebrowser
+from qutebrowser import malgarin
 from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.config import config
 from qutebrowser.keyinput.keyutils import KeySequence
@@ -149,12 +150,18 @@ def check_privacy(target):
     html = js(overview, 'document.documentElement.outerHTML')
     assert 'regular-history-sentinel' not in html and secret.title() not in html
     print('Private details omitted: qute://tabs/')
-    for url, marker in (('qute://log/', 'Log unavailable until restart'),
-                        ('qute://version/', 'Upstream base: qutebrowser')):
-        html = js(open_tab(host, url), 'document.documentElement.outerHTML')
-        assert marker in html, url
-        assert secret.url().fileName() not in html and secret.title() not in html, url
-        print('Private details omitted:', url)
+    html = js(open_tab(host, 'qute://log/'), 'document.documentElement.outerHTML')
+    assert 'Log unavailable until restart' in html
+    assert secret.url().fileName() not in html and secret.title() not in html
+    print('Private details omitted: qute://log/')
+    about = open_tab(private, 'qute://version/')
+    assert about.focusProxy().objectName() == 'malgarin-version'
+    assert not js(about, 'document.body.innerText')
+    about.focusProxy().expanded.click()
+    preview = about.focusProxy().info.accessibleDescription()
+    assert f'Malgarin: {malgarin.__version__}' in preview
+    assert secret.url().fileName() not in preview and secret.title() not in preview
+    print('Private details omitted: qute://version/')
 
 
 def exercise():
@@ -165,9 +172,9 @@ def exercise():
     else:
         check_shortcut(first)
         check_bookmark(first)
-        version = js(open_tab(host, 'qute://version/'), 'document.body.innerText')
-        assert 'Malgarin build:' in version, version
-        assert f'Upstream base: qutebrowser v{qutebrowser.__version__}' in version, version
+        about = open_tab(host, 'qute://version/').focusProxy()
+        assert f'Malgarin {malgarin.__version__}' in about.accessibleDescription()
+        assert f'qutebrowser {qutebrowser.__version__}' in about.site.text()
         print('Version: Malgarin build and upstream base')
         check_privacy(first)
     quitter.quit_()

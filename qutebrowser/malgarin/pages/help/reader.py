@@ -111,7 +111,11 @@ class Reader(QTextBrowser):
         page = self.page
         c = page.ink
         bar = self.verticalScrollBar()
-        old = self.cursorForPosition(QPoint(0, 1)).blockNumber() if bar.value() else 0
+        # An explicit jump can share its scroll position with a later heading.
+        # Reapply the jump after a live shortcut, theme or text size change.
+        old = None
+        if self.jump_offset is None:
+            old = self.cursorForPosition(QPoint(0, 1)).blockNumber() if bar.value() else 0
         body = guides.BINDING.sub(_keycap, guides.article(page.path))
         self._headings.clear()
         self.jump_offset = None
@@ -159,6 +163,9 @@ class Reader(QTextBrowser):
             block = block.next()
 
     def restore_position(self, old):
+        if old is None:
+            self.jump()
+            return
         page = self.page
         if old:
             doc = self.document()

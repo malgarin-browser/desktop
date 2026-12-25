@@ -42,6 +42,7 @@ except ImportError:  # pragma: no cover
 
 
 import qutebrowser
+from qutebrowser import malgarin
 from qutebrowser.utils import (log, utils, standarddir, usertypes, message, resources,
                                qtutils)
 from qutebrowser.misc import objects, earlyinit, sql, httpclient, pastebin, elf, wmname
@@ -983,7 +984,7 @@ def build_info() -> str:
     """Identify this build even when only packaged revision metadata exists."""
     upstream = f"qutebrowser v{qutebrowser.__version__}"
     revision = (_git_str() or "").strip() or "unversioned (revision unavailable)"
-    return (f"{qutebrowser.DISPLAY_NAME} ({upstream})\n"
+    return (f"{qutebrowser.DISPLAY_NAME} v{malgarin.__version__}\n"
             f"{qutebrowser.DISPLAY_NAME} build: {revision}\n"
             f"Upstream base: {upstream}")
 

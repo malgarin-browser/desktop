@@ -215,8 +215,11 @@ Feature: Using private browsing
     Scenario: Using qute:// scheme after reiniting private profile
         When I open about:blank in a private window
         And I run :close
-        And I open qute://version in a private window
-        Then the page should contain the plaintext "Version info"
+        And I wait for "removed: main-window" in the log
+        And I open qute://version without waiting in a private window
+        And I wait for "Changing title for idx * to 'About Malgarin'" in the log
+        And I wait until qute://version/ is loaded
+        Then no crash should happen
 
     Scenario: Downloading after reiniting private profile
         When I open about:blank in a private window

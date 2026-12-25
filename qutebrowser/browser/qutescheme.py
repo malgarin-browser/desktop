@@ -21,13 +21,12 @@ from collections.abc import Sequence, Callable
 
 from qutebrowser.qt.core import QUrlQuery, QUrl
 
-import qutebrowser
 from qutebrowser.browser import pdfjs, history
 from qutebrowser.config import config
 from qutebrowser.malgarin import shortcuts
 from qutebrowser.malgarin.pages import documents
 from qutebrowser.malgarin.pages.addresses import BROWSER_PAGES, native_kind
-from qutebrowser.utils import (version, utils, jinja, log, message, docutils,
+from qutebrowser.utils import (utils, jinja, log, message, docutils,
                                resources, standarddir)
 from qutebrowser.misc import guiprocess
 
@@ -271,16 +270,6 @@ def qute_process(url: QUrl) -> _HandlerRet:
     return 'text/html', src
 
 
-@add_handler('version')
-@add_handler('verizon')
-def qute_version(_url: QUrl) -> _HandlerRet:
-    """Handler for qute://version."""
-    src = documents.render('version.html', 'Version info', 'About',
-                       version=version.version_info(),
-                       copyright=qutebrowser.__copyright__)
-    return 'text/html', src
-
-
 @add_handler('log')
 def qute_log(url: QUrl) -> _HandlerRet:
     """Handler for qute://log.
@@ -424,13 +413,6 @@ def qute_configdiff(url: QUrl) -> _HandlerRet:
     include_hidden = QUrlQuery(url).queryItemValue('include_hidden') == 'true'
     dump = config.instance.dump_userconfig(include_hidden=include_hidden)
     return 'text/plain', dump.encode('utf-8')
-
-
-@add_handler('pastebin-version')
-def qute_pastebin_version(_url: QUrl) -> _HandlerRet:
-    """Handler that pastebins the version string."""
-    version.pastebin_version()
-    return 'text/plain', b'Paste called.'
 
 
 @add_handler('pdfjs')
