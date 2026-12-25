@@ -61,11 +61,11 @@ class MessageView(ToastStack):
             self.refresh_theme()
 
     @pyqtSlot(message.MessageInfo)
-    def show_message(self, info: message.MessageInfo) -> None:
+    def show_message(self, info: message.MessageInfo, *, retry=None) -> None:
         first_message = len(self._undos)
         for index, card in enumerate(self._cards):
             if card.info == info or (info.replace is not None and card.info.replace == info.replace):
-                card.set_info(info, self._profile.ink)
+                card.set_info(info, self._profile.ink, retry=retry)
                 if index:
                     self._cards.pop(index)
                     self._cards.insert(0, card)
@@ -75,7 +75,7 @@ class MessageView(ToastStack):
         else:
             card = MessageCard(self._content)
             card.resized.connect(self._expanded)
-            card.set_info(info, self._profile.ink)
+            card.set_info(info, self._profile.ink, retry=retry)
             card.dismissed.connect(self._dismiss)
             self._cards.insert(0, card)
             self._layout.insertWidget(first_message, card)

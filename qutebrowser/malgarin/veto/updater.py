@@ -37,8 +37,9 @@ class Update(QObject):
         self._ready.connect(self._completed, Qt.ConnectionType.QueuedConnection)
 
     def start(self) -> None:
-        if self.action in ('check', 'update'):
-            self._submit(partial(self._repository.prepare, self._current), then=self._download)
+        if self.action in ('check', 'update', 'auto'):
+            prepare = partial(self._repository.prepare, self._current, automatic=self.action == 'auto')
+            self._submit(prepare, then=self._download)
         elif self.action in ('reload', 'rollback'):
             self._submit(self._offline)
         else:
@@ -93,8 +94,10 @@ class Update(QObject):
     @pyqtSlot(object, object, object)
     def _completed(self, then: Callable | None, result, error: str | None) -> None:
         if then is None:
-            self._finish(result, error)
-        elif self._cancelled:
+            # A cancelled preparation may race the repository's receipt check.
+            # A commit that already succeeded must still be published.
+            self._finish(result, 'cancelled' if self._cancelled and result is None else error)
+        elif self._cancelled or (self._allowed and not self._allowed()):
             self._finish(None, 'cancelled')
         else:
             then(result)

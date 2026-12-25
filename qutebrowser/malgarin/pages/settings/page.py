@@ -64,6 +64,8 @@ class SettingsPage(SettingsFrame, OptionState):
         self.refresh.timeout.connect(self.updated)
         self.store.changed.connect(self.changed)
         self.site_data.protection.changed.connect(self._blocking_changed)
+        if not self.host.is_private:
+            self.site_data.protection.lists.changed.connect(self._blocking_changed)
 
     def set_url(self, url):
         # Help and comparison links select a row; they never start an action.

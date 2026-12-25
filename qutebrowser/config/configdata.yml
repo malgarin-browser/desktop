@@ -2462,6 +2462,37 @@ malgarin.tab_layout:
   default: title
   desc: Contents of ordinary Sidebar rows. Click the selected tab to edit its address.
 
+malgarin.veto_custom:
+  type: Bool
+  default: false
+  desc: Keep Custom selected even when individual Veto checks match a preset.
+
+malgarin.veto_media:
+  type: Bool
+  default: true
+  desc: Stop media controls from opening unrelated sites when Veto navigation protection is active.
+
+malgarin.veto_notices:
+  type: Bool
+  default: true
+  desc: Show a notification when Veto stops a pop-up or redirect.
+
+malgarin.veto_protection:
+  type:
+    name: String
+    valid_values:
+      - auto: Block confirmed pop-up and redirect threats.
+      - "on": Also block suspicious pop-ups and redirects.
+      - watch: Watch navigation without enforcing guard decisions.
+      - "off": Disable pop-up and redirect protection.
+  default: auto
+  desc: Veto navigation protection for this profile. Use `:veto-guard-auto` or `:veto-guard-on` for a session override.
+
+malgarin.veto_redirects:
+  type: Bool
+  default: true
+  desc: Stop suspicious redirect chains when Veto navigation protection is active.
+
 ## messages
 
 messages.timeout:
