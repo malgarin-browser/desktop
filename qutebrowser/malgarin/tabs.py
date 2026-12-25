@@ -38,7 +38,7 @@ def destination_allowed(url: QUrl) -> bool:
     return url.scheme() == 'about' and url.path() == 'blank'
 
 
-def _address(url: QUrl) -> QUrl | None:
+def duplicate_url(url: QUrl) -> QUrl | None:
     """Keep query, fragment and port. Chromium adds a slash at the site root."""
     if (url.scheme() not in ('http', 'https') or not url.host() or
             url.userInfo() or not url.isValid()):
@@ -93,7 +93,7 @@ def _matches(tab: 'AbstractTab', address: QUrl) -> bool:
         url = tab.url(requested=True)
     if address.isLocalFile():
         return url == address
-    return _address(url) == address
+    return duplicate_url(url) == address
 
 
 def _find(widget: 'TabWidget', address: QUrl) -> 'AbstractTab | None':
@@ -115,7 +115,7 @@ def _find(widget: 'TabWidget', address: QUrl) -> 'AbstractTab | None':
 
 def activate_saved_url(tab: 'AbstractTab', url: QUrl) -> bool:
     """Select a saved destination in this window without reloading it."""
-    address = url if url.isLocalFile() else _address(url)
+    address = url if url.isLocalFile() else duplicate_url(url)
     if address is None:
         return False
     browser = objreg.get('tabbed-browser', scope='window', window=tab.win_id)
@@ -132,7 +132,7 @@ def maybe_reuse(browser: 'TabbedBrowser', url: QUrl, *,
     policy = config.cache['malgarin.duplicate_tabs']
     if policy == 'allow' or config.cache['tabs.tabs_are_windows']:
         return False, None
-    address = _address(url)
+    address = duplicate_url(url)
     if address is None:
         return False, None
     match = _find(browser.widget, address)

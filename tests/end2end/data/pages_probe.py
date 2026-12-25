@@ -141,8 +141,15 @@ def check_privacy(target):
 
     objects.qapp.setActiveWindow(host)
     run(f'message-info "{secret.title()}"')
-    for url, marker in (('qute://tabs/', 'regular-history-sentinel'),
-                        ('qute://log/', 'Log unavailable until restart'),
+    overview = open_tab(host, 'qute://tabs/')
+    manager = overview.focusProxy()
+    until(lambda: manager.rows.items, 'Missing open tabs')
+    visible = [row.tab for row in manager.rows.items if hasattr(row, 'tab')]
+    assert target in visible and secret not in visible
+    html = js(overview, 'document.documentElement.outerHTML')
+    assert 'regular-history-sentinel' not in html and secret.title() not in html
+    print('Private details omitted: qute://tabs/')
+    for url, marker in (('qute://log/', 'Log unavailable until restart'),
                         ('qute://version/', 'Upstream base: qutebrowser')):
         html = js(open_tab(host, url), 'document.documentElement.outerHTML')
         assert marker in html, url

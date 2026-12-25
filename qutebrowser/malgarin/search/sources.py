@@ -7,6 +7,7 @@ from qutebrowser.qt.core import QObject, Qt, QTimer, QUrl
 
 from qutebrowser.browser import history
 from qutebrowser.malgarin.closed import tab_title
+from qutebrowser.malgarin.pages.library.collections import Collections
 from qutebrowser.malgarin.sidebar.labels import tab_url
 from qutebrowser.malgarin.spaces import Spaces
 from qutebrowser.utils import objreg
@@ -94,6 +95,9 @@ class Library:
         # first new_window signal all three native services are registered.
         if not self.marks:
             self.marks = (_Marks('bookmark', self.worker), _Marks('quickmark', self.worker))
+            # A native command can delete and reuse an alias before the
+            # first Bookmarks tab opens. Watch removals from the start.
+            self.collections = Collections(self.profile)
             self.timer.start(0)
         if not window.is_private and self.history is None:
             self.history = History(history.web_history, self.worker)

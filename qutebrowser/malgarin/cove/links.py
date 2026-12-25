@@ -2,6 +2,7 @@
 
 """Copy a card's URL without changing the page, its history or signed links."""
 
+from functools import partial
 from urllib.parse import unquote
 
 from qutebrowser.config import config
@@ -88,6 +89,12 @@ def text(url, *, original=False):
             elif query == '':
                 flags |= QUrl.UrlFormattingOption.RemoveQuery
     return url.toString(flags | _ENCODED)
+
+
+def address_actions(url, callback):
+    yield 'Copy address', 'copy', callback
+    if has_original(url):
+        yield 'Copy original link', 'link-simple', partial(callback, original=True)
 
 
 def copy(url, *, original=False):

@@ -27,6 +27,9 @@ def _create(kind, tab, window):
     if kind == 'bookmarks':
         from .bookmarks.page import BookmarksPage
         return BookmarksPage(tab, window)
+    if kind == 'tabs':
+        from .tabs.page import TabsPage
+        return TabsPage(tab, window)
     if kind == 'help':
         from .help.page import HelpPage
         return HelpPage(tab, window)

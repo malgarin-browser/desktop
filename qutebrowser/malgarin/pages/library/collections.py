@@ -4,17 +4,11 @@
 from hashlib import sha256
 import json
 from pathlib import Path
+import stat
 from uuid import uuid4
 
 from qutebrowser.qt.core import QObject, pyqtSignal
 from qutebrowser.utils import message, objreg, qtutils, standarddir
-
-
-def collections_for(library):
-    """Bind filing to this profile after the native managers have registered."""
-    if not hasattr(library, 'collections'):
-        library.collections = Collections(library.profile)
-    return library.collections
 
 
 def _identity(kind, key):
@@ -23,9 +17,9 @@ def _identity(kind, key):
 
 
 def _read(path):
-    if path.is_symlink() or (path.exists() and not path.is_file()):
-        raise OSError('Expected a regular Malgarin collections file.')
     try:
+        if not stat.S_ISREG(path.lstat().st_mode):
+            raise OSError('Expected a regular Malgarin collections file.')
         return path.read_bytes()
     except FileNotFoundError:
         return None

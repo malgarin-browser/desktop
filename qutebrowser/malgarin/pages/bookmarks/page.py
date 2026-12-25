@@ -12,7 +12,6 @@ from qutebrowser.qt.gui import QFontMetrics, QPainter
 from qutebrowser.utils import message, objreg
 
 from ..addresses import safe_url
-from ..library.collections import collections_for
 from ..library.data import LibraryQuery, save_mark, saved_pages
 from ..library.frame import LibraryPage
 from ..shared.drawing import text
@@ -50,7 +49,7 @@ class BookmarksPage(LibraryPage):
         self.field.setAccessibleDescription(self.field.toolTip())
         self.quickmarks = objreg.get('quickmark-manager')
         self._notices = objreg.get('message-view', scope='window', window=window.win_id)
-        self.collections = collections_for(self.profile.library)
+        self.collections = self.profile.library.collections
         self.collections.changed.connect(self.changed)
         self.bookmarks.changed.connect(self.changed)
         self.quickmarks.changed.connect(self.changed)
