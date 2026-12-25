@@ -87,6 +87,9 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_commands
           tests/end2end/test_invocations.py::test_malgarin_pages
           tests/end2end/test_invocations.py::test_malgarin_shortcuts
+          tests/end2end/test_invocations.py::test_malgarin_assistance
+          tests/unit/misc/test_keyhints.py
+          tests/unit/keyinput/test_modeparsers.py
           tests/end2end/test_invocations.py::test_malgarin_native_pages
           tests/end2end/test_invocations.py::test_malgarin_help
           tests/end2end/test_invocations.py::test_malgarin_diagnostics

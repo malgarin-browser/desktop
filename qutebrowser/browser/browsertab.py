@@ -441,6 +441,8 @@ class AbstractZoom(QObject):
 
     """Attribute ``zoom`` of AbstractTab for controlling zoom."""
 
+    changed = pyqtSignal()
+
     def __init__(self, tab: 'AbstractTab', parent: QWidget = None) -> None:
         super().__init__(parent)
         self._tab = tab
@@ -499,8 +501,11 @@ class AbstractZoom(QObject):
         default_zoom_factor = float(config.val.zoom.default) / 100
         self._default_zoom_changed = factor != default_zoom_factor
 
+        changed = self._zoom_factor != factor
         self._zoom_factor = factor
         self._set_factor_internal(factor)
+        if changed:
+            self.changed.emit()
 
     def factor(self) -> float:
         return self._zoom_factor

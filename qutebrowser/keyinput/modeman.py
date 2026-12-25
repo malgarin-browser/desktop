@@ -182,6 +182,8 @@ def init(win_id: int, parent: QObject) -> 'ModeManager':
     for mode, parser in keyparsers.items():
         modeman.register(mode, parser)
 
+    # A mode entered by a mouse click or command also ends a pending normal chord.
+    modeman.entered.connect(keyparsers[usertypes.KeyMode.normal].clear_keystring)
     return modeman
 
 

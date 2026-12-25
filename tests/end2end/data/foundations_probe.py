@@ -66,12 +66,14 @@ def exercise():
     assert cmd.panel.surface.rect().contains(cmd.geometry())
     QTest.keyClick(window.windowHandle(), Qt.Key.Key_Escape)
     assert not cmd.panel.isVisible()
-    # Find still uses the configured status position on a compact window.
+    # Find and commands share one editor without revealing the compact status bar.
     QTest.keyClick(window.windowHandle(), Qt.Key.Key_Slash)
-    assert window.status.isVisible() and window.status.y() == 0
+    assert cmd.hasFocus() and cmd.panel.lens.isVisible() and not window.status.isVisible()
+    assert window.rect().contains(cmd.panel.surface.geometry())
+    assert cmd.panel.surface.rect().contains(cmd.panel.lens.geometry())
     QTest.keyClick(window.windowHandle(), Qt.Key.Key_Escape)
-    assert not window.status.isVisible()
-    print('Compact: ordered pages, full-width page, timed left overlay, command palette and top find')
+    assert not cmd.panel.isVisible() and not window.status.isVisible()
+    print('Compact: ordered pages, full-width page, timed left overlay, command palette and Find lens')
 
     private = MainWindow(private=True)
     private.tabbed_browser.tabopen(QUrl('about:blank'))

@@ -8,7 +8,7 @@ from typing import (
     TYPE_CHECKING, Any, Optional, Union)
 from collections.abc import Iterator, Callable
 
-from qutebrowser.qt.core import QRect, QEventLoop
+from qutebrowser.qt.core import QPoint, QRect, QEventLoop
 from qutebrowser.qt.widgets import QApplication
 from qutebrowser.qt.webenginecore import QWebEngineSettings
 
@@ -24,6 +24,9 @@ class WebEngineElement(webelem.AbstractWebElement):
     """A web element for QtWebEngine, using JS under the hood."""
 
     _tab: "webenginetab.WebEngineTab"
+    # While a scroll is in progress native mouse actions and badges must use
+    # the same translated snapshot, even before the renderer refresh arrives.
+    scroll_offset: Optional[QPoint] = None
 
     def __init__(self, js_dict: dict[str, Any],
                  tab: 'webenginetab.WebEngineTab') -> None:
@@ -151,6 +154,19 @@ class WebEngineElement(webelem.AbstractWebElement):
         log.webelem.debug("Inserting text into element {!r}".format(self))
         self._js_call('insert_text', text)
 
+    @staticmethod
+    def refresh_rects(elems: list['WebEngineElement'], callback: Callable[[], None]) -> None:
+        """Refresh a single page's cached viewport rectangles in one renderer call."""
+        def done(rects: list[list[dict[str, float]]]) -> None:
+            if rects is None:  # Renderer or page went away.
+                return
+            for elem, updated in zip(elems, rects):
+                elem._js_dict['rects'] = updated
+            callback()
+
+        code = javascript.assemble('webelem', 'refresh_rects', [elem._id for elem in elems])
+        elems[0]._tab.run_js_async(code, callback=done)
+
     def rect_on_view(self, *, elem_geometry: QRect = None,
                      no_js: bool = False) -> QRect:
         """Get the geometry of the element relative to the webview.
@@ -183,6 +199,8 @@ class WebEngineElement(webelem.AbstractWebElement):
                 zoom = self._tab.zoom.factor()
                 rect = QRect(int(left * zoom), int(top * zoom),
                              int(width * zoom), int(height * zoom))
+                if self.scroll_offset is not None:
+                    rect.translate(self.scroll_offset)
                 # FIXME:qtwebengine
                 # frame = self._elem.webFrame()
                 # while frame is not None:

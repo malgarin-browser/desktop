@@ -135,18 +135,6 @@ class MainWindow(QWidget):
 
     # Application wide stylesheets
     STYLESHEET = """
-        HintLabel {
-            background-color: {{ conf.colors.hints.bg }};
-            color: {{ conf.colors.hints.fg }};
-            font: {{ conf.fonts.hints }};
-            border: {{ conf.hints.border }};
-            border-radius: {{ conf.hints.radius }}px;
-            padding-top: {{ conf.hints.padding['top'] }}px;
-            padding-left: {{ conf.hints.padding['left'] }}px;
-            padding-right: {{ conf.hints.padding['right'] }}px;
-            padding-bottom: {{ conf.hints.padding['bottom'] }}px;
-        }
-
         QMenu {
             padding: 5px;
             border: {{ conf.colors.prompts.border }};
@@ -210,6 +198,7 @@ class MainWindow(QWidget):
         from qutebrowser.malgarin.tabarea import TabArea
         from qutebrowser.malgarin.downloads.notifications import DownloadToasts
         from qutebrowser.malgarin.downloads.library import DownloadLibrary
+        from qutebrowser.malgarin.hints.links import HintRow
 
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         if config.val.window.transparent:
@@ -253,12 +242,15 @@ class MainWindow(QWidget):
         self._init_completion()
 
         log.init.debug("Initializing modes...")
-        modeman.init(win_id=self.win_id, parent=self)
+        mode_manager = modeman.init(win_id=self.win_id, parent=self)
 
         self._commandrunner = runners.CommandRunner(
             self.win_id, partial_match=True, find_similar=True)
 
-        self._keyhint = keyhintwidget.KeyHintView(self.win_id, self)
+        profile = objreg.get('malgarin-profile')
+        self._hint_row = HintRow(self, mode_manager)
+        profile.interface_changed.connect(self._hint_row.retheme)
+        self._keyhint = keyhintwidget.KeyHintView(profile, self)
         self._add_overlay(self._keyhint, self._keyhint.update_geometry)
 
         self._prompt_container = prompt.PromptContainer(self.win_id, self)
@@ -269,7 +261,6 @@ class MainWindow(QWidget):
                         scope='window', window=self.win_id, command_only=True)
         self._prompt_container.hide()
 
-        profile = objreg.get('malgarin-profile')
         self._downloadview = DownloadLibrary(self, profile)
         self._messageview = messageview.MessageView(parent=self, profile=profile)
         DownloadToasts(self)
@@ -510,7 +501,7 @@ class MainWindow(QWidget):
         mode_manager.entered.connect(hints.on_mode_entered)
 
         # status bar
-        mode_manager.hintmanager.set_text.connect(self.status.set_text)
+        mode_manager.hintmanager.set_text.connect(self._hint_row.present)
         mode_manager.entered.connect(self.status.on_mode_entered)
         mode_manager.left.connect(self.status.on_mode_left)
         mode_manager.left.connect(self.status.cmd.on_mode_left)
@@ -523,7 +514,7 @@ class MainWindow(QWidget):
         self.status.cmd.got_cmd[str].connect(self._commandrunner.run_safely)
         self.status.cmd.got_cmd[str, int].connect(self._commandrunner.run_safely)
         self.status.cmd.returnPressed.connect(self.tabbed_browser.on_cmd_return_pressed)
-        self.status.cmd.got_search.connect(self._command_dispatcher.search)
+        self.status.cmd.got_search.connect(self._command_dispatcher.find_on_page)
 
         # key hint popup
         mode_manager.keystring_updated.connect(self._keyhint.update_keyhint)

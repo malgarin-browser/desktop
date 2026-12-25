@@ -8,7 +8,6 @@ import collections
 import functools
 import os
 import re
-import html
 import enum
 import dataclasses
 from string import ascii_lowercase
@@ -22,12 +21,12 @@ from collections.abc import (
     Callable,
 )
 
-from qutebrowser.qt.core import pyqtSignal, pyqtSlot, QObject, Qt, QUrl
-from qutebrowser.qt.widgets import QLabel
+from qutebrowser.qt.core import pyqtSignal, pyqtSlot, QObject, QUrl
 
 from qutebrowser.config import config, configexc
 from qutebrowser.keyinput import modeman, modeparsers, basekeyparser
 from qutebrowser.browser import webelem, history
+from qutebrowser.malgarin.hints.badges import HintBadge
 from qutebrowser.commands import runners
 from qutebrowser.api import cmdutils
 from qutebrowser.utils import usertypes, log, qtutils, message, objreg, utils, urlutils
@@ -70,89 +69,14 @@ def on_mode_entered(mode: usertypes.KeyMode, win_id: int) -> None:
                       maybe=True)
 
 
-class HintLabel(QLabel):
-
-    """A label for a link.
-
-    Attributes:
-        elem: The element this label belongs to.
-        _context: The current hinting context.
-    """
-
-    def __init__(self, elem: webelem.AbstractWebElement,
-                 context: 'HintContext') -> None:
-        super().__init__(parent=context.tab)
-        self._context = context
-        self.elem = elem
-
-        self.setTextFormat(Qt.TextFormat.RichText)
-
-        # Make sure we can style the background via a style sheet, and we don't
-        # get any extra text indent from Qt.
-        # The real stylesheet lives in mainwindow.py for performance reasons..
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setIndent(0)
-
-        self._context.tab.contents_size_changed.connect(self._move_to_elem)
-        self._move_to_elem()
-        self.show()
-
-    def __repr__(self) -> str:
-        try:
-            text = self.text()
-        except RuntimeError:
-            text = '<deleted>'
-        return utils.get_repr(self, elem=self.elem, text=text)
-
-    def update_text(self, matched: str, unmatched: str) -> None:
-        """Set the text for the hint.
-
-        Args:
-            matched: The part of the text which was typed.
-            unmatched: The part of the text which was not typed yet.
-        """
-        if (config.cache['hints.uppercase'] and
-                self._context.hint_mode in ['letter', 'word']):
-            matched = html.escape(matched.upper())
-            unmatched = html.escape(unmatched.upper())
-        else:
-            matched = html.escape(matched)
-            unmatched = html.escape(unmatched)
-
-        if matched:
-            match_color = config.cache['colors.hints.match.fg'].name()
-            self.setText('<font color="{}">{}</font>{}'.format(
-                match_color, matched, unmatched))
-        else:
-            self.setText(unmatched)
-        self.adjustSize()
-
-    @pyqtSlot()
-    def _move_to_elem(self) -> None:
-        """Reposition the label to its element."""
-        if not self.elem.has_frame():
-            # This sometimes happens for some reason...
-            log.hints.debug("Frame for {!r} vanished!".format(self))
-            self.hide()
-            return
-        no_js = config.cache['hints.find_implementation'] != 'javascript'
-        rect = self.elem.rect_on_view(no_js=no_js)
-        self.move(rect.x(), rect.y())
-
-    def cleanup(self) -> None:
-        """Clean up this element and hide it."""
-        self.hide()
-        self.deleteLater()
-
-
 @dataclasses.dataclass
 class HintContext:
 
     """Context namespace used for hinting.
 
     Attributes:
-        all_labels: A list of all HintLabel objects ever created.
-        labels: A mapping from key strings to HintLabel objects.
+        all_labels: The badges for the original set of elements.
+        labels: A mapping from key strings to badges.
                 May contain less elements than `all_labels` due to filtering.
         baseurl: The URL of the current page.
         target: What to do with the opened links.
@@ -186,8 +110,8 @@ class HintContext:
     args: list[str]
     group: str
 
-    all_labels: list[HintLabel] = dataclasses.field(default_factory=list)
-    labels: dict[str, HintLabel] = dataclasses.field(default_factory=dict)
+    all_labels: list[HintBadge] = dataclasses.field(default_factory=list)
+    labels: dict[str, HintBadge] = dataclasses.field(default_factory=dict)
     to_follow: Optional[str] = None
     first_run: bool = True
     filterstr: Optional[str] = None
@@ -373,7 +297,8 @@ class HintManager(QObject):
         _tab_id: The tab ID this HintManager is associated with.
 
     Signals:
-        set_text: Request for the statusbar to change its text.
+        set_text: Show or dismiss the hint row.
+        selection_changed: Display the current key string or text filter.
     """
 
     HINT_TEXTS = {
@@ -397,6 +322,7 @@ class HintManager(QObject):
     }
 
     set_text = pyqtSignal(str)
+    selection_changed = pyqtSignal(str)
 
     def __init__(self, win_id: int, parent: QObject = None) -> None:
         """Constructor."""
@@ -409,6 +335,13 @@ class HintManager(QObject):
 
         mode_manager = modeman.instance(self._win_id)
         mode_manager.left.connect(self.on_mode_left)
+        config.instance.changed.connect(self._on_config_changed)
+
+    @pyqtSlot(str)
+    def _on_config_changed(self, option: str) -> None:
+        if option == 'hints.auto_follow' and self._context and self._context.labels:
+            # Changing settings must not act on a link by itself.
+            self._select(self._visible())
 
     def _get_text(self) -> str:
         """Get a hint text based on the current context."""
@@ -619,9 +552,9 @@ class HintManager(QObject):
         mode_manager = modeman.instance(self._win_id)
         return mode_manager.parsers[mode]
 
-    def _start_cb(self, elems: _ElemsType) -> None:
+    def _start_cb(self, context: HintContext, elems: _ElemsType) -> None:
         """Initialize the elements and labels based on the context set."""
-        if self._context is None:
+        if self._context is not context:
             log.hints.debug("In _start_cb without context!")
             return
 
@@ -634,18 +567,18 @@ class HintManager(QObject):
         # we should not start hinting.
         tabbed_browser = objreg.get('tabbed-browser', default=None,
                                     scope='window', window=self._win_id)
-        tab = tabbed_browser.widget.currentWidget()
-        if tab.tab_id != self._context.tab.tab_id:
+        tab = tabbed_browser.widget.currentWidget() if tabbed_browser else None
+        if tab is None or tab is not context.tab:
             log.hints.debug(
                 "Current tab changed ({} -> {}) before _start_cb is run."
-                .format(self._context.tab.tab_id, tab.tab_id))
+                .format(context.tab.tab_id, tab.tab_id if tab else None))
             return
 
         strings = self._hint_strings(elems)
         log.hints.debug("hints: {}".format(', '.join(strings)))
 
         for elem, string in zip(elems, strings):
-            label = HintLabel(elem, self._context)
+            label = HintBadge(elem, context)
             label.update_text('', string)
             self._context.all_labels.append(label)
             self._context.labels[string] = label
@@ -662,8 +595,7 @@ class HintManager(QObject):
         if self._context.first:
             self._fire(strings[0])
             return
-        # to make auto_follow == 'always' work
-        self._handle_auto_follow()
+        self._handle_auto_follow(initial=True)
 
     @cmdutils.register(instance='hintmanager', scope='window', name='hint',
                        star_args_optional=True, maxsplit=2)
@@ -789,7 +721,7 @@ class HintManager(QObject):
 
         self._context.tab.elements.find_css(
             selector,
-            callback=self._start_cb,
+            callback=functools.partial(self._start_cb, self._context),
             error_cb=lambda err: message.error(str(err)),
             only_visible=True)
 
@@ -812,19 +744,32 @@ class HintManager(QObject):
 
         return self._context.hint_mode
 
+    def _visible(self) -> dict[str, HintBadge]:
+        assert self._context is not None
+        return {string: label for string, label in self._context.labels.items()
+                if label.isVisible()}
+
+    def _select(self, visible: Mapping[str, HintBadge]) -> None:
+        """Only the current, unique manual match may be confirmed."""
+        assert self._context is not None
+        manual = config.val.hints.auto_follow == 'never'
+        self._context.to_follow = next(iter(visible)) if manual and len(visible) == 1 else None
+
     def _handle_auto_follow(
             self,
             keystr: str = "",
             filterstr: str = "",
-            visible: Mapping[str, HintLabel] = None
+            visible: Mapping[str, HintBadge] = None,
+            initial: bool = False,
     ) -> None:
         """Handle the auto_follow option."""
         assert self._context is not None
 
         if visible is None:
-            visible = {string: label
-                       for string, label in self._context.labels.items()
-                       if label.isVisible()}
+            visible = self._visible()
+
+        self._select(visible)
+        self.selection_changed.emit(keystr or self._context.filterstr or '')
 
         if len(visible) != 1:
             return
@@ -832,7 +777,10 @@ class HintManager(QObject):
         auto_follow = config.val.hints.auto_follow
 
         if auto_follow == "always":
-            follow = True
+            # Clearing a sequence on mode exit is not a new match. In
+            # particular, changing from manual to always must not turn Esc
+            # into a click on a single-link page.
+            follow = initial or bool(keystr or filterstr)
         elif auto_follow == "unique-match":
             follow = bool(keystr or filterstr)
         elif auto_follow == "full-match":
@@ -841,9 +789,6 @@ class HintManager(QObject):
             follow = (keystr in visible) or filter_match
         else:
             follow = False
-            # save the keystr of the only one visible hint to be picked up
-            # later by self.hint_follow
-            self._context.to_follow = list(visible.keys())[0]
 
         if follow:
             # apply auto_follow_timeout
@@ -890,7 +835,8 @@ class HintManager(QObject):
         """
         assert self._context is not None
 
-        if filterstr is None:
+        restoring = filterstr is None
+        if restoring:
             filterstr = self._context.filterstr
         else:
             self._context.filterstr = filterstr
@@ -930,8 +876,8 @@ class HintManager(QObject):
 
             # Note: filter_hints can be called with non-None filterstr only
             # when number mode is active
-            if filterstr is not None:
-                # pass self._context.labels as the dict of visible hints
+            if not restoring and filterstr is not None:
+                # Restoring a rapid filter must not fire the same match again.
                 self._handle_auto_follow(filterstr=filterstr,
                                          visible=self._context.labels)
 
@@ -991,8 +937,11 @@ class HintManager(QObject):
             modeman.leave(self._win_id, usertypes.KeyMode.hint, 'followed',
                           maybe=True)
         else:
-            # Reset filtering
+            # Reset filtering, including a manually confirmed key sequence.
+            self._get_keyparser(usertypes.KeyMode.hint).clear_keystring()
             self.filter_hints(None)
+            self._context.to_follow = None
+            self.selection_changed.emit(self._context.filterstr or '')
             # Undo keystring highlighting
             for string, label in self._context.labels.items():
                 label.update_text('', string)

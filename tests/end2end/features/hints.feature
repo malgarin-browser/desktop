@@ -633,14 +633,14 @@ Feature: Using hints
         And I run :hint
         Then the error "No elements found." should be shown
 
-    Scenario: Statusbar text when entering hint mode from other mode
+    Scenario: Hint row when entering hint mode from Insert mode
         When I open data/hints/html/simple.html
         And I run :mode-enter insert
         And I hint with args "all"
-        And I run :debug-pyeval objreg.get('main-window', window='current', scope='window').status.txt.text()
+        And I run :debug-pyeval objreg.get('main-window', window='current', scope='window')._hint_row.accessibleName()
         # Changing tabs will leave hint mode
         And I wait until qute://pyeval/ is loaded
-        Then the page should contain the plaintext "'Follow hint...'"
+        Then the page should contain the plaintext "'Follow link'"
 
     Scenario: Hinting an input after undoing a tab close
         When I open about:blank
