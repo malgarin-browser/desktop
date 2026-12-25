@@ -254,7 +254,7 @@ class ModeManager(QObject):
         self._prev_mode = usertypes.KeyMode.normal
         self.mode = usertypes.KeyMode.normal
         self._releaseevents_to_pass: set[KeyEvent] = set()
-        self.overlay_handler: Optional[Callable[[QKeyEvent], bool]] = None
+        self.overlay_handler: Optional[Callable[[QKeyEvent], Optional[bool]]] = None
         # Set after __init__
         self.hintmanager = cast(hints.HintManager, None)
 
@@ -460,7 +460,9 @@ class ModeManager(QObject):
         # A detached page receives its own input, not the selected tab's
         # bindings. Browser permission and confirmation prompts take priority.
         if self.overlay_handler is not None and self.mode not in PROMPT_MODES:
-            return self.overlay_handler(cast(QKeyEvent, event))
+            handled = self.overlay_handler(cast(QKeyEvent, event))
+            if handled is not None:  # None leaves a focused source pane to its native bindings.
+                return handled
         handlers: Mapping[QEvent.Type, Callable[[QKeyEvent], bool]] = {
             QEvent.Type.KeyPress: self._handle_keypress,
             QEvent.Type.KeyRelease: self._handle_keyrelease,

@@ -139,6 +139,13 @@ def _qtwebengine_features(  # noqa: C901
         # which doesn't seem to make much sense.
         if config.val.scrolling.bar == 'overlay':
             enabled_features.append('OverlayScrollbar')
+            # Since Chromium 140 the legacy feature alone still reserves a
+            # gutter in narrow Linux views (notably Glance). Respect overrides.
+            if (utils.is_linux and versions.chromium_major >= 140 and
+                    'OverlayScrollbar' not in disabled_features and
+                    'FluentOverlayScrollbar' not in disabled_features and
+                    'FluentOverlayScrollbar' not in enabled_features):
+                enabled_features.append('FluentOverlayScrollbar')
 
     if (config.val.content.headers.referer == 'same-domain' and
             versions.chromium_major < 89):

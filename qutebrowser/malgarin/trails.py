@@ -5,7 +5,7 @@
 from dataclasses import dataclass, field
 from itertools import count
 
-from qutebrowser.qt.core import QObject, QTimer, QUrl
+from qutebrowser.qt.core import QObject, QUrl
 
 from qutebrowser.api import cmdutils
 from qutebrowser.config import config
@@ -13,18 +13,24 @@ from qutebrowser.misc import objects
 from qutebrowser.utils import objreg, usertypes
 
 
-_Navigation = usertypes.NavigationRequest.Type
-_Status = usertypes.LoadStatus
-_SUCCESS = {_Status.success, _Status.success_https, _Status.warn}
 _IDS = count(1)
 _MAX_VISITS = 512
 
 
-def _address(url: QUrl) -> str:
-    if not url.isValid() or url.scheme() not in ('http', 'https', 'file'):
-        return ''
-    return url.toString(QUrl.UrlFormattingOption.RemoveUserInfo |
-                        QUrl.ComponentFormattingOption.FullyEncoded)
+def watch_preview(source, tab):
+    """Retain only the opener and navigation evidence until native adoption."""
+    if tab.is_private:
+        return
+    from qutebrowser.malgarin.trailhistory import TrailCursor
+    opener = source.findChild(TrailCursor)
+    TrailCursor(opener.trails, tab, opener.current, detached=True)
+
+
+def discard_preview(tab):
+    """Release the detached page's observer without publishing a visit."""
+    if not tab.is_private:
+        from qutebrowser.malgarin.trailhistory import TrailCursor
+        tab.findChild(TrailCursor).discard()
 
 
 @dataclass
@@ -34,124 +40,6 @@ class _Visit:
     url: str
     title: str = ''
     children: list[str] = field(default_factory=list)
-
-
-class _Cursor(QObject):
-
-    """Map a live tab's native history slots to visits, including repeated URLs."""
-
-    def __init__(self, trails, tab, opener):
-        super().__init__(tab)
-        from qutebrowser.qt.webenginewidgets import QWebEngineView
-
-        self.trails = trails
-        self.tab = tab
-        self.opener = opener
-        self.restoring = None
-        self._page = tab.findChild(QWebEngineView).page()
-        self._history = self._page.history()
-        self._slots = []
-        self._index = -1
-        self._kind = None
-        self._explicit = False
-        tab.shutting_down.connect(self._close)
-        tab.before_load_started.connect(self._explicit_load)
-        self._page.navigation_request.connect(self._request)
-        self._page.titleChanged.connect(self._title_changed)
-        self._page.urlChanged.connect(self._url_changed)
-        tab.load_status_changed.connect(self.finished)
-        # An adopted preview can already be partway through its first load.
-        if tab.data.last_navigation is not None:
-            self._request(tab.data.last_navigation)
-
-    @property
-    def current(self):
-        return self.restoring or (self._slots[self._index] if self._index >= 0 else None)
-
-    def _close(self):
-        del self.trails.tabs[self.tab]
-
-    def _explicit_load(self):
-        self._explicit = True
-
-    def _request(self, request):
-        if not request.is_main_frame or not request.accepted:
-            return
-        kind = request.navigation_type
-        if kind == _Navigation.redirect and self._kind is not None:
-            return  # Keep the original link, history traversal or form intent.
-        if self._explicit and kind == _Navigation.other:
-            kind = _Navigation.typed
-        self._kind = kind
-        self._explicit = False
-
-    def _title_changed(self, title):
-        visit = self.trails.visits.get(self.current)
-        url = self._page.url()
-        if visit and self._kind is None and visit.url == _address(url):
-            visit.title = visit.url if url.userInfo() else title or visit.url
-
-    def _url_changed(self):
-        # Fragments, pushState and cached history traversals can skip loadFinished.
-        # Wait for the native history index to catch up with the new URL.
-        if self._kind in (None, _Navigation.back_forward):
-            QTimer.singleShot(0, self._same_document)
-
-    def _same_document(self):
-        if (self.tab in self.trails.tabs and not self._page.isLoading() and
-                self._kind in (None, _Navigation.back_forward) and
-                self.tab.load_status() in _SUCCESS):
-            self.finished(self.tab.load_status())
-
-    def finished(self, status):
-        if status in (_Status.none, _Status.loading) or self.tab.pending_removal:
-            return
-        index = self._history.currentItemIndex()
-        item = self._history.currentItem()
-        url = _address(self._page.url())
-        if (status not in _SUCCESS or not item.isValid() or item.url() != self._page.url()
-                or self._kind == _Navigation.form_submitted):
-            url = ''  # Don't offer error pages or replay unknown form bodies as GETs.
-        self._remember(index, url)
-        self.opener = self.restoring = self._kind = None
-        self._explicit = False
-        self._title_changed(self._page.title())
-        self.trails.trim()
-
-    def _remember(self, index, url):
-        if index < 0:
-            self._index = -1
-            return
-        if index >= len(self._slots):
-            self._slots.extend([None] * (index + 1 - len(self._slots)))
-        token = self._slots[index]
-        known = self.trails.visits.get(token)
-        traversal = self._index >= 0 and self._kind in (_Navigation.back_forward, _Navigation.reload)
-        if self._kind is None and known and known.url == url:
-            traversal = True
-        if not traversal:
-            # New navigation discards forward slots, not their trail branches.
-            # At Chromium's history limit the oldest slot falls off instead.
-            current = self.current
-            previous = self.trails.visits.get(current)
-            if (index == self._index and index > 0 and previous and
-                    _address(self._history.itemAt(index - 1).url()) == previous.url and
-                    self._slots[index - 1] != current):
-                self._slots.pop(0)
-                self._slots.append(None)
-            del self._slots[index + 1:]
-            token = self.restoring
-            if url and not token:
-                parent = self.opener
-                if parent is None and self._kind != _Navigation.typed and not self._explicit:
-                    parent = current
-                token = self.trails.visit(parent, url)
-        if url and token in self.trails.visits:
-            self.trails.visits[token].url = url
-        else:
-            token = None
-        self._slots[index] = token
-        self._index = index
 
 
 def _model(trails, *, render):
@@ -194,19 +82,37 @@ class TrailCommands(QObject):
         self.tabs = {}
         self.visits = {}
         if not window.is_private and objects.backend == usertypes.Backend.QtWebEngine:
+            from qutebrowser.malgarin.tabstrip import TabStrip
+            self._rail = window.findChild(TabStrip).viewport()
             self.browser.tab_created.connect(self._watch)
 
     def _watch(self, tab, source):
-        opener = self.tabs.get(source)
-        cursor = _Cursor(self, tab, opener.current if opener else None)
-        self.tabs[tab] = cursor
-        # An already loaded preview is published here, not when it was previewed.
-        cursor.finished(tab.load_status())
+        from qutebrowser.malgarin.trailhistory import TrailCursor
+        cursor = tab.findChild(TrailCursor)
+        if cursor is not None:
+            self.tabs[tab] = cursor
+            cursor.publish()
+        else:
+            opener = self.tabs.get(source)
+            self.tabs[tab] = TrailCursor(self, tab, opener.current if opener else None)
+
+    def repaint(self):
+        """The active trail gutter can connect several adjacent tab rows."""
+        if not self.browser.is_shutting_down:
+            self._rail.update()
 
     def visit(self, parent, url):
-        token = f'@trail/{next(_IDS)}'
+        """Reuse only the parent itself or a direct child with the same URL."""
         ancestor = self.visits.get(parent)
-        self.visits[token] = _Visit(ancestor.root if ancestor else token, parent, url)
+        if ancestor:
+            if ancestor.url == url:
+                return parent
+            for child in ancestor.children:
+                if self.visits[child].url == url:
+                    return child
+        token = f'@trail/{next(_IDS)}'
+        self.visits[token] = _Visit(ancestor.root if ancestor else token,
+                                    parent if ancestor else None, url)
         if ancestor:
             ancestor.children.append(token)
         return token
@@ -215,8 +121,10 @@ class TrailCommands(QObject):
         """Splice out old steps without orphaning live descendants."""
         if len(self.visits) <= _MAX_VISITS:
             return
-        live = {key for cursor in self.tabs.values() for key in (cursor.current, cursor.opener)}
-        for token, visit in self.visits.items():
+        live = {key for cursor in self.tabs.values() for key in
+                (cursor.key, cursor.restoring, cursor.opener,
+                 cursor.move.parent if cursor.move else None)}
+        for token, visit in tuple(self.visits.items()):
             if token in live or (not visit.parent and visit.children):
                 continue
             if visit.parent:
@@ -226,11 +134,13 @@ class TrailCommands(QObject):
                 for child in visit.children:
                     self.visits[child].parent = visit.parent
             del self.visits[token]
-            break
+            if len(self.visits) <= _MAX_VISITS:
+                break
 
     def _current(self):
-        cursor = self.tabs.get(self.browser.widget.currentWidget())
-        return self.visits.get(cursor.current) if cursor else None
+        tab = self.browser.widget.currentWidget()
+        cursor = self.tabs.get(tab)
+        return self.visits.get(cursor.current) if cursor and not tab.pending_removal else None
 
     def rows(self):
         """Yield one selectable result per visit in branch order."""

@@ -35,6 +35,7 @@ def exercise(home):
     source.run_js_async('document.links[0].click()')
     yield
     if window.is_private:
+        assert not trails.tabs and not trails.visits
         print('Private:', list(trails.rows()))
         return
     root, first = list(trails.rows())
@@ -44,6 +45,20 @@ def exercise(home):
     run('forward')
     yield
     print('History:', source.url().fileName(), back == [root, first] == list(trails.rows()))
+    run('back')
+    yield
+    source.run_js_async('document.links[0].click()')
+    yield
+    assert source.url() == QUrl(first[2]) and list(trails.rows()) == [root, first]
+    duplicate = browser.tabopen(source.url(), background=False, related=True)
+    yield
+    assert widget.currentWidget() is duplicate and duplicate is not source
+    assert list(trails.rows()) == [root, first]
+    run('trail ' + first[0])
+    assert widget.currentWidget() is duplicate
+    print('Reuse: same parent and self link')
+    run('tab-close')
+    widget.setCurrentWidget(source)
     run('back')
     yield
     source.run_js_async('document.links[1].click()')

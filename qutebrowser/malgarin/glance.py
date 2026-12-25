@@ -8,6 +8,7 @@ from qutebrowser.qt.widgets import QApplication
 from qutebrowser.api import cmdutils
 from qutebrowser.browser import browsertab, hints
 from qutebrowser.keyinput import modeman
+from qutebrowser.malgarin import trails
 from qutebrowser.malgarin.glancepanel import GlancePanel
 from qutebrowser.malgarin.spaces import Spaces
 from qutebrowser.malgarin.splits import SplitController
@@ -77,13 +78,9 @@ class Glance(QObject):
         """Preview a resolved URL without routing it through a browser command."""
         if (self._browser.is_shutting_down or source is None or
                 source is not self._browser.widget.currentWidget() or source.pending_removal):
-            if from_search:
-                self.finished.emit(False)
             raise cmdutils.CommandError('Select a current page to preview a link.')
         local = not from_search and _local(source.url())
         if source.backend != usertypes.Backend.QtWebEngine or not _allowed(url, local):
-            if from_search:
-                self.finished.emit(True)
             if source.backend != usertypes.Backend.QtWebEngine:
                 raise cmdutils.CommandError('Glance needs a WebEngine page.')
             raise cmdutils.CommandError('Preview a web link, or a local file linked from a local page.')
@@ -95,6 +92,9 @@ class Glance(QObject):
         self.preview = tab = browsertab.create(
             win_id=source.win_id, private=source.is_private, parent=panel)
         tab.data.is_preview = True
+        self._context_policy = tab._widget.contextMenuPolicy()
+        tab._widget.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu)
+        trails.watch_preview(source, tab)
         panel.mount(tab)
         panel.dismissed.connect(self.dismiss)
         panel.kept.connect(self.keep)
@@ -102,8 +102,9 @@ class Glance(QObject):
         source.shutting_down.connect(self.cancel)
         source.load_started.connect(self.cancel)
         source.url_changed.connect(self.cancel)
-        tab.window_close_requested.connect(self.dismiss)
-        tab.url_changed.connect(panel.set_location)
+        tab.window_close_requested.connect(self.cancel)
+        tab.url_changed.connect(self._location)
+        tab.load_finished.connect(self._loaded)
         tab._widget.page().navigation_request.connect(self._navigation)
         self._modes.overlay_handler = self._key
         self._modes.entered.connect(self._mode_entered)
@@ -124,10 +125,22 @@ class Glance(QObject):
     def _navigation(self, request):
         if not _allowed(request.url, self._local):
             request.accepted = False
-        elif request.is_main_frame and request.accepted:
-            # Never permit a return to local files through an external redirect.
-            self._local = _local(request.url)
+        if request.is_main_frame:
+            if request.accepted and not _local(request.url):
+                self._local = False  # A redirect must not lead back to a local file.
             self._restrict()  # Reapply after WebEngineTab's per-site settings.
+
+    def _location(self, url):
+        # Label the displayed document, never an uncommitted destination.
+        # Chromium can commit renderer-only documents (e.g. about:blank)
+        # without asking acceptNavigationRequest. Never adopt one as a link.
+        if not _allowed(url, self._local):
+            self.cancel()
+            return
+        self._panel.set_location(url)
+
+    def _loaded(self, _ok):
+        self._location(self.preview.url())
 
     def _key(self, event):
         key = event.key()
@@ -141,7 +154,10 @@ class Glance(QObject):
             elif mods == Qt.KeyboardModifier.AltModifier:
                 action = self.split
         if action is None:
-            return False  # Type and scroll in Chromium, not the source's key parser.
+            focus = QApplication.focusWidget()
+            if focus is self._panel or (focus is not None and self._panel.isAncestorOf(focus)):
+                return False  # Type and scroll in Chromium, not the source's key parser.
+            return None  # Clicking the exposed source returns its normal bindings.
         event.accept()
         if event.type() == QEvent.Type.KeyPress and not event.isAutoRepeat():
             action()
@@ -164,13 +180,14 @@ class Glance(QObject):
         source.shutting_down.disconnect(self.cancel)
         source.load_started.disconnect(self.cancel)
         source.url_changed.disconnect(self.cancel)
-        tab.window_close_requested.disconnect(self.dismiss)
-        tab.url_changed.disconnect(panel.set_location)
+        tab.window_close_requested.disconnect(self.cancel)
+        tab.url_changed.disconnect(self._location)
+        tab.load_finished.disconnect(self._loaded)
         tab._widget.page().navigation_request.disconnect(self._navigation)
         # Hiding a focused WebEngine widget otherwise advances focus to a
         # different input or pane, potentially scrolling the source document.
         focus = QApplication.focusWidget()
-        if focus is not None and panel.isAncestorOf(focus):
+        if focus is panel or (focus is not None and panel.isAncestorOf(focus)):
             panel.parentWidget().setFocus(Qt.FocusReason.OtherFocusReason)
         panel.unmount(tab)
         panel.hide()
@@ -188,12 +205,14 @@ class Glance(QObject):
         if self.preview is None:
             return
         source, tab = self._release()
+        trails.discard_preview(tab)
         tab.private_api.shutdown()
         tab.stop()
         tab.deleteLater()
-        if (dismissed and source is self._browser.widget.currentWidget() and not source.pending_removal and
-                self._modes.mode not in modeman.PROMPT_MODES and
-                self._modes.mode != usertypes.KeyMode.command):
+        dismissed = (dismissed and source is self._browser.widget.currentWidget() and not source.pending_removal
+                     and self._modes.mode in (usertypes.KeyMode.normal, usertypes.KeyMode.insert))
+        if dismissed:
+            self._modes.leave(usertypes.KeyMode.insert, 'Glance dismissed', maybe=True)
             source.setFocus(Qt.FocusReason.OtherFocusReason)
         self.finished.emit(dismissed)
 
@@ -201,15 +220,19 @@ class Glance(QObject):
         self._promote(split=False)
 
     def split(self):
-        if self._splits.partner(self.source) is not None:
-            message.warning('Source already split. Use Ctrl+Enter to keep the preview as a tab.')
-            return
         self._promote(split=True)
 
     def _promote(self, *, split):
         from qutebrowser.qt.webenginecore import QWebEngineSettings
+
+        if self.preview is None:
+            return
+        if split and self._splits.partner(self.source) is not None:
+            message.warning('Source already split. Use Ctrl+Enter to keep the preview as a tab.')
+            return
         source, tab = self._release()
         self.finished.emit(False)
+        tab._widget.setContextMenuPolicy(self._context_policy)
         settings = tab._widget.settings()
         settings.resetUnknownUrlSchemePolicy()
         settings.resetAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled)

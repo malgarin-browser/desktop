@@ -7,7 +7,7 @@ from time import monotonic
 from urllib.parse import parse_qs, urlsplit
 
 from qutebrowser.qt import sip
-from qutebrowser.qt.core import Qt, QTimer, QUrl
+from qutebrowser.qt.core import QPoint, Qt, QTimer, QUrl
 from qutebrowser.qt.network import QHostAddress, QTcpServer
 from qutebrowser.qt.test import QTest
 from qutebrowser.qt.webenginewidgets import QWebEngineView
@@ -182,6 +182,56 @@ def actions(home):
     print('Actions: literal links, split, Glance, reordered and closed tabs')
 
 
+def glance_return(home):
+    books = objreg.get('bookmark-manager')
+    for i in range(12):
+        books.add(QUrl(base + f'#shelf{i}'), f'Glacier shelf {i}')
+    panel = query('@bookmarks glacier shelf')
+    press(key.Key_Up)
+    selected = panel.selected()
+    offset = panel.results.verticalScrollBar().value()
+    assert offset > 0
+    pick(panel, 'Preview in Glance')
+    glance = host.findChild(Glance)
+    until(lambda: glance.preview and glance.preview.url() == QUrl(selected.url), 'Wrong scrolled preview')
+    # Invalidate the catalogue while hidden. Back must not jump to the first result.
+    books.add(QUrl(base + '#elsewhere'), 'Other notes')
+    click(glance._panel._dismiss)
+    until(lambda: panel.field.hasFocus() and panel._pending is None, 'No resumed bookmark search')
+    assert panel.field.text() == 'glacier shelf' and panel.selected().url == selected.url
+    assert panel.results.verticalScrollBar().value() == offset
+
+    pick(panel, 'Preview in Glance')
+    preview = glance.preview
+    tabs.setCurrentWidget(next(tab for tab in browser.widgets() if tab is not home))
+    until(lambda: sip.isdeleted(preview) and sip.isdeleted(panel), 'Tab switch left a suspended search')
+    assert tabs.currentWidget() is not home
+    tabs.setCurrentWidget(home)
+
+    panel = query('@bookmarks glacier shelf')
+    pick(panel, 'Preview in Glance')
+    view = home.findChild(QWebEngineView)
+    point = view.mapTo(host, view.rect().bottomLeft() + QPoint(25, -60))
+    QTest.mouseClick(host.windowHandle(), left, pos=point)
+    until(lambda: view.hasFocus() or view.isAncestorOf(objects.qapp.focusWidget()), 'No source focus')
+    press(key.Key_Colon)
+    until(host.status.cmd.hasFocus, 'Exposed source lost its bindings')
+    assert glance.preview is None and not panel.active
+    press(key.Key_Escape)
+
+    panel = query('@docs glacier & ice ;; tab-close')
+    before = list(host.status.cmd.history.history)
+    pick(panel, 'Preview in Glance')
+    tab = glance.preview
+    until(lambda: tab.url().hasQuery(), 'Missing search preview')
+    assert parse_qs(urlsplit(tab.url().toString()).query)['q'] == ['glacier & ice ;; tab-close']
+    assert list(host.status.cmd.history.history) == before
+    press(key.Key_Return, ctrl)
+    until(lambda: tabs.currentWidget() is tab and sip.isdeleted(panel), 'Keep revived search')
+    tabs.setCurrentWidget(home)
+    print('Glance: scrolled bookmark return, source bindings, cancellation and literal search')
+
+
 def privacy(server):
     panel = query('garden plants')
     config.instance.set_obj('malgarin.online_suggestions', True)
@@ -273,6 +323,7 @@ def exercise():
         _ENDPOINTS[template] = f'http://127.0.0.1:{server.serverPort()}/?q='
     controls(home, server)
     actions(home)
+    glance_return(home)
     privacy(server)
     ranking()
     quitter.quit_()
