@@ -16,7 +16,6 @@ import os
 import time
 import textwrap
 import urllib
-import collections
 from typing import TYPE_CHECKING, TypeVar, Optional, Union
 from collections.abc import Sequence, Callable
 
@@ -29,9 +28,8 @@ from qutebrowser.malgarin import shortcuts
 from qutebrowser.malgarin.pages import documents
 from qutebrowser.malgarin.pages.addresses import BROWSER_PAGES, native_kind
 from qutebrowser.utils import (version, utils, jinja, log, message, docutils,
-                               resources, objreg, standarddir)
+                               resources, standarddir)
 from qutebrowser.misc import guiprocess
-from qutebrowser.qt import sip
 
 if TYPE_CHECKING:
     from qutebrowser.malgarin.sitedata import SiteData
@@ -122,7 +120,7 @@ def _dispatch(url: QUrl, site_data: Optional['SiteData']) -> _HandlerRet:
             f'<title>{BROWSER_PAGES[kind].title}</title>')
     # Do not read regular history or diagnostics on behalf of a private profile.
     if (site_data is not None and site_data.private and
-            host in ('history', 'log', 'tabs', 'process', 'pyeval', 'configdiff')):
+            host in ('history', 'log', 'process', 'pyeval', 'configdiff')):
         if host == 'history' and url.path() == '/data':
             return 'application/json', b'[]'
         return 'text/html', documents.private_notice(host)
@@ -183,27 +181,6 @@ def data_for_url(url: QUrl, *, site_data: Optional['SiteData'] = None) -> tuple[
     assert isinstance(data, bytes)
 
     return mimetype, data
-
-
-@add_handler('tabs')
-def qute_tabs(_url: QUrl) -> _HandlerRet:
-    """Handler for qute://tabs. Display information about all open tabs."""
-    tabs: dict[str, list[tuple[str, str]]] = collections.defaultdict(list)
-    for win_id, window in objreg.window_registry.items():
-        if sip.isdeleted(window) or window.is_private:
-            continue
-        tabbed_browser = objreg.get('tabbed-browser',
-                                    scope='window',
-                                    window=win_id)
-        for tab in tabbed_browser.widgets():
-            if tab.url() not in [QUrl("qute://tabs/"), QUrl("qute://tabs")]:
-                urlstr = tab.url().toDisplayString()
-                tabs[str(win_id)].append((tab.title(), urlstr))
-
-    src = jinja.render('tabs.html',
-                       title='Tabs',
-                       tab_list_by_window=tabs)
-    return 'text/html', src
 
 
 def history_data(

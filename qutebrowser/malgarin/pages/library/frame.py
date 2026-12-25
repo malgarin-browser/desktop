@@ -20,12 +20,6 @@ from .selection import LibrarySelection
 _KEY, _MOD = Qt.Key, Qt.KeyboardModifier
 
 
-def _address_actions(url, callback):
-    yield 'Copy address', 'copy', callback
-    if links.has_original(url):
-        yield 'Copy original link', 'link-simple', partial(callback, original=True)
-
-
 class LibraryPage(LibraryFrame):
     def __init__(self, tab, window):
         super().__init__(tab, window)
@@ -191,7 +185,7 @@ class LibraryPage(LibraryFrame):
         self.menu(anchor, item.kind.title() if saved else 'History', 'dots-three', [
             ('Open', 'arrow-right', partial(self.navigate, item.address)),
             ('Open in new tab', 'arrow-square-out', partial(self.navigate, item.address, new=True)),
-            *_address_actions(QUrl(item.url), partial(self.copy, item)),
+            *links.address_actions(QUrl(item.url), partial(self.copy, item)),
             (label, 'pencil-simple' if saved else self.mark_glyph(item), partial(self.edit, item)),
             *filters,
             None, *removal,

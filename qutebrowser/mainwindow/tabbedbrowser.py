@@ -24,6 +24,7 @@ from qutebrowser.keyinput import modeman
 from qutebrowser.mainwindow import tabwidget, mainwindow
 from qutebrowser.malgarin import tabicons, tabs, transfer
 from qutebrowser.malgarin.spaces import Spaces
+from qutebrowser.malgarin.splits import ClosedPair, SplitController
 from qutebrowser.browser import signalfilter, browsertab, history
 from qutebrowser.utils import (log, usertypes, utils, qtutils,
                                urlutils, message, jinja, version)
@@ -40,6 +41,8 @@ class _UndoEntry(transfer.TabState):
 
     index: int
     active: bool = False
+    tab_id: int | None = None
+    split: ClosedPair | None = None
     created_at: datetime.datetime = dataclasses.field(
         default_factory=datetime.datetime.now)
     closed_key: str = dataclasses.field(
@@ -548,6 +551,10 @@ class TabbedBrowser(QWidget):
             try:
                 entry = _UndoEntry.capture(self, tab, url=url, index=idx,
                                            active=tab is self.widget.currentWidget())
+                entry.tab_id = tab.tab_id
+                pair = self._window().findChild(SplitController).pair(tab)
+                if pair is not None:
+                    entry.split = ClosedPair.capture(pair)
             except (browsertab.WebTabError, sessions.SessionError):
                 pass  # special URL
 
@@ -598,6 +605,9 @@ class TabbedBrowser(QWidget):
         # wake every parked page just to select the group's original focus.
         selected = next((entry for entry in entries if entry.active), entries[0])
         spaces = self._window().findChild(Spaces)
+        # The first pane closed holds the pair. Only a group containing both
+        # original IDs can bring it back, never a survivor with the same URL.
+        restored = {} if len(entries) > 1 and any(e.split for e in entries) else None
         with tabicons.batch() as icons:
             for entry in reversed(entries):
                 if use_current_tab:
@@ -610,6 +620,10 @@ class TabbedBrowser(QWidget):
                 entry.restore(newtab, defer=entry is not selected, icons=icons)
                 if entry.space is not None:
                     spaces.reopen(newtab, entry.space)
+                if restored is not None:
+                    restored[entry.tab_id] = newtab
+        if restored is not None:
+            spaces.splits.restore(pair for e in entries if e.split and (pair := e.split.reopen(restored)))
         self._current_tab().setFocus()
 
     @pyqtSlot('QUrl', bool)

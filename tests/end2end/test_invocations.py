@@ -1044,6 +1044,28 @@ def test_malgarin_native_pages(server, run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+@pytest.mark.parametrize('probe, marker', [
+    ('library_history', 'library history'),
+    ('library_marks', 'library bookmarks'),
+    ('open_tabs', 'open tabs'),
+    ('recent_groups', 'recently closed'),
+])
+def test_malgarin_library(server, run_malgarin, probe, marker):
+    """Review live Library rows while their owning browser state changes."""
+    source = Path(__file__).resolve().parent / 'data' / f'{probe}_probe.py'
+    args = ('--override-restore', '--set', 'malgarin.duplicate_tabs', 'allow',
+            '--set', 'malgarin.close_notification', 'false', 'about:blank', f':config-source "{source}"')
+    env = {'MALGARIN_TARGET': f'http://localhost:{server.port}/data/title.html'}
+    assert f'PASS: {marker}' in run_malgarin(*args, extra_env=env)
+    if probe == 'library_marks':
+        env['MALGARIN_TEST_RESTART'] = '1'
+        assert 'PASS: library bookmarks restart' in run_malgarin(*args, extra_env=env)
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_settings(run_malgarin):
     """Exercise the native editor, then reload the same profile in a fresh process."""
     probe = Path(__file__).resolve().parent / 'data' / 'settings_probe.py'

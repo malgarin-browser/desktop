@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Match and restore native undo groups in the invoking window by identity."""
+"""Match and restore native undo groups by identity for the picker and Open Tabs."""
 
 import re
+from dataclasses import dataclass
+from heapq import merge
 
 from qutebrowser.api import cmdutils
 from qutebrowser.completion.models import listcategory, miscmodels
@@ -14,6 +16,11 @@ from .models import PickerModel, TabResult, tab_address, tab_location
 
 _CLOSED_TITLE = 'Recently closed'
 _CLOSED_KEY = re.compile(r'@close/[0-9]+')
+
+
+@dataclass(frozen=True, kw_only=True)
+class _ClosedResult(TabResult):
+    win_id: int
 
 
 def _browser(win_id):
@@ -42,14 +49,17 @@ def _closed_location(url):
     return location
 
 
-def _closed_model(win_id, *, render):
-    def resolve(choice):
-        _depth(_browser(win_id), choice)
-        return choice
+def _closed_groups(window):
+    for group in reversed(window.tabbed_browser.undo_stack):
+        yield window, group
 
+
+def closed_category(windows, *, render, window_label=None):
+    """Merge newest-first stacks without changing native group identities or depths."""
     results = {} if render else None
     entries = []
-    for group in reversed(_browser(win_id).undo_stack):
+    stacks = (_closed_groups(w) for w in windows)
+    for window, group in merge(*stacks, key=lambda pair: pair[1][-1].created_at, reverse=True):
         head = group[0]
         choice = head.closed_key
         titles = [tab_title(entry.title, entry.url) for entry in group]
@@ -57,11 +67,23 @@ def _closed_model(win_id, *, render):
         entries.append((choice, terms))
         if render:
             badges = (f'{len(group)} tabs',) if len(group) > 1 else ('PIN',) if head.pinned else ()
-            results[choice] = TabResult(' · '.join(titles), _closed_location(head.url),
-                                        badges=badges, glyph='↶')
+            location = _closed_location(head.url)
+            if window_label is not None:
+                location = f'{window_label(window)}  ·  {location}'
+            results[choice] = _ClosedResult(' · '.join(titles), location, badges=badges,
+                                            glyph='↶', win_id=window.win_id)
 
     category = listcategory.ListCategory(_CLOSED_TITLE, entries, sort=False)
     category.setFilterKeyColumn(1)  # Opaque keys are not search terms.
+    return category, results
+
+
+def _closed_model(win_id, *, render):
+    def resolve(choice):
+        _depth(_browser(win_id), choice)
+        return choice
+
+    category, results = closed_category((_browser(win_id).window(),), render=render)
     model = PickerModel(column_widths=(100, 0), results=results, resolve=resolve,
                         labels=(_CLOSED_TITLE, 'No recently closed tabs', 'No matching closed tabs'))
     model.add_category(category)

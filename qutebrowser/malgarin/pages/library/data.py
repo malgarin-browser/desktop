@@ -13,8 +13,6 @@ from qutebrowser.misc import sql
 from qutebrowser.qt.core import QUrl
 from qutebrowser.utils import message
 
-from .collections import collections_for
-
 
 _ENCODED = QUrl.ComponentFormattingOption.FullyEncoded
 _VISIBLE = "NOT redirect AND url NOT LIKE 'qute://%' AND url NOT LIKE 'about:blank%'"
@@ -442,7 +440,7 @@ def saved_pages(bookmarks, quickmarks, private):
 
 
 def save_mark(library, kind, original, name, url, *, folder=None):
-    collections = collections_for(library)
+    collections = library.collections
     manager = collections.managers[kind]
     address = url.toString(_ENCODED)
     key, value = (name, address) if kind == 'quickmark' else (address, name)

@@ -29,6 +29,26 @@ class Pair:
         return self.right if tab is self.left else self.left
 
 
+@dataclass(frozen=True)
+class ClosedPair:
+    """Undo must not hold live panes or infer their identities from URLs."""
+
+    left: int
+    right: int
+    active: int
+    ratio: float
+    coupled: bool
+
+    @classmethod
+    def capture(cls, pair):
+        return cls(pair.left.tab_id, pair.right.tab_id, pair.active.tab_id, pair.ratio, pair.coupled)
+
+    def reopen(self, restored):
+        if self.left in restored and self.right in restored:
+            return Pair(restored[self.left], restored[self.right], restored[self.active], self.ratio, self.coupled)
+        return None
+
+
 class SplitHandle(QWidget):
 
     """The original two-pixel focus line and divider, behind both live pages."""

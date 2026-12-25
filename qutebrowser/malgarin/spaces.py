@@ -382,9 +382,13 @@ class Spaces(QObject):
 
     def batch(self, action, destination=None):
         """Append only eligible marks to the projected lane, in native order."""
-        selected = self._selection(self.marked)
-        if not selected:
+        if not self.marked:
             raise cmdutils.CommandError('Ctrl-click tabs or use :space-mark first.')
+        return self.apply_batch(action, self.marked, destination)
+
+    def apply_batch(self, action, tabs, destination=None):
+        """Apply live Library or sidebar selections in native order, including coupled panes."""
+        selected = self._selection(tabs) if tabs is self.marked else set(self._with_partners(tabs))
         pinned = action != 'unpin'
         pages = []
         neighbor = None
