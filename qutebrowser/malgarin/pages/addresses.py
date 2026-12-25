@@ -34,11 +34,14 @@ PAGE_ALIASES = {'verizon': 'version', 'library': 'bookmarks'}
 
 def native_kind(url):
     """Match only the inert top-level documents served by the native router."""
-    if (url.scheme() != 'qute' or not url.isValid() or url.authority() != url.host()
-            or url.hasQuery()):
+    if url.scheme() != 'qute' or not url.isValid() or url.authority() != url.host():
         return None
     host = PAGE_ALIASES.get(url.host(), url.host())
     path = url.path(QUrl.ComponentFormattingOption.FullyEncoded)
+    if host in ('log', 'configdiff') and path in ('', '/'):
+        return host
+    if url.hasQuery():
+        return None
     if host == 'help':
         if path in ('', '/', '/index.html'):
             return host

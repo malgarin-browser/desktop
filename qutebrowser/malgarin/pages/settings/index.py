@@ -10,8 +10,8 @@ from qutebrowser.misc import objects
 from qutebrowser.utils import qtutils
 
 from . import blocking, cookies, hints as link_hints, interface, permissions, suggestions, tracking
-from .defaults import (FIND_LOCAL, MESSAGE_TIMEOUT, SCROLLBARS, SECURITY, SHORTCUT_TIMINGS,
-                       TAB_CHOICES, WEBSITE_THEME)
+from .defaults import (EXTERNAL_LINKS, FIND_LOCAL, MESSAGE_TIMEOUT, SCROLLBARS, SECURITY,
+                       SHORTCUT_TIMINGS, TAB_CHOICES, TAB_LOCAL, WEBSITE_THEME)
 from .values import download_visibility, zoom_presets
 from .sections import advanced, appearance, downloads, general, keyboard, privacy, search, tabs
 from .sections import permissions as sites
@@ -61,6 +61,32 @@ class Option:
                 configtypes.Int, configtypes.Float, configtypes.Perc, configtypes.PercOrInt)))
 
 
+def _category(key):
+    if key in TAB_LOCAL:
+        return 'Tabs & windows'
+    if key.startswith(('tabs.', 'window.', 'session.', 'new_instance_', 'content.fullscreen.')) or key in (
+            'confirm_quit', 'url.start_pages'):
+        return 'Tabs & windows'
+    if key.startswith(('downloads.', 'prompt.filebrowser', 'content.pdfjs')):
+        return 'Downloads'
+    if key.startswith(('input.', 'bindings.', 'hints.', 'keyhint.', 'editor.', 'aliases')):
+        return 'Keyboard'
+    if key.startswith(('search.', 'completion.', 'url.auto_search', 'url.open_base_url', 'url.searchengines')):
+        return 'Search'
+    if key.startswith(('content.media.', 'content.notifications.', 'content.javascript.',
+                       'content.local_content_', 'content.autoplay', 'content.desktop_capture',
+                       'content.geolocation', 'content.images', 'content.mouse_lock', 'content.mute',
+                       permissions.QUOTA, 'content.plugins', permissions.HANDLER)):
+        return 'Site permissions'
+    if key.startswith(('content.blocking.', 'content.cookies.', 'content.headers.', 'content.tls.',
+                       'content.cache.', 'content.canvas_reading', 'content.dns_prefetch',
+                       'content.hyperlink_auditing', 'content.local_storage', 'content.netrc_file',
+                       'content.private_browsing', 'content.proxy', EXTERNAL_LINKS,
+                       'content.webrtc_', 'history_', 'url.yank_')):
+        return 'Privacy & security'
+    return 'Advanced'
+
+
 _WORDS = {
     'bg': 'background', 'fg': 'foreground', 'statusbar': 'status bar', 'contextmenu': 'context menu',
     'keyhint': 'key hints', 'webpage': 'web page', 'darkmode': 'dark mode', 'fileselect': 'file picker',
@@ -76,11 +102,75 @@ def _words(text):
     return label[:1].upper() + label[1:]
 
 
+def _title(key):
+    group, _, rest = key.partition('.')
+    if group == 'colors':
+        area, _, part = rest.partition('.')
+        return f'{_words(area)}: {_words(part)}'
+    if group == 'fonts':
+        if rest.startswith('web.family.'):
+            return _words(rest.removeprefix('web.family.')) + ' web font'
+        if rest.startswith('web.size.'):
+            return _words(rest.removeprefix('web.size.')) + ' web font size'
+        return _words(rest) + ' font'
+    if group in ('content', 'input', 'url'):
+        return _words(rest)
+    if group == 'tabs':
+        return _words('tab.' + rest)
+    return _words(key)
+
+
 _LABELS = {
     'true': 'Allow', 'false': 'Block', 'auto': 'Automatic', 'prev': 'Previous',
     'tab-bg': 'Background tab', 'tab-silent': 'Tab without focus',
     'tab-bg-silent': 'Background, no focus', 'startpage': 'Start page',
     'access-paste': 'Access and paste',
+}
+
+
+_LABEL_COPY = {
+    'fonts.web.size.minimum_logical': ('Minimum logical font size', 'Keep text readable when zooming out.'),
+    'auto_save.interval': ('Autosave interval', 'How often to save preferences and cookies.'),
+    'changelog_after_upgrade': ('Show release notes after updates',),
+    'qt.highdpi': ('High DPI scaling',),
+    'completion.timestamp_format': ('History date format', 'Choose how to display dates and times in suggestions.'),
+    'url.searchengines': ('Search engine definitions', 'Native search URLs. Manage shortcuts in Search.'),
+    'history_gap_interval': ('History session gap', 'Minutes between visits before a new history group starts.'),
+    tracking.PARAMETERS: ('Parameters to remove', 'Choose which tags to strip from copied links.'),
+    'downloads.location.suggestion': ('Suggested file name',),
+    'downloads.open_dispatcher': ('Application for opening downloads',),
+    'prompt.filebrowser': ('Show file browser when saving', 'List matching folders and files in the save dialog.'),
+    'bindings.key_mappings': ('Key mappings',),
+    'aliases': ('Command aliases',),
+    'backend': ('Browser engine', 'Choose how websites are displayed.'),
+    'qt.args': ('Launch options', 'Additional options applied when the browser starts.'),
+    'qt.environ': ('Startup environment', 'Additional preferences for the browser process.'),
+    'qt.force_platform': ('Display platform', 'Override automatic desktop detection.'),
+    'qt.force_platformtheme': ('Desktop theme', 'Choose how the browser matches the desktop.'),
+    'content.netrc_file': ('Saved sign-ins', 'Choose a file containing credentials for HTTP authentication.'),
+    'content.user_stylesheets': ('Custom page styles', 'Apply your own styles to websites.'),
+    'content.headers.user_agent': ('Browser identity', 'Choose how the browser identifies itself to websites.'),
+    'content.mute': ('Mute tabs by default', 'Mute site audio unless you’ve set the tab’s sound manually.'),
+    'content.javascript.log_message.excludes': ('Hidden JavaScript messages', 'Exclude matching messages from the browser interface.'),
+    'content.headers.custom': ('Custom request headers', 'Additional information sent with web requests.'),
+    'tabs.pinned.shrink': ('Shrink pinned tabs', 'Keep pinned tabs compact on a horizontal tab bar.'),
+    'tabs.min_width': ('Minimum tab width', 'Set the minimum width for horizontal tabs.'),
+    'tabs.max_width': ('Maximum tab width', 'Set the maximum width for horizontal tabs.'),
+    'session.default_name': ('Default session name', 'Leave blank to save the last session you loaded.'),
+    'fileselect.single_file.command': ('Single file picker', 'Application for choosing a file to upload.'),
+    'fileselect.multiple_files.command': ('Multiple file picker', 'Application for choosing several files to upload.'),
+    'fileselect.folder.command': ('Folder picker', 'Application for choosing a folder to upload.'),
+    'editor.command': ('Text editor', 'Application for editing text outside the browser.'),
+    'url.incdec_segments': ('Numbered pages', 'Choose where to look for numbers in a web address.'),
+    'hints.next_regexes': ('Next page links', 'Identify links that lead to the next page.'),
+    'hints.prev_regexes': ('Previous page links', 'Identify links that lead to the previous page.'),
+}
+_NOTES = {
+    'content.headers.accept_language': 'Tell websites which languages you prefer.',
+    'content.javascript.log_message.levels': 'Choose which script messages appear in the browser.',
+    'content.javascript.modal_dialog': 'Use system dialogs for alerts and confirmations.',
+    'completion.open_categories': 'Choose which sources appear in address suggestions and in what order.',
+    'completion.favorite_paths': 'Suggest these folders when opening local files.',
 }
 
 
@@ -138,6 +228,23 @@ def _control(native):
     if typ.none_ok:
         choices += (('', 'No override'),)
     return 'select', choices
+
+
+@cache
+def comparison_labels(key):
+    """Describe command changes without registering extra controls or edit links."""
+    if item := options().get(key):
+        return item.title, item.note, item.category, item.choices
+    native = configdata.DATA[key]
+    if native.no_autoconfig or objects.backend not in native.backends:
+        return _words(key), 'This option is managed by the browser.', 'Advanced', ()
+    labels = _LABEL_COPY.get(key)
+    title = labels[0] if labels else _title(key)
+    note = labels[1] if labels and len(labels) > 1 else _NOTES.get(key)
+    if not note:
+        first = native.description.partition('\n')[0].partition('. ')[0]
+        note = first.replace('`', '').rstrip('.') + '.'
+    return title, note, _category(key), _control(native)[1]
 
 
 @cache

@@ -153,11 +153,10 @@ Feature: Miscellaneous utility commands exposed to the user.
     Scenario: Using :debug-log-capacity
         When I run :debug-log-capacity 100
         And I run :message-info oldstuff
-        And I run :cmd-repeat 20 message-info otherstuff
+        And I run :cmd-repeat 105 message-info otherstuff
         And I run :message-info newstuff
-        And I open qute://log
-        Then the page should contain the plaintext "newstuff"
-        And the page should not contain the plaintext "oldstuff"
+        And I run :debug-pyeval --quiet [s in log.ram_handler.dump_log(level='info') for s in ('oldstuff', 'newstuff')]
+        Then "pyeval output: [False, True]" should be logged
 
    Scenario: Using :debug-log-capacity with negative capacity
        When I run :debug-log-capacity -1

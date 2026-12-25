@@ -13,7 +13,7 @@ from qutebrowser.qt.core import QUrl
 import pytest
 
 from qutebrowser.browser import qutescheme, pdfjs, downloads
-from qutebrowser.utils import resources, urlmatch
+from qutebrowser.utils import resources
 from qutebrowser.misc import guiprocess
 
 
@@ -325,35 +325,22 @@ class TestPDFJSHandler:
         assert qutescheme.data_for_url(url)[1] == b'%PDF-1.7'
 
 
-class TestQuteConfigdiff:
+@pytest.mark.parametrize('url, title', [
+    ('qute://log/', b'Browser messages'),
+    ('qute://log/?plain&level=debug&logfilter=message', b'Browser messages'),
+    ('qute://configdiff/', b'Configuration changes'),
+    ('qute://configdiff/?include_hidden=true', b'Configuration changes'),
+])
+def test_inert_diagnostic_document(url, title, config_stub):
+    """Even plain and hidden modes must never expose profile data to WebEngine."""
+    config_stub.set_obj('content.headers.custom', {'X-Secret': 'private-header'})
+    mime, data = qutescheme.data_for_url(QUrl(url))
+    assert mime == 'text/html' and b'<title>' + title + b'</title>' in data
+    assert b"default-src 'none'" in data
+    assert b'private-header' not in data and b'content.headers.custom' not in data
 
-    """Test the qute://configdiff handler."""
 
-    @pytest.fixture(autouse=True)
-    def prepare_config(self, config_stub):
-        config_stub.set_obj(
-            "content.javascript.enabled",
-            True,
-            pattern=urlmatch.UrlPattern("chrome-devtools://*"),
-            hide_userconfig=True,
-        )
-
-    @pytest.mark.parametrize("url, expected", [
-        (
-            "qute://configdiff/",
-            b"<Default configuration>",
-        ),
-        (
-            "qute://configdiff/?include_hidden=true",
-            b'chrome-devtools://*: content.javascript.enabled = true',
-        )
-    ])
-    def test_default_config(self, config_stub, url, expected):
-        _mimetype, data = qutescheme.data_for_url(QUrl(url))
-        assert data == expected
-
-    def test_changes(self, config_stub):
-        config_stub.set_obj("content.images", False)
-        url = QUrl('qute://configdiff/')
-        _mimetype, data = qutescheme.data_for_url(url)
-        assert data == b'content.images = false'
+@pytest.mark.parametrize('url', ['qute://log/dump', 'qute://configdiff/raw', 'qute://log:80/'])
+def test_no_legacy_diagnostic_fallback(url):
+    with pytest.raises(qutescheme.NotFoundError):
+        qutescheme.data_for_url(QUrl(url))

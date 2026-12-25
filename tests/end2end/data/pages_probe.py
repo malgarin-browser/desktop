@@ -127,7 +127,8 @@ def check_privacy(target):
     assert any(entry['url'] == target.url().toString() for entry in history_data(host))
     run('message-info regular-diagnostic-entry')
     regular_log = open_tab(host, 'qute://log/')
-    assert 'regular-diagnostic-entry' in js(regular_log, 'document.body.innerText')
+    assert regular_log.focusProxy().entries
+    assert not js(regular_log, 'document.body.innerText')
     private = MainWindow(private=True)
     private.show()
     secret = open_tab(private, (Path.home() / 'private-address.html').as_uri())
@@ -150,8 +151,11 @@ def check_privacy(target):
     html = js(overview, 'document.documentElement.outerHTML')
     assert 'regular-history-sentinel' not in html and secret.title() not in html
     print('Private details omitted: qute://tabs/')
-    html = js(open_tab(host, 'qute://log/'), 'document.documentElement.outerHTML')
-    assert 'Log unavailable until restart' in html
+    assert not regular_log.focusProxy().entries
+    assert 'Log unavailable until restart' in regular_log.focusProxy().empty
+    reopened = open_tab(host, 'qute://log/')
+    assert not reopened.focusProxy().entries
+    html = js(reopened, 'document.documentElement.outerHTML')
     assert secret.url().fileName() not in html and secret.title() not in html
     print('Private details omitted: qute://log/')
     about = open_tab(private, 'qute://version/')

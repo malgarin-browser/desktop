@@ -31,7 +31,7 @@ class CertificateWarning(PromptPanel, prompt.YesNoPrompt):
              'Someone could intercept your passwords or messages.'),
             (('Back to safety', 'arrow-left', 'Esc', self._reject),
              ('Certificate details', 'caret-down', '', self._details)),
-            certificate_code(question.certificate_error))
+            certificate_code(question.certificate_error), header=False)
         self.view.secondary.setToolTip('Certificate details (D)')
         self._vbox.addWidget(self.view)
 

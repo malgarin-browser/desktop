@@ -56,7 +56,7 @@ def _glob(
 ) -> Iterable[str]:
     """Find resources with the given extension.
 
-    Yields a resource name like "html/log.html" (as string).
+    Yields a resource name like "html/license.html" (as string).
     """
     assert '*' not in ext, ext
     assert ext.startswith('.'), ext

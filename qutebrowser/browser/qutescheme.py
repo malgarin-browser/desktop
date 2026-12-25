@@ -119,7 +119,7 @@ def _dispatch(url: QUrl, site_data: Optional['SiteData']) -> _HandlerRet:
             f'<title>{BROWSER_PAGES[kind].title}</title>')
     # Do not read regular history or diagnostics on behalf of a private profile.
     if (site_data is not None and site_data.private and
-            host in ('history', 'log', 'process', 'pyeval', 'configdiff')):
+            host in ('history', 'process', 'pyeval')):
         if host == 'history' and url.path() == '/data':
             return 'application/json', b'[]'
         return 'text/html', documents.private_notice(host)
@@ -270,48 +270,6 @@ def qute_process(url: QUrl) -> _HandlerRet:
     return 'text/html', src
 
 
-@add_handler('log')
-def qute_log(url: QUrl) -> _HandlerRet:
-    """Handler for qute://log.
-
-    There are three query parameters:
-
-    - level: The minimum log level to print.
-    For example, qute://log?level=warning prints warnings and errors.
-    Level can be one of: vdebug, debug, info, warning, error, critical.
-
-    - plain: If given (and not 'false'), plaintext is shown.
-
-    - logfilter: A filter string like the --logfilter commandline argument
-      accepts.
-    """
-    query = QUrlQuery(url)
-    plain = (query.hasQueryItem('plain') and
-             query.queryItemValue('plain').lower() != 'false')
-
-    if log.ram_handler is None:
-        content = "Log output was disabled." if plain else None
-    else:
-        level = query.queryItemValue('level')
-        if not level:
-            level = 'vdebug'
-
-        filter_str = query.queryItemValue('logfilter')
-
-        try:
-            logfilter = (log.LogFilter.parse(filter_str, only_debug=False)
-                         if filter_str else None)
-        except log.InvalidLogFilterError as e:
-            raise UrlInvalidError(e)
-
-        content = log.ram_handler.dump_log(html=not plain,
-                                           level=level, logfilter=logfilter)
-
-    template = 'pre.html' if plain else 'log.html'
-    src = jinja.render(template, title='log', content=content)
-    return 'text/html', src
-
-
 @add_handler('gpl')
 def qute_gpl(_url: QUrl) -> _HandlerRet:
     """Handler for qute://gpl. Return HTML content as string."""
@@ -405,14 +363,6 @@ def qute_back(url: QUrl) -> _HandlerRet:
         'back.html',
         title='Suspended: ' + urllib.parse.unquote(url.fragment()))
     return 'text/html', src
-
-
-@add_handler('configdiff')
-def qute_configdiff(url: QUrl) -> _HandlerRet:
-    """Handler for qute://configdiff."""
-    include_hidden = QUrlQuery(url).queryItemValue('include_hidden') == 'true'
-    dump = config.instance.dump_userconfig(include_hidden=include_hidden)
-    return 'text/plain', dump.encode('utf-8')
 
 
 @add_handler('pdfjs')
