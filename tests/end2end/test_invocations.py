@@ -903,6 +903,18 @@ def test_malgarin_space_controls(run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_space_placement(run_malgarin):
+    """Move pins between Spaces by row, preserving the active tab and coupled splits."""
+    probe = Path(__file__).resolve().parent / 'data' / 'space_placement_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', '--set', 'tabs.width', '265',
+                          '--set', 'malgarin.animations', 'enabled', 'about:blank', f':config-source "{probe}"')
+    assert 'Spaces: cross-folder gaps, split placement, spring-open, cancel and undo' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_space_batch(run_malgarin):
     """Keep split marks and inverse slots across native reorders of duplicate URLs."""
     probe = Path(__file__).resolve().parent / 'data' / 'space_batch_probe.py'

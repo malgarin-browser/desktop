@@ -185,9 +185,10 @@ class RailDrag(QObject):
         gap = self._gap
         if gap.slot is not None and self.strip.body_rect().contains(pos) and pos.y() >= gap.seam:
             if pos.y() < gap.seam + gap.depth:
-                row = gap.slot.rect
-                return gap.slot if row.left() <= pos.x() <= row.right() else None
-            pos = pos - QPoint(0, gap.depth)
+                # Resolve the live row on release, not the index cached by the preview.
+                pos = QPoint(pos.x(), gap.seam - int(gap.slot.after))
+            else:
+                pos = pos - QPoint(0, gap.depth)
         return drag_layout.drop_slot(self.strip, self._tab, source, pos, self.previewed)
 
     def _place(self, source):

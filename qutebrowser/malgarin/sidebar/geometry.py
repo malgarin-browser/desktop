@@ -14,6 +14,7 @@ from .grid import PinRows, pin_columns, pin_grid
 from .viewport_controls import PAGER_HEIGHT
 
 
+FILED_INSET = 2
 _LOOSE_TOP, _SHELF_TAIL, _SPACES_HEADER, _FOLDER_HEADER = 2, 9, 54, 56
 _FOOTER = 36
 _TITLE_END = _SPACES_HEADER - 5
@@ -102,7 +103,8 @@ class Bands:
                         left = painting.inset(space, width, focus=focus)
                         right = 20 if width >= 232 else 16
                         for index in members:
-                            rect = QRect(left, y + 2, max(0, width - left - right), filed_pitch - 4)
+                            rect = QRect(left, y + FILED_INSET, max(0, width - left - right),
+                                         filed_pitch - 2 * FILED_INSET)
                             self.cells[index] = rect
                             self._rows.append((index, rect))
                             y += filed_pitch
@@ -145,6 +147,20 @@ class Bands:
                 key, rect = self._rows[row]
                 if rect.contains(pos):
                     return key
+        return -1
+
+    def filing_row(self, point, drawn):
+        """A pin can land across the entire row band, including its painted gutters."""
+        if not self.body.contains(point):
+            return -1
+        y = point.y() + drawn
+        if self.new_tab.isValid() and y >= self.new_tab.top():
+            return -1
+        row = self._row(y + FILED_INSET)
+        if row >= 0:
+            key, rect = self._rows[row]
+            if isinstance(key, int) and y <= rect.bottom() + FILED_INSET:
+                return key
         return -1
 
     def visible(self, damage):

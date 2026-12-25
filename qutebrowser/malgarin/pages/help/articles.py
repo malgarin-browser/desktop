@@ -159,8 +159,10 @@ GUIDES = {
         crossed-out speaker to unmute it. Both controls also work in the tab switcher.
         To find every playing or muted tab in this window, use [sounding-tabs].</p>
         <p>Drag a tab to reorder it. The highlighted gap shows where it will land. Hold near either
-        end of a full strip to scroll, or press <strong>Esc</strong> to cancel. Pins stay with pins
-        and tabs in a Space stay in that Space.</p>
+        end of a full strip to scroll, or press <strong>Esc</strong> to cancel.</p>
+        <p>In the sidebar, drag a pin to another Space. Drop it on the heading to file it, or on
+        the upper or lower half of a pin to place it before or after that pin. Pause over a folded
+        heading to open it. Use <code>:space-undo</code> to undo the move.</p>
         <p>With the top bar set to <strong>Always visible</strong>, scroll down to let the page pass under the controls.
         To reach a fixed website header, scroll up a little or choose <strong>Show page header</strong> in the
         Malgarin menu. Tab and link hints also make room for the page.</p>
