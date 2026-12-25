@@ -1597,7 +1597,7 @@ class WebEngineTab(browsertab.AbstractTab):
         }
         self.renderer_process_terminated.emit(status_map[status], exitcode)
 
-    def _error_page_workaround(self, js_enabled, html):
+    def _error_page_workaround(self, navigation, js_enabled, html):
         """Check if we're displaying a Chromium error page.
 
         This gets called if we got a loadFinished(False), so we can display at
@@ -1606,6 +1606,9 @@ class WebEngineTab(browsertab.AbstractTab):
 
         WORKAROUND for https://bugreports.qt.io/browse/QTBUG-66643
         """
+        if (self.pending_removal or self.is_deleted() or self.data.last_navigation is not navigation or
+                self._widget.page().isLoading()):
+            return
         match = re.search(r'"errorCode":"([^"]*)"', html)
         if match is None:
             return
@@ -1616,7 +1619,11 @@ class WebEngineTab(browsertab.AbstractTab):
         if js_enabled:
             return
 
-        self._show_error_page(self.url(), error=error)
+        # Never replace a verified recovery surface with a data: document.
+        # Reload must still target the original URL when JavaScript is disabled.
+        from qutebrowser.malgarin.pages.recovery import RecoveryPage
+        if not isinstance(self.focusProxy(), RecoveryPage):
+            self._show_error_page(self.url(), error=error)
 
     @pyqtSlot(int)
     def _on_load_progress(self, perc: int) -> None:
@@ -1649,7 +1656,7 @@ class WebEngineTab(browsertab.AbstractTab):
 
         if not ok:
             self.dump_async(functools.partial(
-                self._error_page_workaround,
+                self._error_page_workaround, self.data.last_navigation,
                 self.settings.test_attribute('content.javascript.enabled')))
 
     @pyqtSlot(certificateerror.CertificateErrorWrapper)

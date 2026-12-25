@@ -9,6 +9,8 @@ from qutebrowser.utils import usertypes
 
 from .addresses import native_kind
 
+_URL_PAGES = ('help', 'settings', 'log', 'configdiff')
+
 
 def home_page(tab):
     """Return only a mounted Home, never an uncommitted WebEngine URL."""
@@ -30,6 +32,12 @@ def _create(kind, tab, window):
     if kind == 'tabs':
         from .tabs.page import TabsPage
         return TabsPage(tab, window)
+    if kind == 'log':
+        from .diagnostics.messages import DiagnosticsPage
+        return DiagnosticsPage(tab, window)
+    if kind == 'configdiff':
+        from .diagnostics.configuration import ConfigDiffPage
+        return ConfigDiffPage(tab, window)
     if kind == 'version':
         from .about.page import AboutPage
         return AboutPage(tab, window)
@@ -60,6 +68,7 @@ class _Surface(QObject):
         self.tab, self.window = tab, window
         self.page = None
         tab.url_changed.connect(self.changed)
+        tab._widget.page().loadingChanged.connect(self.loading)
         tab.load_finished.connect(self.finished)
         tab.shutting_down.connect(self.detach)
         if tab.load_status() == usertypes.LoadStatus.success:  # Adopted preview.
@@ -77,40 +86,56 @@ class _Surface(QObject):
             return
         if self.page.kind != native_kind(url):
             self.detach()
-        elif self.page.kind in ('help', 'settings'):
-            # Fragment changes can commit without a loadFinished signal.
+        elif self.page.kind in _URL_PAGES and not self.tab._widget.page().isLoading():
+            # Fragment changes can commit without loadFinished. A full navigation
+            # updates the reader in finished(), not twice during one load.
             self.page.set_url(url)
 
+    def loading(self, info):
+        # loadingChanged describes the main frame. A stopped request, download,
+        # HTTP response or late result must never cover the committed document.
+        if (info.status() != info.LoadStatus.LoadFailedStatus or info.isDownload() or
+                self.tab.pending_removal or self.tab._widget.page().isLoading() or
+                info.url() != self.tab.url() or not info.isErrorPage()):
+            return
+        from .recovery import failure
+        self.detach()
+        if state := failure(info):
+            self.recover(state)
+
+    def recover(self, state):
+        from .recovery import RecoveryPage
+        self.mount(RecoveryPage(self.tab, self.window, state, self.detach))
+
     def finished(self, ok):
-        if self.tab.pending_removal:
+        if not ok or self.tab.pending_removal:
             return
         url = self.tab.url()
-        kind = native_kind(url) if ok else None
-        if self.page is not None and self.page.kind == kind and kind in ('help', 'settings'):
+        kind = native_kind(url)
+        if self.page is not None and self.page.kind == kind and kind in _URL_PAGES:
             self.page.set_url(url)
             return
         self.detach()
         if kind is not None:
-            page = _create(kind, self.tab, self.window)
-        elif ok and url.scheme() == 'qute' and url.host() == 'pdfjs':
-            # Cover only the committed viewer's setup instructions. The real
-            # PDF.js document and its resources stay entirely in WebEngine.
+            self.mount(_create(kind, self.tab, self.window))
+        elif url.scheme() == 'qute' and url.authority() == 'back' and url.path() in ('', '/') and not url.hasQuery():
+            # Keep back.html's native history/visibility restoration underneath.
+            self.recover(('suspended',))
+        elif url.scheme() == 'qute' and url.host() == 'pdfjs':
             from qutebrowser.malgarin.downloads import pdf
-            filename = pdf.missing(url)
-            if not filename:
-                return
-            from .pdf import PDFRecoveryPage
-            page = PDFRecoveryPage(self.tab, self.window, filename, self.detach)
-        else:
-            return
+            if filename := pdf.missing(url):
+                self.recover(('pdf', filename))
+
+    def mount(self, page):
         self.page = page
+        kind = page.kind
         page.setGeometry(self.tab.rect())
-        if kind == 'help':
-            page.set_url(url)
+        if kind in ('help', 'configdiff', 'log'):
+            page.set_url(self.tab.url())
         page.profile.interface_changed.connect(page.retheme)
         page.retheme()
         if kind == 'settings':
-            page.set_url(url)
+            page.set_url(self.tab.url())
         self.tab.setFocusProxy(page)
         page.show()
         page.raise_()

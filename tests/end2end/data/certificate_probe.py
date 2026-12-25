@@ -141,8 +141,11 @@ def exercise():
         until(lambda: tab.url() == QUrl(safe_url) and not tab._widget.page().isLoading(),
               'Did not return to the last safe page')
 
+    # Do not merge the iframe navigation with the initial about:blank load.
+    until(lambda: tab.url() == QUrl('about:blank') and not tab._widget.page().isLoading(), 'Initial tab')
     run(f'set -t {policy} ask')
     visit(resource_url, resource, success=True)
+    assert tab.focusProxy() is tab.data.splitter, 'A subframe replaced the main page'
     visit(safe_url, None, success=True)
     visit(origin + '/?private=hidden', safety)
     safe()
@@ -153,6 +156,15 @@ def exercise():
     safe()
     visit(origin + '/?revoked', revoked)
     visit(origin + '/?strict', None)
+    until(lambda: getattr(tab.focusProxy(), 'kind', None) == 'certificate', 'Blocked certificate page')
+    blocked = tab.focusProxy()
+    for mode in ('light', 'dark'):
+        run('malgarin-theme ' + mode)
+        assert blocked.view.light == (mode == 'light')
+    blocked.view.secondary.click()
+    assert blocked.dialog.isVisible() and blocked.dialog.submit is None
+    blocked.dialog.cancel.click()
+    assert settings.instance.get(policy, url=QUrl(origin)) == 'block'
     run(f'set -t {policy} ask')
     visit(origin + '/?proceed', proceed, success=True)
     assert settings.instance.get(policy, url=QUrl(origin)) == 'ask'

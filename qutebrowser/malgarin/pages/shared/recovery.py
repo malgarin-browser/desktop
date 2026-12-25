@@ -2,6 +2,7 @@
 
 """Trusted Qt controls shared by failed navigations and certificate questions."""
 from functools import lru_cache
+import re
 
 from qutebrowser.malgarin.icons import glyph as icon
 from qutebrowser.malgarin.pages.base import page_ink
@@ -16,17 +17,25 @@ from qutebrowser.utils import message, resources
 
 _CENTER = Qt.AlignmentFlag.AlignCenter
 _CERTIFICATES = {
-    -200: 'ERR_CERT_COMMON_NAME_INVALID',
-    -201: 'ERR_CERT_DATE_INVALID',
-    -202: 'ERR_CERT_AUTHORITY_INVALID',
-    -206: 'ERR_CERT_REVOKED',
-    -207: 'ERR_CERT_INVALID',
+    -200: ('ERR_CERT_COMMON_NAME_INVALID', 'The certificate does not match this address.'),
+    -201: ('ERR_CERT_DATE_INVALID', 'The certificate has expired or is not yet valid.'),
+    -202: ('ERR_CERT_AUTHORITY_INVALID', 'The certificate issuer is not trusted.'),
+    -206: ('ERR_CERT_REVOKED', 'The certificate was revoked.'),
+    -207: ('ERR_CERT_INVALID', 'The certificate is invalid.'),
 }
 
 
-def certificate_code(number):
-    name = _CERTIFICATES.get(number)
-    return 'NET::' + name if name else f'Certificate error {number}'
+def certificate_code(number, native=''):
+    if number in _CERTIFICATES:
+        return 'NET::' + _CERTIFICATES[number][0]
+    name = native.removeprefix('net::')
+    return 'NET::' + name if re.fullmatch('ERR_[A-Z0-9_]+', name) else f'Certificate error {number}'
+
+
+def certificate_reason(number):
+    if number in _CERTIFICATES:
+        return _CERTIFICATES[number][1]
+    return None
 
 
 @lru_cache(maxsize=3)
@@ -164,7 +173,9 @@ class _Content(QWidget):
             art_width = 0
         art_height = round(art_width * 300 / 640)
         offset = round(art_height * (.74 if view.scene == 'certificate' else .89))
-        top = max(6, (height - offset - y - foot) // 2 - (0 if compact else 15))
+        # Center on the full page, including the space above the scroll area.
+        lift = 0 if compact else 54 if view.header else 15
+        top = max(6, (height - offset - y - foot) // 2 - lift)
         self.picture = QRect((width - art_width) // 2, top, art_width, art_height)
         self.origin = QPointF(margin, top + offset)
         y += top + offset
@@ -196,8 +207,9 @@ class _Content(QWidget):
 
 
 class RecoveryView(QScrollArea):
-    def __init__(self, parent, scene, title, lines, actions, code=''):
+    def __init__(self, parent, scene, title, lines, actions, code='', *, header=True):
         super().__init__(parent)
+        self.header = header
         self.scene, self.title, self.lines = scene, title, lines
         self.profile = parent.profile
         self.setAccessibleName(title)

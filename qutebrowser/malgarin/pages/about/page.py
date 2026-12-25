@@ -11,7 +11,7 @@ from qutebrowser.utils import log, resources
 
 from qutebrowser.malgarin.typography import font
 
-from ..addresses import HELP_TITLE, HOME_URL
+from ..addresses import HELP_TITLE
 from ..base import Page
 from ..help.articles import SOURCE
 from ..shared import support
@@ -237,16 +237,6 @@ class AboutPage(Page):
         self.site = _Action(self, f'Built on qutebrowser {qutebrowser.__version__}', 'arrow-up-right',
                             partial(self.navigate, 'https://qutebrowser.org/', new=True), trailing=True)
         self.credits = _Action(self, 'Credits and licenses', 'scales', lambda: CreditsSheet(self))
-
-    @property
-    def header_height(self):
-        return 56 if self.width() < 690 or self.height() < 530 else 78
-
-    def _back(self):
-        if self.tab.history.can_go_back():
-            self.tab.history.back()
-        else:
-            self.navigate(HOME_URL)
 
     def _palette(self):
         super()._palette()

@@ -35,6 +35,7 @@ class Profile(QObject):
 
     interface_changed = pyqtSignal()
     orbit_identity_changed = pyqtSignal()
+    private_window_opened = pyqtSignal()
 
     def __init__(self, application: 'app.Application', settings: config.ConfigContainer) -> None:
         super().__init__(application)
@@ -109,6 +110,7 @@ class Profile(QObject):
     def _on_new_window(self, window: mainwindow.MainWindow) -> None:
         if window.is_private:
             log.private_window_opened()
+            self.private_window_opened.emit()
         self.library.install(window)
         controller = MalgarinWindow(window, self)
         objreg.register('malgarin-window', controller, scope='window', window=window.win_id)

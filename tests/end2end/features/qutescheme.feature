@@ -192,9 +192,10 @@ Feature: Special qute:// pages
         Then qute://log/?level=info should be loaded
         And the error "the-error-message" should be shown
         And the warning "the-warning-message" should be shown
-        And the page should contain the plaintext "the-error-message"
-        And the page should contain the plaintext "the-warning-message"
-        And the page should contain the plaintext "the-info-message"
+                And the page should contain the html "<title>Browser messages</title>"
+        And the page should not contain the plaintext "the-error-message"
+        And the page should not contain the plaintext "the-warning-message"
+        And the page should not contain the plaintext "the-info-message"
 
     Scenario: Showing messages of type 'warning' or greater
         When I run :message-error the-error-message
@@ -204,8 +205,9 @@ Feature: Special qute:// pages
         Then qute://log/?level=warning should be loaded
         And the error "the-error-message" should be shown
         And the warning "the-warning-message" should be shown
-        And the page should contain the plaintext "the-error-message"
-        And the page should contain the plaintext "the-warning-message"
+                And the page should contain the html "<title>Browser messages</title>"
+        And the page should not contain the plaintext "the-error-message"
+        And the page should not contain the plaintext "the-warning-message"
         And the page should not contain the plaintext "the-info-message"
 
     Scenario: Showing messages of type 'info' or greater
@@ -216,20 +218,23 @@ Feature: Special qute:// pages
         Then qute://log/?level=info should be loaded
         And the error "the-error-message" should be shown
         And the warning "the-warning-message" should be shown
-        And the page should contain the plaintext "the-error-message"
-        And the page should contain the plaintext "the-warning-message"
-        And the page should contain the plaintext "the-info-message"
+                And the page should contain the html "<title>Browser messages</title>"
+        And the page should not contain the plaintext "the-error-message"
+        And the page should not contain the plaintext "the-warning-message"
+        And the page should not contain the plaintext "the-info-message"
 
     Scenario: Showing messages of category 'message'
         When I run :message-info the-info-message
         And I run :messages -f message
         Then qute://log/?level=info&logfilter=message should be loaded
-        And the page should contain the plaintext "the-info-message"
+        And the page should contain the html "<title>Browser messages</title>"
+        And the page should not contain the plaintext "the-info-message"
 
     Scenario: Showing messages of category 'misc'
         When I run :message-info the-info-message
         And I run :messages -f misc
         Then qute://log/?level=info&logfilter=misc should be loaded
+        And the page should contain the html "<title>Browser messages</title>"
         And the page should not contain the plaintext "the-info-message"
 
     @qtwebengine_flaky
@@ -243,7 +248,7 @@ Feature: Special qute:// pages
 
     Scenario: Using qute://log directly
         When I open qute://log without waiting
-        And I wait for "Changing title for idx * to 'log'" in the log
+        And I wait for "Changing title for idx * to 'Browser messages'" in the log
         Then no crash should happen
 
     # FIXME More possible tests:

@@ -18,7 +18,7 @@ from qutebrowser.qt.gui import QColor, QFont, QFontMetrics, QPainter, QPen
 from qutebrowser.qt.widgets import QAbstractButton, QLineEdit, QWidget
 from qutebrowser.utils import message, objreg, usertypes
 
-from .addresses import BROWSER_PAGES, HOME_TITLE, safe_url
+from .addresses import BROWSER_PAGES, HOME_TITLE, HOME_URL, safe_url
 from .shared.artwork import logo
 from .shared.widgets import Sheet
 
@@ -141,6 +141,10 @@ class Page(QWidget):
             self.dialog.retheme()
         self.update()
 
+    @property
+    def header_height(self):
+        return 56 if self.width() < 690 or self.height() < 530 else 78
+
     def resizeEvent(self, event):
         self._layout_header()
         if self.dialog:
@@ -154,6 +158,21 @@ class Page(QWidget):
         full = 47 + self.home.fontMetrics().horizontalAdvance(_WORDMARK) + 12 + caret
         self.home.setGeometry(x, y, full if available >= full else 47 + caret, 38)
 
+    def _layout_header(self):
+        w, y = self.width(), self.header_height // 2 - 19
+        pad = 30 if self.header_height == 78 else 8
+        wide = w >= 540
+        right = w - pad - (66 if wide else 55)
+        for button, width in ((self.bookmarks_button, 136), (self.history_button, 107)):
+            if button.isHidden():
+                continue
+            width = width if wide else 40
+            right -= width
+            button.setGeometry(right, y, width, 38)
+            right -= 8 if wide else 2
+        self._place_home(pad, y, right - pad)
+        self.options.setGeometry(w - pad - 32, y, 38, 38)
+
     def favicon(self, url):
         if isinstance(url, str):
             url = QUrl(url)
@@ -161,6 +180,12 @@ class Page(QWidget):
 
     def icons_changed(self):
         self.update()
+
+    def _back(self):
+        if self.tab.history.can_go_back():
+            self.tab.history.back()
+        else:
+            self.navigate(HOME_URL)
 
     def navigate(self, value, *, new=False, background=False):
         try:

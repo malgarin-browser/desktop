@@ -6,6 +6,7 @@
 
 import os
 import signal
+import socket
 import configparser
 import subprocess
 import sys
@@ -228,12 +229,15 @@ def test_misconfigured_user_dirs(request, server, temp_basedir_env,
     assert (home / 'download.bin').exists()
 
 
-def test_no_loglines(request, quteproc_new):
-    """Test qute://log with --loglines=0."""
-    quteproc_new.start(args=['--temp-basedir', '--loglines=0'] +
-                       _base_args(request.config))
-    quteproc_new.open_path('qute://log')
-    assert quteproc_new.get_content() == 'Log output was disabled.'
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_no_loglines(run_malgarin):
+    """Show a disabled reader rather than a dump or an empty interactive log."""
+    source = Path(__file__).resolve().parent / 'data' / 'messages_probe.py'
+    report = run_malgarin('--loglines=0', 'about:blank', f':config-source "{source}"')
+    assert 'PASS: disabled messages' in report
 
 
 @pytest.mark.not_frozen
@@ -1039,6 +1043,41 @@ def test_malgarin_native_pages(server, run_malgarin):
     assert 'One view: back, forward, reload and undo' in report
     assert 'Controls: menu, shortcuts, filter, scrolling and address' in report
     assert 'Isolation: private window, theme and remote content' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+@pytest.mark.parametrize('probe, marker', [
+    ('messages', 'browser messages'),
+    ('changes', 'configuration changes'),
+])
+def test_malgarin_diagnostics(run_malgarin, probe, marker):
+    """Inspect and copy only safe summaries, including after a private window opens."""
+    source = Path(__file__).resolve().parent / 'data' / f'{probe}_probe.py'
+    report = run_malgarin('--override-restore', '--set', 'tabs.show', 'never', 'about:blank',
+                          f':config-source "{source}"')
+    assert f'PASS: {marker}' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_recovery(run_malgarin, server):
+    """Use Chromium's own main-frame network errors in an isolated browser."""
+    source = Path(__file__).resolve().parent / 'data' / 'recovery_probe.py'
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1', 0))
+        port = listener.getsockname()[1]
+    env = {
+        'MALGARIN_TEST_ORIGIN': f'http://localhost:{server.port}',
+        'QTWEBENGINE_REMOTE_DEBUGGING': f'127.0.0.1:{port}',
+        'QTWEBENGINE_CHROMIUM_FLAGS': '--disable-gpu --remote-allow-origins=http://127.0.0.1',
+    }
+    report = run_malgarin('--override-restore', 'about:blank', f':config-source "{source}"', extra_env=env)
+    assert 'PASS: document recovery' in report
 
 
 @pytest.mark.linux
