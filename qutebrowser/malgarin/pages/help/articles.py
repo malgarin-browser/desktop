@@ -31,12 +31,12 @@ GUIDES = {
         <h2><a name="shortcuts"></a>Use shortcuts</h2>
         <p>In Normal mode, keys control the browser. In Insert mode, they type into a website.
         Leave Insert mode [insert|mode-leave] to use browser shortcuts again.</p>
-        <p>Open Malgarin Help [help -t] or run <code>:help</code>, then press <strong>/</strong> to search.
+        <p>Open Malgarin Help [malgarin-help] or run <code>:malgarin-help</code> followed by your question.
         <a href="qute://bindings/">Keyboard shortcuts</a> [open -t qute://bindings/] shows the keys for each mode.
         In <a href="qute://settings/#keyboard">Settings → Keyboard</a> [open -t qute://settings/], open
         <strong>Keyboard shortcuts</strong>. Choose an action, record the new keys, then save.</p>
         <p>For help with a setting, click the question mark beside it or use the arrow keys
-        and [help -t] to open its guide in a new tab.</p>
+        and [malgarin-help] to open its guide in a new tab.</p>
         <p>If you prefer to stay in Normal mode when a site focuses a field, turn off
         <a href="qute://settings/#input-input.insert_mode.auto_load">Type on page load</a>. You can still click
         a field to type with <strong>Type on click</strong> on. <strong>Tab through links</strong>
@@ -102,7 +102,8 @@ GUIDES = {
         You can still select those tabs individually.</p>
         <h2><a name="pin-tabs"></a>Pin a tab</h2>
         <p>Pin the current tab [tab-pin] to keep it before your other tabs. Use the same shortcut to unpin it.
-        The sidebar’s <strong>Clear</strong> action keeps your pins and the current tab.</p>
+        The sidebar’s <strong>Clear</strong> action keeps your pins and the current tab.
+        In split view, it closes the other pane unless that tab is pinned.</p>
         <p>On Cove, the top bar, pins outside Spaces appear beside the navigation buttons. Hover over an
         icon to see its title and address. Click the count beside the icons to search the remaining
         pins. In narrow windows, use the pin button or <strong>Malgarin menu → Pinned tabs</strong>.</p>
@@ -116,8 +117,14 @@ GUIDES = {
         <p>A Space is a folder for pinned tabs. Create one with <code>:space-create Work</code>,
         then run <code>:space-add Work</code> to pin the current tab there.
         Use <code>:space-create Work/Docs</code> for a folder inside Work.</p>
+        <p>When you fold, move or rename a Space, the sidebar keeps the first visible row in place.
+        If a fold hides that row, the sidebar shows the enclosing Space instead.</p>
         <p>To move several tabs, mark each one [space-mark], then choose a Space [space-file-picker].
         Run <code>:space-undo</code> to undo the move.</p>
+        <p>For pins outside Spaces, open <strong>Manage Spaces</strong> → <strong>Pin rows…</strong>.
+        Enter a size from 1 to 4 for each row, separated by spaces. For example, <code>3 1 2</code>
+        puts three pins in the first row, one in the second and two in the third.
+        Replace the sizes with <code>auto</code> to reset.</p>
         <h2><a name="split-view"></a>Split the window</h2>
         <p>Show a neighboring tab beside this one [tab-split]. Switch panes [split-focus] to work on the other page.
         Run <code>:split-separate</code> to return to separate tabs.</p>
@@ -159,16 +166,19 @@ GUIDES = {
         crossed-out speaker to unmute it. Both controls also work in the tab switcher.
         To find every playing or muted tab in this window, use [sounding-tabs].</p>
         <p>Drag a tab to reorder it. The highlighted gap shows where it will land. Hold near either
-        end of a full strip to scroll, or press <strong>Esc</strong> to cancel. Pins stay with pins
-        and tabs in a Space stay in that Space.</p>
+        end of a full strip to scroll, or press <strong>Esc</strong> to cancel.</p>
+        <p>In the sidebar, drag a pin to another Space. Drop it on the heading to file it, or on
+        the upper or lower half of a pin to place it before or after that pin. Pause over a folded
+        heading to open it. Use <code>:space-undo</code> to undo the move.</p>
         <p>With the top bar set to <strong>Always visible</strong>, scroll down to let the page pass under the controls.
         To reach a fixed website header, scroll up a little or choose <strong>Show page header</strong> in the
         Malgarin menu. Tab and link hints also make room for the page.</p>
         <p>With <strong>Sidebar</strong>, choose a <a href="qute://settings/#input-tabs.position">side</a>
-        and drag the sidebar edge to adjust its width.
-        Choose <strong>Icon and title</strong> under <a href="qute://settings/#input-malgarin.tab_layout">Tab appearance</a>
-        if you have trouble telling tabs apart. To resize icons on unpinned tabs, first set
-        <strong>Show favicons</strong> to <strong>All tabs</strong>.</p>
+        and drag the sidebar edge to adjust its width.</p>
+        <p>In both Sidebar and Cove, <a href="qute://settings/#input-malgarin.tab_layout">Tab appearance</a>
+        controls what unpinned tabs show. Choose <strong>Icon only</strong> to save space or
+        <strong>Icon, title and URL</strong> to tell pages on the same site apart.
+        To use icons on unpinned tabs, set <strong>Show favicons</strong> to <strong>All tabs</strong>.</p>
         <p>Loading progress shows which pages are still opening. In either layout, turn on
         <a href="qute://settings/#input-tabs.tooltips">Tab previews on hover</a> to see the title and site.
         The top bar can also show a recent snapshot of a background tab. Private windows and sleeping
@@ -359,11 +369,14 @@ GUIDES = {
         <h2><a name="tracking"></a>Limit tracking</h2>
         <p><a href="qute://settings/#input-malgarin.global_privacy_control">Global Privacy Control</a>
         asks sites not to sell or share your data. Do Not Track sends a separate preference that
-        many sites ignore. Neither stops all tracking.</p>
+        many sites ignore. Neither stops all tracking. Use <code>:malgarin-gpc</code> to check
+        the current signal, or add <code>on</code>, <code>off</code> or <code>reset</code>.</p>
         <p>Block link pings to stop extra click reports, limit referrer sharing to reveal less about the previous
         page, or prevent early DNS lookups. <a href="qute://settings/#input-malgarin.clean_links">Clean copied links</a>
-        removes common tracking tags without changing the page you open. If a copied link stops
-        working, right-click it and choose <strong>Copy original link</strong>.</p>
+        removes common tracking tags without changing the page you open. Use <code>:malgarin-clean-links</code>
+        to check the setting, or add <code>on</code>, <code>off</code> or <code>reset</code>.
+        To keep the full query, choose <strong>Copy original link</strong> or run
+        <code>:malgarin-copy-original</code> for the current page. Both omit web usernames and passwords.</p>
         <h2><a name="fingerprinting"></a>Fingerprinting protection</h2>
         <p>WebRTC protection limits which IP addresses a call can reveal. Restart Malgarin after changing it.
         Canvas protection stops sites reading image pixels. If a trusted editor cannot export an image,

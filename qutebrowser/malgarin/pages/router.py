@@ -3,7 +3,7 @@
 """Mount a tab-local Qt surface without starting a second navigation."""
 
 from qutebrowser.keyinput import modeman
-from qutebrowser.qt.core import QObject
+from qutebrowser.qt.core import QObject, QUrl
 from qutebrowser.qt.widgets import QApplication
 from qutebrowser.utils import usertypes
 
@@ -16,6 +16,26 @@ def home_page(tab):
     """Return only a mounted Home, never an uncommitted WebEngine URL."""
     page = tab.focusProxy() if tab is not None else None
     return page if getattr(page, 'kind', None) == 'start' else None
+
+
+def search_help(browser, query):
+    """Keep the search in the reader, not in the tab's URL or session."""
+    tab = browser.widget.currentWidget()
+    page = tab.focusProxy() if tab is not None else None
+    kind = getattr(page, 'kind', None)
+    if kind == 'settings' and not query and (page.searching or page.results.hasFocus()):
+        if item := page.current():
+            page.open_guide(item)
+            return
+    if kind != 'help':
+        url = QUrl('qute://help/')
+        tab = browser.tabopen(url, background=False, related=False)
+        # Use the new tab's own window, even with tabs.tabs_are_windows.
+        # Mount before the first keystroke can reach normal mode.
+        surface = tab.findChild(_Surface)
+        surface.show_page(url)
+        page = surface.page
+    page.find(query)
 
 
 def _create(kind, tab, window):
@@ -111,16 +131,17 @@ class _Surface(QObject):
         self.mount(RecoveryPage(self.tab, self.window, state, self.detach))
 
     def finished(self, ok):
-        if not ok or self.tab.pending_removal:
-            return
-        url = self.tab.url()
+        if ok and not self.tab.pending_removal:
+            self.show_page(self.tab.url())
+
+    def show_page(self, url):
         kind = native_kind(url)
         if self.page is not None and self.page.kind == kind and kind in _URL_PAGES:
             self.page.set_url(url)
             return
         self.detach()
         if kind is not None:
-            self.mount(_create(kind, self.tab, self.window))
+            self.mount(_create(kind, self.tab, self.window), url)
         elif url.scheme() == 'qute' and url.authority() == 'back' and url.path() in ('', '/') and not url.hasQuery():
             # Keep back.html's native history/visibility restoration underneath.
             self.recover(('suspended',))
@@ -129,16 +150,16 @@ class _Surface(QObject):
             if filename := pdf.missing(url):
                 self.recover(('pdf', filename))
 
-    def mount(self, page):
+    def mount(self, page, url=None):
         self.page = page
         kind = page.kind
         page.setGeometry(self.tab.rect())
         if kind in ('help', 'configdiff', 'log'):
-            page.set_url(self.tab.url())
+            page.set_url(url)
         page.profile.interface_changed.connect(page.retheme)
         page.retheme()
         if kind in ('settings', 'bindings'):
-            page.set_url(self.tab.url())
+            page.set_url(url)
         self.tab.setFocusProxy(page)
         page.show()
         page.raise_()

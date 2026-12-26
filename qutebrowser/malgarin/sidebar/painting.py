@@ -6,6 +6,7 @@ from qutebrowser.qt.core import QPointF, QRect, QRectF, Qt
 from qutebrowser.qt.gui import QColor, QFontMetrics, QLinearGradient, QPainter, QPen
 from qutebrowser.config import config
 from qutebrowser.malgarin import icons, typography
+from qutebrowser.malgarin.tabs import tab_address, tab_url
 from qutebrowser.utils import objreg, usertypes
 
 from . import cards, labels
@@ -192,7 +193,7 @@ def _regular(painter, strip, index, rect, tab, selected, hovered, accent, slot):
         painter.setFont(url_font)
         painter.setPen(QColor(ink.quiet))
         painter.drawText(line, align, painter.fontMetrics().elidedText(
-            labels.tab_address(tab), Qt.TextElideMode.ElideRight, line.width()))
+            tab_address(tab_url(tab)), Qt.TextElideMode.ElideRight, line.width()))
     return row
 
 
@@ -245,14 +246,22 @@ def _draw_filed_pin(painter, row, strip, index, icon, pane, marked, accent, fore
                          int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextSingleLine), title)
 
 
-def _draw_loose_pin(painter, row, strip, index, icon, pane, marked, accent, foreground, selected, hovered):
+def _draw_loose_pin(painter, row, strip, index, icon, pane, marked, accent, foreground, selected, hovered, lift):
     hover = strip.hover.pin_hover if hovered else 0.
     face = QRectF(row)
+    if lift:
+        # Retract only the background; keep favicon and badges at native size.
+        dx = (row.width() - TAB_LOGO - 4) * .43 * lift
+        dy = (row.height() - TAB_LOGO - 4) * .43 * lift
+        face.adjust(dx, dy, -dx, -dy)
+        painter.setOpacity(1. - .79 * lift)
     if selected:
         face.adjust(1, 1, -1, -1)
     painter.setPen(QPen(tint(accent, .8), 1.6) if selected else Qt.PenStyle.NoPen)
     painter.setBrush(tint(accent, .25 + .07 * hover) if selected else tint(foreground, .095 - .045 * hover))
     painter.drawRoundedRect(face, 9, 9)
+    if lift:
+        painter.setOpacity(1.)
     if icon is not None:
         side = min(TAB_LOGO, row.width() - 6, row.height() - 6)
         box = QRect(0, 0, side, side)
@@ -275,7 +284,7 @@ def _draw_loose_pin(painter, row, strip, index, icon, pane, marked, accent, fore
         painter.drawText(label, Qt.AlignmentFlag.AlignCenter, _pin_number(strip, index))
 
 
-def _pin(painter, strip, index, row, tab, selected, hovered, accent, slot):
+def _pin(painter, strip, index, row, tab, selected, hovered, accent, slot, lift):
     ink = strip.profile.ink
     foreground = QColor(ink.text)
     space = strip.spaces.group(tab)
@@ -287,7 +296,7 @@ def _pin(painter, strip, index, row, tab, selected, hovered, accent, slot):
         _draw_filed_pin(painter, row, strip, index, icon, pane, marked, cards.accent(space, ink),
                         foreground, selected, hovered, slot)
     else:
-        _draw_loose_pin(painter, row, strip, index, icon, pane, marked, accent, foreground, selected, hovered)
+        _draw_loose_pin(painter, row, strip, index, icon, pane, marked, accent, foreground, selected, hovered, lift)
     loading_progress(painter, tab, row, accent)
     pen = _status_pen(strip, tab, index)
     if pen is not None:
@@ -304,7 +313,7 @@ def _pin(painter, strip, index, row, tab, selected, hovered, accent, slot):
             painter.drawRoundedRect(QRectF(row).adjusted(1, 1, -1, -1), 8, 8)
 
 
-def draw_tab(painter, strip, index, rect):
+def draw_tab(painter, strip, index, rect, *, lift=0.):
     """Paint a single visible native index; the caller clips shelf and body separately."""
     tab = strip._tabs.widget(index)
     if tab is None or rect.isEmpty():
@@ -315,8 +324,9 @@ def draw_tab(painter, strip, index, rect):
     slot = audio_rect(strip, index, rect)
     painter.save()
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    if tab.data.pinned:
-        _pin(painter, strip, index, rect, tab, selected, hovered, accent, slot)
+    # pinned_changed arrives before reflow. Paint the projection being captured.
+    if index in strip.bands.tiles or strip.spaces.group(tab) is not None:
+        _pin(painter, strip, index, rect, tab, selected, hovered, accent, slot, lift)
         row = rect
     else:
         row = _regular(painter, strip, index, rect, tab, selected, hovered, accent, slot)

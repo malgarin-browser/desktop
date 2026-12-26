@@ -24,7 +24,7 @@ _IMPORTABLE = {
     'cmd-set-text -s :recently-closed', 'cmd-set-text -s :trail', 'tab-split',
     'cmd-set-text -s :tab-split', 'split-focus', 'split-separate', 'orbit',
     'open -t qute://bookmarks/', 'open -t qute://history/', 'open -t qute://settings/',
-    'open -t qute://bindings/', 'help -t',
+    'open -t qute://bindings/', 'malgarin-help', 'help -t',
     *(f'pinned-tab-focus {n}' for n in range(1, 11)),
     'tab-next', 'tab-prev', 'zoom-in', 'zoom-out', 'download-toggle', 'open -t qute://tabs/',
 }

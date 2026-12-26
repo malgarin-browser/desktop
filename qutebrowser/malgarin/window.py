@@ -9,11 +9,12 @@ from qutebrowser.qt.core import QObject, QUrl
 from qutebrowser.api import cmdutils
 from qutebrowser.config import config
 from qutebrowser.keyinput import modeman
-from qutebrowser.malgarin import appearance
+from qutebrowser.malgarin import appearance, links
 from qutebrowser.malgarin.orbit import launcher
 from qutebrowser.malgarin.pages.addresses import HOME_URL, native_kind
-from qutebrowser.malgarin.sidebar.labels import tab_url
-from qutebrowser.utils import message, objreg
+from qutebrowser.malgarin.pages.settings import tracking
+from qutebrowser.malgarin.tabs import tab_url
+from qutebrowser.utils import message, objreg, qtutils
 from qutebrowser.utils.usertypes import Backend, KeyMode
 
 if TYPE_CHECKING:
@@ -43,6 +44,52 @@ class MalgarinWindow(QObject):
         self._window = window
         self._tabs = window.tabbed_browser
         self._modes = modeman.instance(window.win_id)
+
+    @cmdutils.register(instance='malgarin-window', scope='window')
+    def malgarin_copy_original(self) -> None:
+        """Copy the current URL with its original query, without web credentials."""
+        try:
+            url = self._tabs.current_url()
+        except qtutils.QtValueError as exc:
+            raise cmdutils.CommandError('Current URL is invalid!') from exc
+        links.copy(url, original=True)
+        message.info('Original link copied')
+
+    def _privacy_command(self, key, label, mode):
+        settings = self.profile.preferences
+        try:
+            if mode == 'reset':
+                settings.reset(key)
+            elif mode != 'status':
+                settings.set(key, 'true' if mode == 'on' else 'false')
+        except ValueError as exc:
+            raise cmdutils.CommandError(str(exc)) from exc
+        override = settings.signal_override(key)
+        enabled = settings.native_value(key) if override is None else override == 'true'
+        reload_note = ' Reload open pages to apply it.' if key == tracking.GPC and mode != 'status' else ''
+        message.info(f'{label}: {"on" if enabled else "off"}.{reload_note}')
+
+    @cmdutils.register(instance='malgarin-window', scope='window',
+                       no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('mode', choices=['on', 'off', 'reset', 'status'])
+    def malgarin_clean_links(self, mode: str = 'status') -> None:
+        """Remove tracking parameters from copied links, not from pages you open.
+
+        Args:
+            mode: Turn link cleaning on or off, reset it or show its status.
+        """
+        self._privacy_command(tracking.CLEAN, 'Clean copied links', mode)
+
+    @cmdutils.register(instance='malgarin-window', scope='window',
+                       no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('mode', choices=['on', 'off', 'reset', 'status'])
+    def malgarin_gpc(self, mode: str = 'status') -> None:
+        """Ask websites not to sell or share personal data on future page loads.
+
+        Args:
+            mode: Turn Global Privacy Control on or off, reset it or show its status.
+        """
+        self._privacy_command(tracking.GPC, 'Global Privacy Control', mode)
 
     @cmdutils.register(instance='malgarin-window', scope='window', backend=Backend.QtWebEngine)
     def tab_unload(self, number: int = None) -> None:
@@ -120,6 +167,24 @@ class MalgarinWindow(QObject):
             self._window.status.cmd.cmd_set_text(':theme restore ')
         else:
             reader.toggle(host)
+
+    @cmdutils.register(instance='malgarin-window', scope='window', backend=Backend.QtWebEngine,
+                       modes=[KeyMode.normal, KeyMode.insert, KeyMode.command],
+                       maxsplit=0, no_cmd_split=True, no_replace_variables=True)
+    def malgarin_help(self, query: str = '') -> None:
+        """Search Malgarin Help for a topic, command or setting.
+
+        Args:
+            query: Words to search for. Omit to focus Help search or open the
+                guide for the selected setting.
+        """
+        from qutebrowser.malgarin.pages.router import search_help
+
+        if self._tabs.is_shutting_down:
+            raise cmdutils.CommandError('This window is closing.')
+        if self._modes.mode != KeyMode.normal:
+            self._modes.mode_leave()
+        search_help(self._tabs, query.strip())
 
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])

@@ -12,10 +12,11 @@ from qutebrowser.qt.widgets import QMenu
 
 from qutebrowser.api import cmdutils
 from qutebrowser.completion.models import listcategory
-from qutebrowser.malgarin.commands.models import PickerModel, TabResult, tab_address
+from qutebrowser.malgarin.commands.models import PickerModel, TabResult
 from qutebrowser.malgarin.commands.tabs import tab_metadata
 from qutebrowser.malgarin.sidebar.labels import tab_logo
 from qutebrowser.malgarin.splits import SplitController
+from qutebrowser.malgarin.tabs import tab_address
 from qutebrowser.utils import message, objreg
 
 

@@ -15,11 +15,12 @@ from typing import Optional, Union, cast
 from collections.abc import Iterable
 
 from qutebrowser.qt import machinery
-from qutebrowser.qt.core import QUrl, QUrlQuery
+from qutebrowser.qt.core import QUrl
 from qutebrowser.qt.network import QHostInfo, QHostAddress, QNetworkProxy
 
 from qutebrowser.api import cmdutils
 from qutebrowser.config import config
+from qutebrowser.malgarin import links
 from qutebrowser.utils import log, qtutils, message, utils
 from qutebrowser.browser.network import pac
 
@@ -686,32 +687,5 @@ def widened_hostnames(hostname: str) -> Iterable[str]:
 
 
 def get_url_yank_text(url: QUrl, *, pretty: bool) -> str:
-    """Get the text that should be yanked for the given URL."""
-    flags = FormatOption.REMOVE_PASSWORD
-    if url.scheme() == 'mailto':
-        flags |= FormatOption.REMOVE_SCHEME
-    if pretty:
-        flags |= FormatOption.DECODE_RESERVED
-    else:
-        flags |= FormatOption.ENCODED
-
-    if not url.hasQuery() or not config.cache['malgarin.clean_links']:
-        return url.toString(flags)
-    ignored = config.val.url.yank_ignored_parameters
-    if not ignored:
-        return url.toString(flags)
-
-    url_query = QUrlQuery()
-    url_query_str = url.query()
-    if '&' not in url_query_str and ';' in url_query_str:
-        url_query.setQueryDelimiters('=', ';')
-    url_query.setQuery(url_query_str)
-    changed = False
-    for key, _ in url_query.queryItems():
-        if key in ignored:
-            url_query.removeQueryItem(key)
-            changed = True
-    if changed:
-        url = QUrl(url)
-        url.setQuery(url_query)
-    return url.toString(flags)
+    """Use the same clipboard policy for yanks, hints, prompts and menus."""
+    return links.text(url, pretty=pretty)

@@ -90,7 +90,7 @@ def exercise():
         if phase == 'copy':
             assert config.val.malgarin.find_keep_open
             assert config.key_instance.get_command(KeySequence.parse('<Ctrl+Alt+y>'), 'normal') == 'malgarin-layout'
-            assert config.key_instance.get_command(KeySequence.parse('<Ctrl+Alt+h>'), 'normal') == 'help -t'
+            assert config.key_instance.get_command(KeySequence.parse('<Ctrl+Alt+h>'), 'normal') == 'malgarin-help'
             assert config.val.malgarin.sleep_minutes == 60
             click('import-open')
             config.instance.set_obj('malgarin.sleep_minutes', 15, save_yaml=True)

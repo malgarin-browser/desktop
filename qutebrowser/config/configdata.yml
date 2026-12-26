@@ -2460,7 +2460,7 @@ malgarin.tab_layout:
       - url: Show the address below the title.
       - icon: Show only the icon when available.
   default: title
-  desc: Contents of ordinary Sidebar rows. Click the selected tab to edit its address.
+  desc: What unpinned tabs show in the sidebar and Cove, the top bar. Click the selected tab to edit its address.
 
 malgarin.veto_custom:
   type: Bool
@@ -3107,7 +3107,11 @@ url.yank_ignored_parameters:
     - utm_term
     - utm_content
     - utm_name
-  desc: URL parameters to strip when yanking a URL.
+  desc: >-
+    Set an explicit list of parameters to remove when copying web links.
+    An empty list removes nothing. When unset, Malgarin removes common tracking
+    tags such as `utm_*` and `fbclid` but keeps `ref`. Recognized signed and
+    sign-in links keep their full query. See `malgarin.clean_links`.
 
 ## window
 
@@ -4169,7 +4173,7 @@ bindings.default:
       <Ctrl-Shift-B>: malgarin-layout
       <Ctrl-,>: open -t qute://settings/
       <Ctrl-Shift-K>: open -t qute://bindings/
-      <F1>: help -t
+      <F1>: malgarin-help
       ",a": sounding-tabs
       ",fr": cmd-set-text -s :space-rename
       ",fm": cmd-set-text -s :space-move

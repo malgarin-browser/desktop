@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from qutebrowser.qt.core import QPoint, QRect
 
 from qutebrowser.malgarin.spaces import Space
+from .geometry import FILED_INSET
 from .grid import PinRows
 
 
@@ -18,6 +19,10 @@ class Drop:
     rect: QRect
     after: bool = False
     new_row: bool = False
+
+    @property
+    def row_pitch(self):
+        return self.rect.height() + (2 * FILED_INSET if self.group else 0)
 
 
 def empty_shelf(strip, tab):
@@ -70,6 +75,8 @@ def drop_slot(strip, tab, source, pos, previewed):
         return Drop(hit, hit, 'dwell' if dwell else 'folder', strip.header_rect(hit))
     if marked:
         return None  # A batch can be filed, never accidentally reordered.
+    if hit < 0 and tab.data.pinned:
+        hit = strip.bands.filing_row(pos, strip.rail.drawn)
     if hit < 0:
         shelf = empty_shelf(strip, tab)
         return Drop(-1, None, 'shelf', shelf) if shelf.contains(pos) else None
@@ -77,16 +84,14 @@ def drop_slot(strip, tab, source, pos, previewed):
     if neighbor.pending_removal or tab.data.pinned != neighbor.data.pinned:
         return None
     group = spaces.group(neighbor)
-    origin = spaces.group(tab)
-    if origin is not None and group is not None and origin is not group:
-        return None  # Crossing between folders requires an explicit heading drop.
     if marker is not None:
         after = pos.y() > strip.tab_rect(hit).center().y()
         return Drop(hit, None, 'tile', marker, after, new_row=True)
     row = strip.tab_rect(hit)
     center = row.center()
     delta = pos.x() - center.x() if tile else pos.y() - center.y()
-    after = delta > 0 or (delta == 0 and hit > source)
+    # A filed pin's lower half inserts after it; its center belongs to the upper half.
+    after = delta > 0 or (delta == 0 and group is None and hit > source)
     return Drop(hit, group, 'tile' if tile else 'row', row, after)
 
 
@@ -126,7 +131,7 @@ def _tile_preview(strip, source, slot):
 def _row_preview(strip, source, slot):
     """Slide only rows which can enter the body during this step of a drag."""
     row = slot.rect
-    pitch = row.height() + (4 if slot.group else 0)
+    pitch = slot.row_pitch
     start = strip.tab_rect(source).top()
     end = row.top()
     if start != end:
@@ -163,14 +168,14 @@ def preview(strip, tab, source, slot):
         x = cell.right() + half if slot.after else cell.left() - half
         x = max(3, min(x, strip.pin_rect().width() - 4))
         return 'edge', QRect(x - 3, cell.center().y() - 12, 7, 25), {}
-    y = cell.bottom() + 2 if slot.after else cell.top() - 2
+    y = cell.bottom() + FILED_INSET if slot.after else cell.top() - FILED_INSET
     return 'row', QRect(cell.left(), y - 3, cell.width(), 7), {}
 
 
 def filing_seam(strip, slot):
     """A full extra row must fit above the fixed footer."""
-    pitch = slot.rect.height() + 4
-    seam = slot.rect.top() - 2 + (pitch if slot.after else 0)
+    pitch = slot.row_pitch
+    seam = slot.rect.top() - FILED_INSET + (pitch if slot.after else 0)
     body = strip.body_rect()
     if body.top() <= seam and seam + pitch <= body.bottom() + 1:
         return seam, pitch, body.bottom()
@@ -187,16 +192,19 @@ def commit(strip, tab, slot):
     neighbor = None if heading else tabs.widget(slot.target)
     if neighbor is tab and not slot.new_row:
         return False
+    source = tabs.indexOf(tab)
+    origin = spaces.group(tab)
+    if slot.mark == 'row' and slot.group is origin and slot.after != (source < slot.target):
+        # Returning to the same visual gap must not move hidden pages or replace Undo.
+        if abs(strip._cells[source].top() - strip._cells[slot.target].top()) == slot.row_pitch:
+            return False
     if tab.data.pinned:
-        # PinRows counts visible slots, not the number of native pages moving.
-        rows = strip.bands.loose.drop_rows((tabs.indexOf(tab),), -1 if heading else slot.target,
-                                          slot.after, slot.new_row)
+        rows = None
+        if origin is None or slot.group is None:
+            # PinRows counts visible slots, not the number of native pages moving.
+            rows = strip.bands.loose.drop_rows((source,), -1 if heading else slot.target,
+                                              slot.after, slot.new_row)
         if neighbor is tab and rows is None:
             return False
         return spaces.drop(tab, slot.group, neighbor=neighbor, after=slot.after, rows=rows)
-    source = tabs.indexOf(tab)
-    if slot.after != (source < slot.target):
-        # A drop in the original visual gap must not jump over hidden pages.
-        if abs(strip._cells[source].top() - strip._cells[slot.target].top()) == strip.bands.pitch:
-            return False
     return spaces.reorder(tab, neighbor, slot.after)

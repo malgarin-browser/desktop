@@ -3,6 +3,7 @@
 """Exercise the real Settings delegates, sheets and native profile across launches."""
 
 import os
+from pathlib import Path
 from time import monotonic
 
 from qutebrowser.browser import qutescheme
@@ -68,6 +69,14 @@ def hit(page, name, action):
     click(view.viewport(), point + view.visualRect(index).topLeft())
 
 
+def choose(label):
+    menu = until(QApplication.activePopupWidget)
+    assert QTest.qWaitForWindowExposed(menu)
+    action, = (a for a in menu.actions() if a.text() == label and a.isEnabled())
+    QTest.mouseClick(menu.windowHandle(), Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
+    until(lambda: not QApplication.activePopupWidget())
+
+
 def navigate(page):
     from qutebrowser.malgarin.pages.settings.index import options
 
@@ -115,10 +124,7 @@ def navigate(page):
     assert not page.searching
     click(page.nav['Search'])
     hit(page, 'search.ignore_case', 'edit')
-    menu = until(QApplication.activePopupWidget)
-    action = next(a for a in menu.actions() if a.text() == 'Ignore case')
-    QTest.mouseClick(menu.windowHandle(), Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
-    until(lambda: not QApplication.activePopupWidget())
+    choose('Ignore case')
     assert config.val.search.ignore_case.name == 'always'
     run('set -t tabs.show switching')
     print('Settings: nine sections, keyboard and contextual help')
@@ -131,6 +137,60 @@ def open_window(private):
     return surface(window)
 
 
+def tab_appearance(page, controls):
+    item = controls['malgarin.tab_layout']
+    assert page.inactive(item) and not page.can_reset(item)  # Native bar.
+    run('set -t tabs.show never')
+    hit(page, 'malgarin.tab_bar', 'top')
+    assert page.inactive(item)  # Hidden bar.
+    hit(page, 'tabs.show', 'edit')
+    choose('Auto-hide')
+    assert not page.inactive(item)
+    hit(page, 'tabs.show', 'edit')
+    choose('Always visible')
+    bar = win._tab_area.cove
+    until(bar.isVisible)
+    for name in ('tabs.position', 'tabs.width'):
+        assert page.inactive(controls[name]) and not page.can_reset(controls[name])
+
+    tab = tabs.currentWidget()
+    button = until(lambda: bar._buttons.get((tab, False)))
+
+    def capture(name):
+        if folder := os.getenv('QUTE_PHASE2_CAPTURE'):
+            win.grab().save(str(Path(folder) / f'cove-{name}.png'))
+
+    hit(page, item.key, 'edit')
+    choose('Icon, title and URL')
+    until(lambda: button.detail == tab.url().toDisplayString())
+    assert button.show_icon and button.label == button.title and tabs.y() == bar.height()
+    tall = bar.height()
+    capture('url')
+    hit(page, item.key, 'row')
+    choose('Icon and title')
+    until(lambda: not button.detail and bar.height() < tall)
+    assert button.show_icon and not bar.icons_only and tabs.y() == bar.height()
+    capture('title')
+    hit(page, item.key, 'edit')
+    choose('Icon only')
+    assert bar.icons_only and button.show_icon
+    capture('icon')
+
+    # Hiding favicons falls back to titles without losing the chosen layout.
+    for label in ('Pinned tabs only', 'Never'):
+        hit(page, 'tabs.favicons.show', 'edit')
+        choose(label)
+        until(lambda: not button.show_icon)
+        assert not bar.icons_only and page.display(item) == 'Title only'
+        assert list(page.choices(item).values()) == ['Title only', 'Title and URL']
+    capture('no-icons')
+    hit(page, 'tabs.favicons.show', 'reset')
+    until(lambda: button.show_icon and bar.icons_only)
+    hit(page, item.key, 'reset')
+    assert not bar.icons_only and page.display(item) == 'Icon and title' and not page.changed_value(item.key)
+    hit(page, 'tabs.show', 'reset')
+
+
 def edits(page):
     from qutebrowser.malgarin.pages.settings.index import options
 
@@ -140,6 +200,7 @@ def edits(page):
     page.activate(layout, 'native')
     assert config.val.malgarin.tab_bar == 'native' and not tabs.tab_bar().presented_elsewhere
     assert page.inactive(controls['tabs.width']) and page.inactive(controls['tabs.position'])
+    tab_appearance(page, controls)
     page.activate(layout, 'sidebar')
     assert tabs.tab_bar().presented_elsewhere
 

@@ -6,7 +6,7 @@ from pathlib import Path
 from time import monotonic
 
 from qutebrowser.qt.core import Qt, QTimer, QUrl
-from qutebrowser.qt.test import QSignalSpy, QTest
+from qutebrowser.qt.test import QTest
 
 import qutebrowser
 from qutebrowser import malgarin
@@ -37,10 +37,10 @@ def js(tab, code):
 
 def check_reference(topic, path):
     tab = tabs.currentWidget()
-    finished = QSignalSpy(tab.load_finished)
+    target = QUrl('qute://help/' + path)
     run('help ' + topic)
-    assert finished.wait(5000) and finished[0][0], topic
-    assert tab.url() == QUrl('qute://help/' + path)
+    # Switching commands in the same manual updates only the fragment.
+    until(lambda: tab.url() == target and tab.load_status() == usertypes.LoadStatus.success, topic)
     assert js(tab, 'document.getElementById(location.hash.slice(1)) !== null'), topic
     assert topic.lstrip(':') in js(tab, 'document.body.innerText')
 
@@ -49,6 +49,7 @@ def exercise():
     objects.qapp.setActiveWindow(host)
     host.resize(1280, 820)
     check_reference(':open', 'commands.html#open')
+    check_reference(':malgarin-help', 'commands.html#malgarin-help')
     check_reference('tabs.show', 'settings.html#tabs.show')
     try:
         qutescheme.data_for_url(QUrl('qute://pastebin-version/'))

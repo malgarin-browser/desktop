@@ -17,6 +17,7 @@ import hypothesis.strategies
 
 from qutebrowser.api import cmdutils
 from qutebrowser.browser.network import pac
+from qutebrowser.malgarin import links
 from qutebrowser.utils import utils, urlutils, usertypes, qtutils
 
 
@@ -792,10 +793,18 @@ class TestParseJavascriptUrl:
     (QUrl('https://example.com/page'), False, 'https://example.com/page'),
     (QUrl('ftp://example.com'), False, 'ftp://example.com'),
     (QUrl('ftp://user:password@example.com'), False, 'ftp://user@example.com'),
-    (QUrl('https://example.com?ref=test'), False, 'https://example.com'),
-    (QUrl('https://example.com?ref=test&example=yes'), False,
-     'https://example.com?example=yes'),
-    (QUrl('https://example.com?ref'), False, 'https://example.com'),
+    (QUrl('https://example.com?ref=test'), False, 'https://example.com?ref=test'),
+    (QUrl('https://example.com?ref=test&UTM_extra=a&fbclid=b'), False,
+     'https://example.com?ref=test'),
+    (QUrl('https://example.com?ref'), False, 'https://example.com?ref'),
+    (QUrl('https://example.com/?utm_id=x&gclid=y#part'), False, 'https://example.com/#part'),
+    (QUrl('https://example.com/?utm_term=x;id=2;utm_term=y;id=3'), False,
+     'https://example.com/?id=2;id=3'),
+    (QUrl('https://example.com/?id=1&utm_source=x&q=a+b%26c%3Dd&flag&empty=&id=2#part'), False,
+     'https://example.com/?id=1&q=a+b%26c%3Dd&flag&empty=&id=2#part'),
+    (QUrl('https://example.com/?utm_source=x&pipe=%7C'), True, 'https://example.com/?pipe=|'),
+    (QUrl('file:///tmp/docs?utm_source=keep'), False, 'file:///tmp/docs?utm_source=keep'),
+    (QUrl('mailto:reader@example.org?utm_id=keep'), False, 'reader@example.org?utm_id=keep'),
     (QUrl('https://example.com?example'), False, 'https://example.com?example'),
     (QUrl('mailto:email@example.com'), False, 'email@example.com'),
     (QUrl('mailto:email@example.com?subject=Hello'), False,
@@ -804,7 +813,53 @@ class TestParseJavascriptUrl:
     (QUrl('https://example.com/?pipe=%7C'), True, 'https://example.com/?pipe=|'),
 ])
 def test_get_url_yank_text(url, pretty, expected):
+    original = url.toEncoded()
     assert urlutils.get_url_yank_text(url, pretty=pretty) == expected
+    assert url.toEncoded() == original
+
+
+@pytest.mark.parametrize('field', [
+    'X-Amz-Signature', 'X-Goog-Credential', 'sig', 'hmac', 'access_token',
+    'token', 'auth', 'code', 'Signature', 'oauth_signature', 'state',
+])
+def test_signed_yank_keeps_entire_query(field, config_stub):
+    address = f'https://example.org/?utm_id=track&{field}=abc%2F123&gclid=click'
+    url = QUrl(address)
+    assert urlutils.get_url_yank_text(url, pretty=False) == address
+    config_stub.val.url.yank_ignored_parameters = ['utm_id', field]
+    assert urlutils.get_url_yank_text(url, pretty=False) == address
+    assert not links.has_original(url)
+
+
+def test_yank_respects_oauth_fragment():
+    address = 'https://example.org/?fbclid=x#access_token=private'
+    assert urlutils.get_url_yank_text(QUrl(address), pretty=False) == address
+
+
+@pytest.mark.parametrize('clean', [True, False])
+def test_web_copy_always_removes_userinfo(config_stub, clean):
+    config_stub.val.malgarin.clean_links = clean
+    url = QUrl('https://reader:private@example.org:8443/?utm_id=x#part')
+    expected = 'https://example.org:8443/?utm_id=x#part'
+    assert urlutils.get_url_yank_text(url, pretty=False) == expected
+    assert urlutils.get_url_yank_text(url, pretty=True) == expected
+    assert links.text(url, original=True) == expected
+    assert url.userInfo() == 'reader:private'
+
+
+def test_yank_custom_parameters_replace_builtins(config_stub):
+    option = 'url.yank_ignored_parameters'
+    url = QUrl('https://example.org/?utm_id=x&ref=one&ref=two')
+    config_stub.set_obj(option, ['ref'])
+    assert urlutils.get_url_yank_text(url, pretty=False) == 'https://example.org/?utm_id=x'
+    config_stub.val.malgarin.clean_links = False
+    assert urlutils.get_url_yank_text(url, pretty=False) == url.toString()
+    assert config_stub.get_obj(option) == ['ref']
+    config_stub.val.malgarin.clean_links = True
+    config_stub.set_obj(option, [])
+    assert urlutils.get_url_yank_text(url, pretty=False) == url.toString()
+    config_stub.unset(option)
+    assert urlutils.get_url_yank_text(url, pretty=False) == 'https://example.org/?ref=one&ref=two'
 
 
 class TestWiden:

@@ -892,9 +892,8 @@ class TabbedBrowser(QWidget):
         except TabDeletedError:
             # We can get signals for tabs we already deleted...
             return
-        log.webview.debug("Changing title for idx {} to '{}'".format(
-            idx, text))
         self.widget.set_page_title(idx, text)
+        log.webview.debug("Changing title for idx %s to '%s'", idx, self.widget.page_title(idx))
         if idx == self.widget.currentIndex():
             self._update_window_title()
 

@@ -3,7 +3,7 @@
 """Search, navigation and saved-page actions shared by History and Bookmarks."""
 from functools import partial
 
-from qutebrowser.malgarin.cove import links
+from qutebrowser.malgarin import links
 from qutebrowser.qt.core import Qt, QTimer, QUrl
 from qutebrowser.qt.widgets import QAbstractButton, QApplication
 from qutebrowser.utils import message, objreg

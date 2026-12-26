@@ -7,11 +7,11 @@ from qutebrowser.qt.core import QUrl
 
 from qutebrowser.api import cmdutils
 from qutebrowser.completion.models import listcategory
-from qutebrowser.malgarin.closed import tab_title
 from qutebrowser.malgarin.sidebar import labels
+from qutebrowser.malgarin.tabs import tab_address, tab_title, tab_url
 from qutebrowser.utils import objreg
 
-from .models import PickerModel, TabResult, tab_address, tab_location
+from .models import PickerModel, TabResult, tab_location
 
 
 def _browser(win_id):
@@ -39,7 +39,7 @@ def compatible_browser(origin, win_id):
 
 def tab_metadata(tabs, index, tab):
     """Read a parked page's saved address without selecting it or waking its renderer."""
-    url = labels.tab_url(tab)
+    url = tab_url(tab)
     return url, tab_title(tabs.page_title(index), url)
 
 

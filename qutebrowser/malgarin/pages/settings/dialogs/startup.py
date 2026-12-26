@@ -10,7 +10,7 @@ from qutebrowser.qt.widgets import (
 )
 
 from qutebrowser.malgarin.icons import glyph as icon
-from qutebrowser.malgarin.sidebar.labels import tab_url
+from qutebrowser.malgarin.tabs import tab_url
 
 from ...addresses import safe_url
 from ...shared.widgets import Sheet

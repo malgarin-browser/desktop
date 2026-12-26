@@ -360,6 +360,7 @@ def test_malgarin_tab_identity(run_malgarin):
     """Move genuine WebEngine histories, then undo mixed groups via the visible notice."""
     probe = Path(__file__).resolve().parent / 'data' / 'tab_identity_probe.py'
     report = run_malgarin('about:blank', f':config-source "{probe}"')
+    assert 'Metadata: titles, tooltips and addresses redacted without changing saved history' in report
     assert 'Transfer: history, focus, Space, mute, pin, zoom, copy and detach' in report
     assert 'Parked: deferred and discarded, no loads until selection' in report
     assert 'Rollback: empty, missing, same window, close veto and private boundary' in report
@@ -730,6 +731,33 @@ def test_malgarin_sidebar(run_malgarin, scale):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_sidebar_scroll(run_malgarin):
+    """Keep the same painted Space or tab under the fixed title across real edits."""
+    probe = Path(__file__).resolve().parent / 'data' / 'sidebar_scroll_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', '--set', 'tabs.width', '265',
+                          '--set', 'malgarin.animations', 'enabled', 'about:blank', f':config-source "{probe}"')
+    assert 'Sidebar: anchored edits, folds, focus, filing and undo' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+@pytest.mark.parametrize('scale,side', [('1', 'left'), ('2', 'right')])
+def test_malgarin_sidebar_transitions(run_malgarin, scale, side):
+    """Track rendered icons independently of the live tab targets."""
+    probe = Path(__file__).resolve().parent / 'data' / 'sidebar_transitions_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', '--set', 'tabs.position', side,
+                          '--set', 'tabs.width', '134', '--set', 'tabs.favicons.show', 'always',
+                          '--set', 'malgarin.animations', 'reduced', 'about:blank',
+                          f':config-source "{probe}"', extra_env={'QT_SCALE_FACTOR': scale})
+    assert 'Sidebar motion: wrap, reversal, fold, pin, undo, close and interruption' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_sidebar_width(short_tmpdir, run_malgarin):
     """Restart between drags. A changed base width supersedes the saved pixels."""
     probe = Path(__file__).resolve().parent / 'data' / 'sidebar_width_probe.py'
@@ -790,6 +818,19 @@ def test_malgarin_cove(run_malgarin):
     assert 'Cove: scoped count, Space hierarchy, mute, duplicate and close' in report
     assert 'Cove: reorder, drag cancellation, preview dismissal and private isolation' in report
     assert 'Cove: scroll clearance, fullscreen, compact Alt and top edge' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_clear_tabs(run_malgarin):
+    """Clear counts native tabs, including split partners without their own row."""
+    probe = Path(__file__).resolve().parent / 'data' / 'clear_tabs_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', '--set', 'tabs.width', '220',
+                          '--set', 'malgarin.animations', 'reduced', '--set', 'malgarin.protect_pinned', 'false',
+                          'about:blank', f':config-source "{probe}"')
+    assert 'Clear: active, mixed and background splits, cancellation and protected pins' in report
 
 
 @pytest.mark.linux
@@ -881,6 +922,18 @@ def test_malgarin_space_controls(run_malgarin):
     assert 'Spaces: nested edit, appearance, branch undo and collision' in report
     assert 'Spaces: focused drag, cancel, fold recovery, scope and scroll' in report
     assert 'Spaces: durable rows and styles, transient scope and folds' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_space_placement(run_malgarin):
+    """Move pins between Spaces by row, preserving the active tab and coupled splits."""
+    probe = Path(__file__).resolve().parent / 'data' / 'space_placement_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', '--set', 'tabs.width', '265',
+                          '--set', 'malgarin.animations', 'enabled', 'about:blank', f':config-source "{probe}"')
+    assert 'Spaces: cross-folder gaps, split placement, spring-open, cancel and undo' in report
 
 
 @pytest.mark.linux

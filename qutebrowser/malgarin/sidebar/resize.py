@@ -76,7 +76,7 @@ class RailResize(QWidget):
 
     def preview_width(self, width):
         self._snap.stop()
-        self._set_width(width)
+        self._set_width(width, reflow=False)
         self.strip.area._edge.preview_sidebar(True)
 
     def restore_width(self):
@@ -121,8 +121,10 @@ class RailResize(QWidget):
             self._saved = _saved_width(base)
             self._restore()
 
-    def _set_width(self, width):
+    def _set_width(self, width, *, reflow=True):
         if self._preview != width:
+            if reflow:
+                self.strip.transitions.reflow(width)
             self._preview = width
             self.resized.emit()
 

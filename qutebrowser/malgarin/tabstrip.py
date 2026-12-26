@@ -11,11 +11,13 @@ from qutebrowser.malgarin import spacemenu
 from qutebrowser.malgarin.batch import BatchStrip
 from qutebrowser.malgarin.sidebar import cards, painting, selection
 from qutebrowser.malgarin.sidebar.drag import RailDrag
-from qutebrowser.malgarin.sidebar.focus import FolderFocus
+from qutebrowser.malgarin.sidebar.focus import FolderFocus, RailBookmark
 from qutebrowser.malgarin.sidebar.geometry import Bands
 from qutebrowser.malgarin.sidebar.hover import RailHover
+from qutebrowser.malgarin.sidebar.labels import tint
 from qutebrowser.malgarin.sidebar.resize import RailResize
 from qutebrowser.malgarin.sidebar.sections import StationControls
+from qutebrowser.malgarin.sidebar.transitions import RailTransitions
 from qutebrowser.malgarin.sidebar.viewport import RailKeys, RailViewport
 from qutebrowser.malgarin.sound import SoundSources
 from qutebrowser.malgarin.spaces import Space, Spaces
@@ -34,9 +36,10 @@ class TabStrip(QAbstractScrollArea):
         self.profile = self.bands = None
         self.right = self.alt = False
         self.follow_current = True
+        self._folder_anchor = None
         self._pins = []
         self._card_ends = {}
-        self.page = self.ordinary_count = 0
+        self.page = 0
         self.pages = self.capacity = self.columns = 1
         self._click = None
         self._tabs = browser.widget
@@ -70,6 +73,7 @@ class TabStrip(QAbstractScrollArea):
         self.drag = RailDrag(self)
         self.hover = RailHover(self)
         self.rail = RailViewport(self)
+        self.spaces.edit_started.connect(self.remember_folder_place)
         self.sound = SoundSources(self)
         self.batch = BatchStrip(self)
         self.folder_focus = FolderFocus(self)
@@ -79,6 +83,7 @@ class TabStrip(QAbstractScrollArea):
         self.stations = StationControls(self)
         self.rail_keys = RailKeys(self)
         selection.install(self)
+        self.transitions = RailTransitions(self)
         profile.interface_changed.connect(self.reflow)
         self.reflow()
 
@@ -139,11 +144,13 @@ class TabStrip(QAbstractScrollArea):
         return self.spaces.section_collapsed and self.spaces.focus_root is None
 
     def toggle_section(self):
-        focused = self.spaces.focus_root is not None
         self.follow_current = False
         self.spaces.toggle_section()
-        if not focused:
-            self.rail.spring.jump(0)
+
+    def remember_folder_place(self):
+        self.rail.spring.cancel_edge()
+        if self.bands and self.rail.offset:
+            self._folder_anchor = RailBookmark(self)
 
     def scroll_to_space(self, space):
         if space is None and self.spaces.focus_root is not None:
@@ -213,6 +220,7 @@ class TabStrip(QAbstractScrollArea):
         """Invalidate hits on native changes, but preserve intentional spring-open."""
         if self.profile is None or self.spaces._filing:
             return
+        anchor, self._folder_anchor = self._folder_anchor, None
         if dragging:
             self.clear_hover()
         else:
@@ -221,15 +229,19 @@ class TabStrip(QAbstractScrollArea):
             self._cells, self._headers = {}, {}
             self.bands = None
             return
-        pins, ordinary, groups = self.spaces.projection(preview=self.drag.previewed)
+        if anchor is not None:
+            # Native pin moves can emit currentChanged without a new selection.
+            self.follow_current = False
+        pins, ordinary, groups, unpinned = self.spaces.projection(preview=self.drag.previewed)
         self._pins = pins
-        self.ordinary_count = len(ordinary)
+        current = self._tabs.currentWidget()
+        self.stations.tabs.clear.setEnabled(unpinned > int(current is not None and not current.data.pinned))
         bands = self.bands = Bands(self, pins, ordinary, list(groups))
         self._cells, self._headers = bands.cells, bands.headers
         self._card_ends = bands.card_ends
         self.page, self.pages = bands.page, bands.pages
         self.capacity, self.columns = bands.capacity, bands.columns
-        self.rail.place(bands)
+        self.rail.place(bands, anchor)
         self.place_footer()
         self.grip.place()
         if self.follow_current:
@@ -287,6 +299,16 @@ class TabStrip(QAbstractScrollArea):
                         painting.draw_header(painter, self, item, rect.translated(-offset))
                 else:
                     self._draw_row(painter, item, rect.translated(-offset))
+            focus = self.spaces.focus_root
+            if focus is not None and len(self._headers) == 1 and not self.spaces.summary(focus).count:
+                # Caption only: don't add a scroll band or a tab hit target.
+                hint = QRect(22, self._card_ends[focus] + 4, max(0, body.width() - 44), 22)
+                if region.intersects(hint):
+                    painter.setPen(tint(self.profile.ink.text, .78))
+                    text = painter.fontMetrics().elidedText('No pins in this folder', Qt.TextElideMode.ElideRight,
+                                                            hint.width())
+                    painter.drawText(hint.translated(-offset), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                                     text)
             if self.rail.offset < self.rail.bar.maximum():
                 bottom = body.bottom() + 1
                 fade = QLinearGradient(0, bottom - 16, 0, bottom)

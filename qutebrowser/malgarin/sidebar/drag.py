@@ -28,7 +28,7 @@ class RailDrag(QObject):
         super().__init__(strip)
         self.strip = strip
         self._view = strip.viewport()
-        self.active = False
+        self.active = self.landing = False
         self.previewed = set()
         self.lifted = None
         self._tab = self._chip = self._slot = self._candidate = None
@@ -132,8 +132,9 @@ class RailDrag(QObject):
             strip.follow_current = False
             strip.page = self._start_page
         if self.previewed:
+            strip.transitions.cancel()
             self.previewed.clear()
-            strip.reflow(dragging=True)
+            self._reflow_preview()
         elif not committed and strip.bands and strip.bands.page != strip.page:
             strip.reflow(dragging=True)
         if not committed:
@@ -184,10 +185,15 @@ class RailDrag(QObject):
         gap = self._gap
         if gap.slot is not None and self.strip.body_rect().contains(pos) and pos.y() >= gap.seam:
             if pos.y() < gap.seam + gap.depth:
-                row = gap.slot.rect
-                return gap.slot if row.left() <= pos.x() <= row.right() else None
-            pos = pos - QPoint(0, gap.depth)
+                # Resolve the live row on release, not the index cached by the preview.
+                pos = QPoint(pos.x(), gap.seam - int(gap.slot.after))
+            else:
+                pos = pos - QPoint(0, gap.depth)
         return drag_layout.drop_slot(self.strip, self._tab, source, pos, self.previewed)
+
+    def _reflow_preview(self):
+        self.strip.remember_folder_place()
+        self.strip.reflow(dragging=True)
 
     def _place(self, source):
         strip = self.strip
@@ -198,9 +204,10 @@ class RailDrag(QObject):
             group = slot.group if slot else None
             keep = self.previewed.intersection(group.ancestors()) if group else set()
             if keep != self.previewed:
+                strip.transitions.cancel()
                 self.previewed = keep
                 self._gap.close_gap()
-                strip.reflow(dragging=True)
+                self._reflow_preview()
                 slot = self._slot_at(source, self._pos)
         candidate = None
         if slot is not None and slot.mark == 'dwell':
@@ -228,6 +235,7 @@ class RailDrag(QObject):
                 seam = drag_layout.filing_seam(self.strip, slot)
                 if seam is not None:
                     # The snapshot must not contain the previous drop guide.
+                    self.strip.transitions.cancel()
                     self._slide.stop()
                     self._advance(1.)
                     self._gap.open(slot, *seam, self.strip.profile.motion.enabled)
@@ -285,8 +293,9 @@ class RailDrag(QObject):
         self._arm(None)
         if isinstance(candidate, Space):
             if candidate.folded and self.strip._at(self._pos) is candidate:
+                self.strip.transitions.begin('folder', candidate)
                 self.previewed.add(candidate)
-                self.strip.reflow(dragging=True)
+                self._reflow_preview()
         elif candidate == self.strip.pager_step(self._pos):
             self.strip.turn_page(candidate)
         self._place(source)
@@ -311,11 +320,15 @@ class RailDrag(QObject):
         opened = [node for node in slot.group.ancestors() if node in self.previewed] if slot.group else ()
         # End the gesture before native tabMoved / Spaces.changed cause a reflow.
         self.cancel(committed=True)
+        # The chip lands from the pointer. Don't also fly from the old slot.
+        self.landing = animate
         try:
             changed = drag_layout.commit(strip, tab, slot)
         except cmdutils.CommandError as exc:
             message.error(str(exc))
             return True
+        finally:
+            self.landing = False
         if changed and opened:
             strip.spaces.accept_preview(opened)
         if slot.mark == 'tile' and strip.pages > 1:

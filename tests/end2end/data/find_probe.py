@@ -175,6 +175,14 @@ def acceptance(tab, root):
     match(1, 1)
     assert not cmd.isVisible() and tab.search.search_displayed
 
+    # The closed lens leaves the count beside the address, not midway across the dock.
+    run('set -t statusbar.show always')
+    status = window.status
+    until(lambda: status.search_match.isVisible() and status.url.isVisible(), 'No docked match')
+    gap = status.url.x() - status.search_match.geometry().right() - 1
+    assert 0 <= gap < status.fontMetrics().height(), gap
+    run('set -t statusbar.show in-mode')
+
     enter('/', 'river')
     run('set -t search.incremental true')
     current = match(3)

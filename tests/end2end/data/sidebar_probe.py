@@ -4,15 +4,17 @@
 
 import os
 import sys
+from pathlib import Path
 from time import monotonic
+from unittest.mock import patch
 
 from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.mainwindow.mainwindow import MainWindow
 from qutebrowser.malgarin.sidebar import painting
 from qutebrowser.malgarin.tabstrip import TabStrip
 from qutebrowser.misc import objects, quitter, sessions
-from qutebrowser.qt.core import QPoint, QPointF, Qt, QTimer, QUrl
-from qutebrowser.qt.gui import QWheelEvent
+from qutebrowser.qt.core import QPoint, QPointF, QRect, Qt, QTimer, QUrl
+from qutebrowser.qt.gui import QPainter, QWheelEvent
 from qutebrowser.qt.test import QTest
 from qutebrowser.qt.webenginewidgets import QWebEngineView
 from qutebrowser.qt.widgets import QLineEdit
@@ -115,6 +117,60 @@ def edges(current, pins):
             assert strip.page == 0 and rect(pins[0]).isValid()
 
 
+def body_labels(*, capture=False):
+    """Record the actual clipped text while Qt renders the viewport."""
+    labels = {}
+    draw = QPainter.drawText
+
+    def trace(painter, *args):
+        if painter.device() is view and len(args) == 3 and isinstance(args[0], QRect):
+            center = painter.boundingRect(*args).center()
+            if strip.body_rect().contains(center) and painter.clipRegion().contains(center):
+                labels[args[2]] = center
+        return draw(painter, *args)
+
+    with patch.object(QPainter, 'drawText', trace):
+        frame = view.grab()
+    if capture and (folder := os.environ.get('QUTE_PHASE2_CAPTURE')):
+        frame.save(str(Path(folder) / f'empty-{view.width()}-{view.devicePixelRatioF():g}.png'))
+    return labels
+
+
+def empty_focus(current, pin):
+    hint = 'No pins in this folder'
+    width = view.width()
+    order = list(browser.widgets())
+    run('set -t tabs.width 244')
+    until(lambda: view.width() == 244)
+    run('space-create Cabinet/Inbox')
+    run('space-toggle Cabinet/Inbox')
+    run('space-focus Cabinet')
+    labels = body_labels()
+    assert 'Inbox' in labels and hint not in labels  # A folded child is still a heading.
+    run('space-focus Cabinet/Inbox')
+    inbox = strip.spaces.find('Cabinet/Inbox')
+    point = body_labels(capture=True)[hint]
+    assert point.y() > strip.header_rect(inbox).bottom() and strip._at(point) == -1
+    for button in (left, Qt.MouseButton.MiddleButton):
+        QTest.mouseClick(window.windowHandle(), button, pos=view.mapTo(window, point))
+    assert tabs.currentWidget() is current and list(browser.widgets()) == order
+
+    strip.spaces.file([pin], inbox)
+    until(strip.transitions.isHidden)
+    assert rect(pin).isValid() and hint not in body_labels()
+    strip.spaces.undo()
+    until(strip.transitions.isHidden)
+    assert hint in body_labels()
+    run('set -t tabs.width 110')
+    until(lambda: view.width() == 110)
+    assert any(text.startswith('No ') and text.endswith('…') for text in body_labels(capture=True))
+    run(f'set -t tabs.width {width}')
+    until(lambda: view.width() == width)
+    QTest.keyClick(window.windowHandle(), Qt.Key.Key_Escape)
+    assert strip.spaces.focus_root is None and hint not in body_labels()
+    run('space-delete Cabinet/Inbox')
+
+
 def exercise():
     objects.qapp.setActiveWindow(window)
     window.resize(900, 700)
@@ -155,9 +211,12 @@ def exercise():
     assert peek.isHidden()
     run('set -t tabs.tooltips true')
     strip.spaces.create('Cabinet')
+    empty_focus(current, hidden)
     folder = strip.spaces.find('Cabinet')
     strip.spaces.file([hidden, long], folder)
     strip.spaces.toggle(folder)
+    # Measure the hover alone, not the fold's queued capture of the new rows.
+    until(strip.transitions.isHidden)
     badge = painting.folder_peek_rect(strip, folder, strip.header_rect(folder))
     peek = caption(strip, badge.center())
     assert peek.accessibleName() == 'Cabinet' and 'secret' not in peek.accessibleDescription()

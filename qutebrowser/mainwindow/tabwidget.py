@@ -20,7 +20,7 @@ from qutebrowser.utils import qtutils, objreg, utils, usertypes, log
 from qutebrowser.config import config, stylesheet
 from qutebrowser.misc import objects, debugcachestats
 from qutebrowser.browser import browsertab
-from qutebrowser.malgarin import tabicons
+from qutebrowser.malgarin import tabicons, tabs
 
 
 class TabWidget(QTabWidget):
@@ -107,6 +107,10 @@ class TabWidget(QTabWidget):
 
     def set_page_title(self, idx, title):
         """Set the tab title user data."""
+        # Filter before Qt caches labels, tooltips and accessible text.
+        # An empty title is the pending-page sentinel, not an untitled tab.
+        if '@' in title or title.lstrip().startswith(('data:', 'javascript:')):
+            title = tabs.tab_title(title, tabs.tab_url(self.widget(idx)))
         tabbar = self.tab_bar()
 
         if config.cache['tabs.tooltips']:
@@ -205,7 +209,7 @@ class TabWidget(QTabWidget):
             fields['protocol'] = ''
         else:
             fields['host'] = url.host()
-            fields['current_url'] = url.toDisplayString()
+            fields['current_url'] = tabs.tab_address(url)
             fields['protocol'] = url.scheme()
 
         y = tab.scroller.pos_perc()[1]

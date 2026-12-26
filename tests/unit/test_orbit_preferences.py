@@ -216,8 +216,8 @@ def test_renamed_shortcuts_and_native_unbindings(config_stub, key_config_stub):
     }})}}
     assert preferences.apply(native, legacy, []) == (0, 6)
     assert config_stub.get_obj('bindings.commands') == {'normal': {
-        '<Ctrl+Alt+h>': 'help -t', '<Ctrl+Alt+t>': 'malgarin-new-tab',
-        '<Ctrl+Alt+k>': 'malgarin --quickmarks --tab', '<Ctrl+Alt+l>': 'help -t',
+        '<Ctrl+Alt+h>': 'malgarin-help', '<Ctrl+Alt+t>': 'malgarin-new-tab',
+        '<Ctrl+Alt+k>': 'malgarin --quickmarks --tab', '<Ctrl+Alt+l>': 'malgarin-help',
         '<Ctrl+Alt+d>': 'download-toggle', '<Ctrl+Alt+a>': 'open -t qute://tabs/',
     }}
 
@@ -262,5 +262,5 @@ def test_bad_move_metadata_does_not_install_a_shortcut(config_stub, key_config_s
                        '<Ctrl+Alt+h>': ['malgarin-help', '<F1>']}}
     legacy = {'version': 1, 'values': {'malgarin.shortcuts': json.dumps(keys)}}
     assert preferences.apply(None, legacy, []) == (0, 1)
-    assert config_stub.get_obj('bindings.commands') == {'normal': {'<Ctrl+Alt+h>': 'help -t'}}
-    assert key_config_stub.get_command(keyutils.KeySequence.parse('<F1>'), 'normal') == 'help -t'
+    assert config_stub.get_obj('bindings.commands') == {'normal': {'<Ctrl+Alt+h>': 'malgarin-help'}}
+    assert key_config_stub.get_command(keyutils.KeySequence.parse('<F1>'), 'normal') == 'malgarin-help'
