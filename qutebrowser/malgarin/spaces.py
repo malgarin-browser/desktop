@@ -70,6 +70,7 @@ class Spaces(QObject):
     """Store only assignments, marks and the last inverse, never a second tab list."""
 
     layout_changing = pyqtSignal(str, object)
+    edit_started = pyqtSignal()  # User edits only, before native indices can change.
     changed = pyqtSignal()
     marks_changed = pyqtSignal()
     audio_changed = pyqtSignal()
@@ -205,6 +206,7 @@ class Spaces(QObject):
 
     def style_folder(self, space, icon, color):
         if (space.icon, space.color) != (icon, color) and space in self.walk():
+            self.edit_started.emit()
             space.icon, space.color = icon, color
             self.changed.emit()
 
@@ -221,7 +223,9 @@ class Spaces(QObject):
             self._apply({tab: (True, space)})
 
     def create(self, path):
-        self.find(path, create=True)
+        parts = self._parts(path)
+        self.edit_started.emit()
+        self._find(parts, create=True)
         self._summary = None
         self.changed.emit()
 
@@ -253,6 +257,7 @@ class Spaces(QObject):
             self._receipt(None)
         if space is self.focus_root:
             self.leave_focus()
+        self.edit_started.emit()
         self._siblings(space).remove(space)
         if not self._roots:
             self.section_collapsed = False
@@ -283,6 +288,8 @@ class Spaces(QObject):
     def toggle_section(self):
         if self._roots:
             self.layout_changing.emit('folder', None)
+            if self.focus_root is None:
+                self.edit_started.emit()
             self.section_collapsed = self.focus_root is not None or not self.section_collapsed
             self.leave_focus()
             self.changed.emit()
@@ -291,6 +298,7 @@ class Spaces(QObject):
         if space is self.focus_root:
             return
         self.layout_changing.emit('folder', space)
+        self.edit_started.emit()
         temporary = self.focus_root is not None
         if temporary:
             space.focus_fold = not space.folded
@@ -441,6 +449,7 @@ class Spaces(QObject):
         from qutebrowser.malgarin.batch import Positions
 
         self.layout_changing.emit('pins', pages[0] if len(pages) == 1 else None)
+        self.edit_started.emit()
         before = {tab: (tab.data.pinned, self.group(tab)) for tab in pages}
         inverse = filing.Filing(before, {tab: self.splits.group_partner(tab) for tab in before})
         if neighbor is not None:
@@ -458,6 +467,7 @@ class Spaces(QObject):
 
     def accept_preview(self, opened):
         """Only a committed drop may make a drag preview persistent."""
+        self.edit_started.emit()
         receipt = self._last
         receipt.temporary = self.focus_root is not None
         receipt.opened.update(opened)

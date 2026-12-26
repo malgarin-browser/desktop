@@ -134,7 +134,7 @@ class RailDrag(QObject):
         if self.previewed:
             strip.transitions.cancel()
             self.previewed.clear()
-            strip.reflow(dragging=True)
+            self._reflow_preview()
         elif not committed and strip.bands and strip.bands.page != strip.page:
             strip.reflow(dragging=True)
         if not committed:
@@ -191,6 +191,10 @@ class RailDrag(QObject):
                 pos = pos - QPoint(0, gap.depth)
         return drag_layout.drop_slot(self.strip, self._tab, source, pos, self.previewed)
 
+    def _reflow_preview(self):
+        self.strip.remember_folder_place()
+        self.strip.reflow(dragging=True)
+
     def _place(self, source):
         strip = self.strip
         slot = self._slot_at(source, self._pos)
@@ -203,7 +207,7 @@ class RailDrag(QObject):
                 strip.transitions.cancel()
                 self.previewed = keep
                 self._gap.close_gap()
-                strip.reflow(dragging=True)
+                self._reflow_preview()
                 slot = self._slot_at(source, self._pos)
         candidate = None
         if slot is not None and slot.mark == 'dwell':
@@ -291,7 +295,7 @@ class RailDrag(QObject):
             if candidate.folded and self.strip._at(self._pos) is candidate:
                 self.strip.transitions.begin('folder', candidate)
                 self.previewed.add(candidate)
-                self.strip.reflow(dragging=True)
+                self._reflow_preview()
         elif candidate == self.strip.pager_step(self._pos):
             self.strip.turn_page(candidate)
         self._place(source)

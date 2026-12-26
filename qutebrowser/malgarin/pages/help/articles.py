@@ -116,6 +116,8 @@ GUIDES = {
         <p>A Space is a folder for pinned tabs. Create one with <code>:space-create Work</code>,
         then run <code>:space-add Work</code> to pin the current tab there.
         Use <code>:space-create Work/Docs</code> for a folder inside Work.</p>
+        <p>When you fold, move or rename a Space, the sidebar keeps the first visible row in place.
+        If a fold hides that row, the sidebar shows the enclosing Space instead.</p>
         <p>To move several tabs, mark each one [space-mark], then choose a Space [space-file-picker].
         Run <code>:space-undo</code> to undo the move.</p>
         <h2><a name="split-view"></a>Split the window</h2>

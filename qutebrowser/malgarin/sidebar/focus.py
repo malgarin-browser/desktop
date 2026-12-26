@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Temporary branch scope and the full rail's bookmark, local to one window."""
+"""Temporary branch scope and scroll bookmarks for one window's sidebar."""
 
 from weakref import ref
 
@@ -40,20 +40,32 @@ class RailBookmark:
             return
         if self.page != strip.page:
             strip.turn_page(min(self.page, strip.pages - 1) - strip.page)
-        seam = strip.body_rect().top()
+        strip.rail.spring.jump(self.offset)
+        self.realign(strip)
+
+    def realign(self, strip):
+        """Shift the presented row and any unfinished glide by the same amount."""
+        view = strip.rail
+        seam = strip.body_rect().top() + view.offset
+        folder = self.folder
         tab = self.tab() if self.tab else None
         if tab is not None and not sip.isdeleted(tab):
             index = strip.browser.widget.indexOf(tab)
             if index in strip._cells and index not in strip.bands.tiles:
-                strip.rail.spring.jump(strip._cells[index].top() - seam - self.gap)
+                view.spring.shift(strip._cells[index].top() - seam - self.gap)
                 return
-        if self.folder is not None:
-            for node in self.folder.ancestors():
+            if index >= 0:
+                folder = strip.spaces.group(tab)  # The pin may have moved into a folded branch.
+        if folder is not None:
+            if strip.collapsed:
+                view.spring.jump(0)
+                return
+            for node in folder.ancestors():
                 if node in strip._headers:
-                    gap = self.gap if self.tab is None and node is self.folder else max(0, self.gap)
-                    strip.rail.spring.jump(strip._headers[node].top() - seam - gap)
+                    gap = self.gap if self.tab is None and node is folder else max(0, self.gap)
+                    view.spring.shift(strip._headers[node].top() - seam - gap)
                     return
-        strip.rail.spring.jump(self.offset)
+        view.spring.shift(0)  # No surviving ancestor; clamp both ends to the new range.
 
 
 class FolderFocus(QObject):

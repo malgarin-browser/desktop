@@ -731,6 +731,18 @@ def test_malgarin_sidebar(run_malgarin, scale):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_sidebar_scroll(run_malgarin):
+    """Keep the same painted Space or tab under the fixed title across real edits."""
+    probe = Path(__file__).resolve().parent / 'data' / 'sidebar_scroll_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', '--set', 'tabs.width', '265',
+                          '--set', 'malgarin.animations', 'enabled', 'about:blank', f':config-source "{probe}"')
+    assert 'Sidebar: anchored edits, folds, focus, filing and undo' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 @pytest.mark.parametrize('scale,side', [('1', 'left'), ('2', 'right')])
 def test_malgarin_sidebar_transitions(run_malgarin, scale, side):
     """Track rendered icons independently of the live tab targets."""

@@ -39,6 +39,7 @@ def relocate(spaces, node, parent, label, ordinal=None):
     siblings = spaces._roots if parent is None else parent.children
     if any(other.label == label for other in siblings):
         raise cmdutils.CommandError('A Space with that name already exists here.')
+    spaces.edit_started.emit()
     if node.parent is not parent:
         spaces._siblings(node).remove(node)
         node.parent = parent
@@ -70,6 +71,7 @@ class Filing:
             raise cmdutils.CommandError('The filed tabs or their split partners have changed.')
         target = next(iter(self.before)) if len(self.before) == 1 else None
         spaces.layout_changing.emit('pins', target)
+        spaces.edit_started.emit()
         if self.old_rows is not None:
             spaces.pin_rows = self.old_rows
         for space in self.opened:
