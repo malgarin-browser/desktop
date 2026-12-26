@@ -101,9 +101,10 @@ class Search:
         return None
 
     def results(self, catalog):
-        # Rank within each source, not across sources. Exact reference
-        # targets stand alone at the top and never repeat in their group.
+        # Exact references come first, then exact headings (guides before
+        # manual sections). Keep broader matches grouped by source.
         found = []
+        headings = []
         groups = {label: defaultdict(list) for label in catalog}
         for label, entries in catalog.items():
             ranks = groups[label]
@@ -111,8 +112,11 @@ class Search:
                 rank = self._rank(item)
                 if rank == 0:
                     found.append(item)
+                elif rank == 1 and item.name == self.text:
+                    headings.append(item)
                 elif rank is not None:
                     ranks[rank].append(item)
+        found.extend(headings)
         if not found and not any(groups.values()):
             # Spelling fallback only searches short labels and synonyms.
             words = Query(' '.join(self.terms)).words

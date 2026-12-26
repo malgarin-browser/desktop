@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Project guides and the browser's command and option descriptions into searchable topics."""
+"""Project guides, live references and the installed manual into searchable topics."""
 from functools import cache
 from html import unescape
-from importlib import resources
+from importlib.resources import files
 import re
+from xml.etree import ElementTree
 
 import qutebrowser
 from qutebrowser.config import configdata
 from qutebrowser.misc import objects
+from qutebrowser.utils import resources
 
+from .. import documents
 from ..addresses import HELP_TITLE
 from .articles import GUIDES, REFERENCE
 from .search import Entry
@@ -30,7 +33,7 @@ _MANUAL = {
 
 
 def _installed(path):
-    folder = resources.files(qutebrowser) / 'html' / 'doc'
+    folder = files(qutebrowser) / 'html' / 'doc'
     return (folder / path).is_file() or (folder / path.replace('.html', '.asciidoc')).is_file()
 
 
@@ -83,6 +86,66 @@ def suggestions():
                                     'cookies', 'missing-sidebar', 'shortcut-not-working')]
 
 
+def _manual_body(path):
+    try:
+        source = resources.read_file('html/doc/' + path)
+    except FileNotFoundError:
+        if path != 'quickstart.html':
+            raise
+        # The normal page shows live key assignments. Index its prose only.
+        source = documents.render(path, 'Getting started', 'Help', actions=())
+        body = source.partition('<main>')[2].partition('</main>')[0]
+        return ElementTree.fromstring('<main>' + body + '</main>')
+
+    # AsciiDoc's XHTML content div excludes the theme, scripts and footer.
+    body = source.partition('<div id="content">')[2].partition('<div id="footnotes">')[0]
+    return ElementTree.fromstring('<div>' + body)
+
+
+def _manual_text(node):
+    """Keep inline code intact, including identifiers split across syntax highlighting spans."""
+    if node.tag in ('script', 'style', 'noscript'):
+        return
+    if node.tag in ('h2', 'h3', 'h4') and node.get('id'):
+        yield node
+        return
+    if node.text:
+        yield node.text
+    for child in node:
+        yield from _manual_text(child)
+        if child.tail:
+            yield child.tail
+    if node.tag in ('p', 'pre', 'li', 'dt', 'dd', 'td', 'br', 'div'):
+        yield ' '
+
+
+def _manual_entries(path, title):
+    # Keep one release-notes result, not years of “Added” and “Fixed” sections.
+    if path == 'changelog.html':
+        yield Entry(title, 'qutebrowser', 'books', path, 'Release notes')
+        return
+    summary = 'Getting started' if path == 'quickstart.html' else 'qutebrowser manual'
+    try:
+        body = _manual_body(path)
+    except (OSError, UnicodeError, ElementTree.ParseError):
+        # A plaintext fallback still opens, but has no addressable sections.
+        yield Entry(title, 'qutebrowser', 'books', path, summary)
+        return
+
+    label, source, target = title, 'qutebrowser', path
+    text = []
+    for part in _manual_text(body):
+        if isinstance(part, str):
+            text.append(part)
+            continue
+        yield Entry(label, source, 'books', target, ' '.join(''.join(text).split()) or summary)
+        label = ' '.join(''.join(part.itertext()).split())
+        source, target = title, path + '#' + part.attrib['id']
+        text.clear()
+        summary = ''
+    yield Entry(label, source, 'books', target, ' '.join(''.join(text).split()) or summary)
+
+
 @cache
 def catalog():
     """Use the same topic names and anchors as :help, not profile settings or aliases."""
@@ -101,9 +164,7 @@ def catalog():
               for name, option in sorted(configdata.DATA.items())),
         ),
         'qutebrowser manual': (
-            Entry('Quick start', 'qutebrowser', 'books', 'quickstart.html', 'Getting started'),
-            *(Entry(title, 'qutebrowser', 'books', path,
-                    'Release notes' if path == 'changelog.html' else 'qutebrowser manual')
-              for path, title in MANUAL.items()),
+            *_manual_entries('quickstart.html', DOCS['quickstart.html']),
+            *(entry for path, title in MANUAL.items() for entry in _manual_entries(path, title)),
         ),
     }

@@ -45,12 +45,37 @@ def check_reference(topic, path):
     assert topic.lstrip(':') in js(tab, 'document.body.innerText')
 
 
+def check_quickstart():
+    # Both the source checkout and the optional full upstream manual are usable.
+    generated = (Path(qutebrowser.__file__).parent / 'html/doc/quickstart.html').is_file()
+    query, anchor = (('shortcutfoo', '_what_to_do_now') if generated else
+                     ('choose a second tab to split with', 'organize-tabs'))
+    run('bind ,privatekeys malgarin --edit')
+    run('malgarin-help ' + query)
+    tab = tabs.currentWidget()
+    until(lambda: tab.load_status() == usertypes.LoadStatus.success and
+          getattr(tab.focusProxy(), 'kind', None) == 'help', 'Quick start search')
+    page = tab.focusProxy()
+    page.field.setText('privatekeys')
+    assert not page.rows.items
+    page.field.setText(query)
+    assert page.rows.items[0].path == 'quickstart.html#' + anchor
+    QTest.keyClick(host.windowHandle(), Qt.Key.Key_Return)
+    target = QUrl('qute://help/quickstart.html#' + anchor)
+    until(lambda: tab.url() == target and tab.load_status() == usertypes.LoadStatus.success, 'Quick start')
+    assert js(tab, 'document.querySelector(":target").id') == anchor
+    if not generated:
+        assert ',privatekeys' in js(tab, 'document.body.innerText')
+    run('tab-close')
+
+
 def exercise():
     objects.qapp.setActiveWindow(host)
     host.resize(1280, 820)
     check_reference(':open', 'commands.html#open')
     check_reference(':malgarin-help', 'commands.html#malgarin-help')
     check_reference('tabs.show', 'settings.html#tabs.show')
+    check_quickstart()
     try:
         qutescheme.data_for_url(QUrl('qute://pastebin-version/'))
     except qutescheme.NotFoundError:

@@ -66,6 +66,56 @@ def check_layout():
         assert window.status.y() >= rail.height()
 
 
+def check_manual():
+    objects.qapp.setActiveWindow(window)
+    query = 'URL pattern support'
+    run('malgarin-help ' + query)
+    tab = tabs.currentWidget()
+    web = tab.findChild(QWebEngineView)
+    view = web.page()
+    until(lambda: view.url() == QUrl('qute://help/') and not view.isLoading() and
+          getattr(tab.focusProxy(), 'kind', None) == 'help' and tab.focusProxy().field.hasFocus(), 'Help')
+    page = tab.focusProxy()
+    for term, target in (
+            ('QUTE_SELECTED_HTML', 'userscripts.html#_getting_information'),
+            ('Loading autoconfig.yml', 'configuring.html#configpy-autoconfig'),
+            ('Reading a nested YAML file', 'configuring.html#_reading_a_nested_yaml_file'),
+            ('config.bind', 'configuring.html#_binding_keys'),
+            ('release notes', 'changelog.html')):
+        page.field.setText(term)
+        assert target in [item.path for item in page.rows.items], term
+    page.field.setText('closed tabs')
+    assert page.rows.items[0].path.endswith('#reopen-tabs')
+    assert not any(row.path.startswith('changelog.html') for row in page.rows.items)
+
+    page.field.setText(query)
+    assert page.rows.items[0].path == 'configuring.html#patterns'
+    if folder := os.getenv('QUTE_PHASE2_CAPTURE'):
+        page.grab().save(str(Path(folder) / 'help-manual-search.png'))
+    QTest.keyClick(window.windowHandle(), Qt.Key.Key_Return)
+    target = QUrl('qute://help/configuring.html#patterns')
+    # Chromium can finish loading before it scrolls to the fragment.
+    until(lambda: view.url() == target and not view.isLoading() and view.scrollPosition().y() > 0,
+          'Scroll to Configuration section')
+    visible = []
+    view.runJavaScript('''(() => {
+        const heading = document.querySelector(':target');
+        const rect = heading.getBoundingClientRect();
+        return [heading.textContent, Math.round(rect.top), Math.round(rect.bottom), innerHeight];
+    })()''', visible.append)
+    until(lambda: visible, 'Visible section heading')
+    title, top, bottom, height = visible[0]
+    assert title == query and 0 <= top < bottom <= height, visible
+    if folder:
+        QTest.qWait(400)  # Allow WebEngine to paint the scrolled frame for the capture.
+        web.grab().save(str(Path(folder) / 'help-manual-section.png'))
+    run('back')
+    until(lambda: getattr(tab.focusProxy(), 'kind', None) == 'help' and tab.focusProxy().field.hasFocus(),
+          'Return to Help search')
+    assert tab.focusProxy().field.text() == query and tab.url() == QUrl('qute://help/')
+    run('tab-close')
+
+
 def exercise():
     platform = objects.qapp.platformName()
     package = Path(qutebrowser.__file__).resolve().parent
@@ -98,6 +148,8 @@ def exercise():
     assert tabs.count() == count
     loaded(tabs.currentWidget(), 'second')
     until(lambda: url(name).toString() in visits, 'Regular history')
+    if stage == 'fresh':
+        check_manual()
 
     private = MainWindow(private=True)
     private.show()

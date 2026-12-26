@@ -35,8 +35,9 @@ class AsciiDoc:
         'install', 'stacktrace'
     ]
 
-    def __init__(self, website: Optional[str]) -> None:
+    def __init__(self, website: Optional[str], manual_dir: Optional[pathlib.Path] = None) -> None:
         self._website = website
+        self._manual_dir = manual_dir
         self._homedir: Optional[pathlib.Path] = None
         self._themedir: Optional[pathlib.Path] = None
         self._tempdir: Optional[pathlib.Path] = None
@@ -60,8 +61,10 @@ class AsciiDoc:
         if self._website:
             self._build_website()
         else:
+            (self._manual_dir or DOC_DIR).mkdir(parents=True, exist_ok=True)
             self._build_docs()
-            self._copy_images()
+            if self._manual_dir is None:
+                self._copy_images()
 
     def _build_docs(self) -> None:
         """Render .asciidoc files to .html sites."""
@@ -70,6 +73,11 @@ class AsciiDoc:
         for src in (REPO_ROOT / 'doc' / 'help').glob('*.asciidoc'):
             dst = DOC_DIR / (src.stem + ".html")
             files.append((src, dst))
+
+        if self._manual_dir is not None:
+            # Malgarin supplies these pages itself, using live commands, settings and keys.
+            live = {'index.html', 'commands.html', 'settings.html', 'quickstart.html'}
+            files = [(src, self._manual_dir / dst.name) for src, dst in files if dst.name not in live]
 
         replacements = [
             # patch image links to use local copy
@@ -91,6 +99,9 @@ class AsciiDoc:
                 for line in f:
                     for orig, repl in replacements:
                         line = line.replace(orig, repl)
+                    if self._manual_dir is not None:
+                        # Keep external photos in the FAQ as links, not network requests.
+                        line = re.sub(r'^image:(https?://[^\[]+)\["([^"]+)".*\]', r'link:\1[\2]', line)
                     moded_f.write(line)
             self.call(modified_src, dst, *asciidoc_args)
 
@@ -241,15 +252,14 @@ class AsciiDoc:
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser()
-    parser.add_argument('--website', help="Build website into a given "
-                        "directory.")
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument('--website', help="Build website into a given directory.")
+    target.add_argument('--manual-dir', type=pathlib.Path, help="Build only the static Malgarin manual here.")
     return parser.parse_args()
 
 
 def run(**kwargs) -> None:
     """Regenerate documentation."""
-    DOC_DIR.mkdir(exist_ok=True)
-
     asciidoc = AsciiDoc(**kwargs)
     try:
         asciidoc.prepare()
@@ -269,7 +279,7 @@ def main(colors: bool = False) -> None:
     utils.change_cwd()
     utils.use_color = colors
     args = parse_args()
-    run(website=args.website)
+    run(website=args.website, manual_dir=args.manual_dir)
 
 
 if __name__ == '__main__':

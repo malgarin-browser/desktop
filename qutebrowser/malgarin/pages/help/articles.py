@@ -26,7 +26,7 @@ GUIDES = {
         <p><a href="commands.html">Browse qutebrowser commands</a></p>
         <h2><a name="find-text"></a>Find text</h2>
         <p>On a website, open Find [cmd-set-text /], type a word and press Enter.
-        In Malgarin Help, <strong>/</strong> searches guides, commands and settings instead.
+        In Malgarin Help, <strong>/</strong> searches guides, commands, settings and the offline manual instead.
         Try <em>restore a tab</em>, <code>:open</code> or <code>tabs.position</code>.</p>
         <h2><a name="shortcuts"></a>Use shortcuts</h2>
         <p>In Normal mode, keys control the browser. In Insert mode, they type into a website.
@@ -511,6 +511,8 @@ GUIDES = {
         <p>Malgarin Desktop is built on qutebrowser. The offline <a href="quickstart.html">quick start</a>
         may show different default keys. See <a href="qute://bindings/">Keyboard shortcuts</a>
         for your actual bindings in Malgarin.</p>
+        <p>Search Help for a heading or a phrase in the manual. Open a result to jump to that
+        section, then go back to return to your search.</p>
         <h2><a name="commands"></a>Command lookup</h2>
         <p>Run <code>:help :open</code> to see what <a href="commands.html#open">:open</a> does and which options it accepts.
         <a href="commands.html">Browse qutebrowser commands</a>. For Malgarin commands, type
