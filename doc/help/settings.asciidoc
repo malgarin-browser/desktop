@@ -308,7 +308,7 @@
 |<<malgarin.sleep_sites,malgarin.sleep_sites>>|URL patterns to keep awake. Use `*.example.org` for a domain and its subdomains.
 |<<malgarin.sleep_tabs,malgarin.sleep_tabs>>|Free memory by putting idle background tabs to sleep after `malgarin.sleep_minutes`. Select a sleeping tab to reload its page.
 |<<malgarin.tab_bar,malgarin.tab_bar>>|Tab layout for this profile. Use `:malgarin-layout` to switch between Sidebar and Cove. Drag within each group to reorder. Numbers refer to native tab positions, even when pins are displayed together.
-|<<malgarin.tab_layout,malgarin.tab_layout>>|Contents of ordinary Sidebar rows. Click the selected tab to edit its address.
+|<<malgarin.tab_layout,malgarin.tab_layout>>|What unpinned tabs show in the sidebar and Cove, the top bar. Click the selected tab to edit its address.
 |<<messages.timeout,messages.timeout>>|Duration (in milliseconds) to show messages in the statusbar for.
 |<<new_instance_open_target,new_instance_open_target>>|How to open links in an existing instance if a new one is launched.
 |<<new_instance_open_target_window,new_instance_open_target_window>>|Which window to choose when opening links as new tabs.
@@ -4036,7 +4036,7 @@ Default: +pass:[sidebar]+
 
 [[malgarin.tab_layout]]
 === malgarin.tab_layout
-Contents of ordinary Sidebar rows. Click the selected tab to edit its address.
+What unpinned tabs show in the sidebar and Cove, the top bar. Click the selected tab to edit its address.
 
 Type: <<types,String>>
 

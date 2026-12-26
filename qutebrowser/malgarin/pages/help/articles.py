@@ -174,10 +174,11 @@ GUIDES = {
         To reach a fixed website header, scroll up a little or choose <strong>Show page header</strong> in the
         Malgarin menu. Tab and link hints also make room for the page.</p>
         <p>With <strong>Sidebar</strong>, choose a <a href="qute://settings/#input-tabs.position">side</a>
-        and drag the sidebar edge to adjust its width.
-        Choose <strong>Icon and title</strong> under <a href="qute://settings/#input-malgarin.tab_layout">Tab appearance</a>
-        if you have trouble telling tabs apart. To resize icons on unpinned tabs, first set
-        <strong>Show favicons</strong> to <strong>All tabs</strong>.</p>
+        and drag the sidebar edge to adjust its width.</p>
+        <p>In both Sidebar and Cove, <a href="qute://settings/#input-malgarin.tab_layout">Tab appearance</a>
+        controls what unpinned tabs show. Choose <strong>Icon only</strong> to save space or
+        <strong>Icon, title and URL</strong> to tell pages on the same site apart.
+        To use icons on unpinned tabs, set <strong>Show favicons</strong> to <strong>All tabs</strong>.</p>
         <p>Loading progress shows which pages are still opening. In either layout, turn on
         <a href="qute://settings/#input-tabs.tooltips">Tab previews on hover</a> to see the title and site.
         The top bar can also show a recent snapshot of a background tab. Private windows and sleeping

@@ -2460,7 +2460,7 @@ malgarin.tab_layout:
       - url: Show the address below the title.
       - icon: Show only the icon when available.
   default: title
-  desc: Contents of ordinary Sidebar rows. Click the selected tab to edit its address.
+  desc: What unpinned tabs show in the sidebar and Cove, the top bar. Click the selected tab to edit its address.
 
 malgarin.veto_custom:
   type: Bool

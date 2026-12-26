@@ -98,8 +98,7 @@ class OptionState:
         return ''
 
     def _sidebar_disabled(self, item):
-        return (item.key in ('tabs.position', 'tabs.width', 'malgarin.tab_layout')
-                and self.value('malgarin.tab_bar') != 'sidebar')
+        return item.key in ('tabs.position', 'tabs.width') and self.value('malgarin.tab_bar') != 'sidebar'
 
     def can_reset(self, item):
         if item.kind in ('manage', 'clear', 'local_shortcuts') or self.lock(item):
@@ -111,6 +110,8 @@ class OptionState:
         if item.key in ('downloads.location.remember', link_hints.KEYS) or item.key in suggestions.ONLINE_CHOICES or (
                 item.key == suggestions.ONLINE and self.host.is_private):
             return not self.inactive(item)
+        if item.key == 'malgarin.tab_layout':
+            return self.value('malgarin.tab_bar') != 'native'
         return not self._sidebar_disabled(item)
 
     def _has_pdf_viewer(self):
@@ -163,7 +164,8 @@ class OptionState:
         if self._sidebar_disabled(item):
             return 'Choose Sidebar under Tab bar layout to change this setting.'
         if self.value('malgarin.tab_bar') == 'native' and item.key in (
-                'malgarin.reveal_on_hover', 'malgarin.reveal_delay', 'malgarin.hide_delay', 'malgarin.preview_delay'):
+                'malgarin.tab_layout', 'malgarin.reveal_on_hover', 'malgarin.reveal_delay',
+                'malgarin.hide_delay', 'malgarin.preview_delay'):
             return 'Choose Sidebar or Top bar to use this setting.'
         if item.key == 'tabs.show':
             return ''
