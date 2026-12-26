@@ -120,6 +120,10 @@ GUIDES = {
         If a fold hides that row, the sidebar shows the enclosing Space instead.</p>
         <p>To move several tabs, mark each one [space-mark], then choose a Space [space-file-picker].
         Run <code>:space-undo</code> to undo the move.</p>
+        <p>For pins outside Spaces, open <strong>Manage Spaces</strong> → <strong>Pin rows…</strong>.
+        Enter a size from 1 to 4 for each row, separated by spaces. For example, <code>3 1 2</code>
+        puts three pins in the first row, one in the second and two in the third.
+        Replace the sizes with <code>auto</code> to reset.</p>
         <h2><a name="split-view"></a>Split the window</h2>
         <p>Show a neighboring tab beside this one [tab-split]. Switch panes [split-focus] to work on the other page.
         Run <code>:split-separate</code> to return to separate tabs.</p>

@@ -130,6 +130,10 @@ class StationControls(QObject):
             self.hovered = hovered
             self.refresh_header()
 
+    def _edit_pin_rows(self):
+        rows = ' '.join(map(str, self.strip.spaces.pin_rows))
+        self.strip.command.emit('cmd-set-text -s :pin-rows' + (' ' + rows if rows else ''))
+
     def open_menu(self):
         strip = self.strip
         window = strip.window()
@@ -152,6 +156,7 @@ class StationControls(QObject):
             menu.item('Delete Space…', 'trash-simple', 'd', lambda: run('cmd-set-text -s :space-delete'))
         menu.addSeparator()
         menu.item('Sounding tabs…', 'speaker-none', 't', lambda: run('sounding-tabs'))
+        menu.item('Pin rows…', 'squares-four-fill', 'p', self._edit_pin_rows)
         undo = menu.item('Undo last move', 'arrow-u-up-left', 'u', lambda: run('space-undo'))
         undo.setEnabled(strip.spaces.can_undo)
         menu.item('Split view…', 'columns', 's', lambda: splitcommands.show_menu(window, point))
