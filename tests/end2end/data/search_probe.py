@@ -272,9 +272,11 @@ def privacy(server):
     objects.qapp.setActiveWindow(private)
     CommandRunner(private.win_id).run('malgarin')
     other = editor(private)
-    QTest.keyClicks(other.field, 'autumn leaves')
-    QTest.qWait(400)
-    assert not server.hasPendingConnections()
+    for text in ('autumn leaves', '@google autumn leaves'):
+        other.field.selectAll()
+        QTest.keyClicks(other.field, text)
+        QTest.qWait(400)
+        assert not server.hasPendingConnections()
     press(key.Key_4, ctrl, private)
     assert not other.selected() and 'private' in other.model.items[0].title
     suggestions(host, 'off', 'Malgarin suggestions off')
@@ -288,11 +290,69 @@ def privacy(server):
     until(server.hasPendingConnections, 'Opted-in public edit did not reach loopback')
     peer = server.nextPendingConnection()
     until(lambda: peer.bytesAvailable() > 0, 'Missing public request')
-    assert bytes(peer.readAll()).startswith(b'GET /?q=garden%20tools ')
+    assert bytes(peer.readAll()).startswith(b'GET /duckduckgo.com?q=garden%20tools ')
     disconnected = QSignalSpy(peer.disconnected)
     suggestions(host, 'off', 'Malgarin suggestions off')
     until(lambda: disconnected, 'Opt-out left the suggestion request running')
     press(key.Key_Escape)
+
+
+def explicit_providers(server):
+    def offered():
+        return [row for row in panel.model.items if row.kind == 'suggestion']
+
+    def received(path):
+        until(server.hasPendingConnections, 'No request for ' + path)
+        peer = server.nextPendingConnection()
+        until(peer.canReadLine, 'Missing request line')
+        assert bytes(peer.readLine()).startswith(f'GET /{path} HTTP/'.encode())
+        return peer
+
+    def respond(path, body):
+        peer = received(path)
+        peer.write(b'HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n' + body)
+        peer.disconnectFromHost()
+        until(offered, 'No inline suggestion for ' + path)
+        row, = offered()
+        url = urlsplit(panel._target_url(row).toString())
+        assert url.hostname == path.partition('?')[0] and parse_qs(url.query)['q'] == [row.title]
+        if folder := os.getenv('QUTE_PHASE2_CAPTURE'):
+            host.grab().save(os.path.join(folder, f'suggestions-{url.hostname}.png'))
+
+    panel = query('@google alpine')
+    run('malgarin-suggestions on')
+    QTest.qWait(400)
+    assert not server.hasPendingConnections(), 'Enabling suggestions replayed a query'
+    QTest.keyClicks(panel.field, ' walks')
+    respond('www.google.com?q=alpine%20walks', b'["alpine walks", ["alpine walks nearby"]]')
+    press(key.Key_E, alt)
+    choose('DuckDuckGo')
+    QTest.qWait(400)
+    assert not offered() and not server.hasPendingConnections(), 'Switching providers replayed a query'
+    press(key.Key_Escape)
+
+    panel = query('@duckduckgo garden paths')
+    respond('duckduckgo.com?q=garden%20paths', b'[{"phrase":"garden paths in spring"}]')
+    press(key.Key_D, alt)
+    choose('Private window')
+    QTest.keyClicks(panel.field, ' nearby')
+    QTest.qWait(400)
+    assert not offered() and not server.hasPendingConnections()
+    press(key.Key_Escape)
+
+    panel = query('@maps forest paths')
+    QTest.qWait(400)
+    assert not offered() and not server.hasPendingConnections()
+    press(key.Key_E, alt)
+    choose('Google')
+    QTest.keyClicks(panel.field, ' nearby')
+    peer = received('www.google.com?q=forest%20paths%20nearby')
+    disconnected = QSignalSpy(peer.disconnected)
+    press(key.Key_E, alt)
+    choose('DuckDuckGo')
+    until(lambda: disconnected, 'Provider switch left the Google request running')
+    press(key.Key_Escape)
+    run('malgarin-suggestions off')
 
 
 def ranking():
@@ -344,11 +404,12 @@ def exercise():
     # loopback endpoints on the same lazy module that the running editor sees.
     from qutebrowser.malgarin.suggestions import _ENDPOINTS
     for template in _ENDPOINTS:
-        _ENDPOINTS[template] = f'http://127.0.0.1:{server.serverPort()}/?q='
+        _ENDPOINTS[template] = f'http://127.0.0.1:{server.serverPort()}/{QUrl(template).host()}?q='
     controls(home, server)
     actions(home)
     glance_return(home)
     privacy(server)
+    explicit_providers(server)
     ranking()
     quitter.quit_()
 

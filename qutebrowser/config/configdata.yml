@@ -2233,10 +2233,10 @@ malgarin.online_suggestions:
   type: Bool
   default: false
   desc: >-
-    Send typed searches from the Malgarin address editor to DuckDuckGo
-    or Google for suggestions when it is the default search engine.
-    By default, requests start after three characters and a short pause. Private
-    windows, tab searches, Spaces and commands never request suggestions.
+    Send typed searches to Google or DuckDuckGo for suggestions when you use
+    either built-in engine as the default or select it explicitly.
+    By default, requests start after three characters and a short pause.
+    Private searches, custom engines, site searches and local searches never request suggestions.
 
 malgarin.preview_delay:
   type:

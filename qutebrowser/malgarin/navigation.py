@@ -78,7 +78,7 @@ class Navigation(SearchView):
         for marks in library.marks:
             marks.manager.changed.connect(self._marks_changed)
         self._warming = None
-        self.online = Suggestions(window, self)
+        self.online = Suggestions(self, private=window.is_private, preferences=self.profile.preferences)
         self.online.ready.connect(self._suggested)
         self._input_privacy()
         self.engine_button.clicked.connect(self._choose_engine)
@@ -180,7 +180,7 @@ class Navigation(SearchView):
             if not self._follow_destination:
                 return
             self.destination = self._default_destination()
-        elif name in ('url.searchengines', 'malgarin.search_engines', 'malgarin.site_search'):
+        elif name in ('url.searchengines', 'malgarin.search_engines', 'malgarin.site_search', 'aliases'):
             if self.menu:
                 self.menu.close()
             self._show_engine(self.engine if self.engine in config.val.url.searchengines else 'DEFAULT')
@@ -421,9 +421,8 @@ class Navigation(SearchView):
                 self.actions.append(actions.Action('search', f'{prefix}“{self.query}”', prefix))
                 if not private:
                     self._include_recent = config.val.malgarin.suggest_recent
-                    if (edited and self.engine == 'DEFAULT' and not answer and
-                            not self.query.lower().startswith((':', 'about:'))):
-                        self.online.request(self.query)
+                    if edited and not answer and not self.query.lower().startswith((':', 'about:')):
+                        self.online.request(self.query, self.engine)
         self._pending = self.catalog.pages(self.query, self.scope, use_history=history_ready, receive=self._publish)
         if self._pending is not None:
             if clear or not self.isVisible():

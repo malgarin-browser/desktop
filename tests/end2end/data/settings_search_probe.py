@@ -20,7 +20,7 @@ from qutebrowser.malgarin.pages.settings.index import options
 from qutebrowser.malgarin.pages.settings.providers import ENGINE, ENGINES, LOCAL_SHORTCUTS, SITES, SearchEntry
 from qutebrowser.malgarin.search.catalog import Catalog
 from qutebrowser.malgarin.search.selectors import engine_details, hidden_engines
-from qutebrowser.malgarin.suggestions import _parse, suggestion_provider
+from qutebrowser.malgarin.suggestions import _parse
 from qutebrowser.misc import objects, quitter
 from qutebrowser.utils import objreg
 
@@ -76,7 +76,7 @@ def providers(page):
     reject(store.save_search, ENGINES, before, before=before)
     store.set(ENGINE, entry.key)
     assert engine_details('DEFAULT')[0] == entry.name and config.val.url.searchengines['DEFAULT'] == entry.template
-    assert not suggestion_provider('DEFAULT')
+    assert 'No suggestions for Research.' in page.note(options()[suggestions.ONLINE])
     rows = store.search_entries(ENGINES)
     reject(store.save_search, ENGINES, before, before=rows)
     draft = [replace(row, enabled=False) if row.key == 'DEFAULT' else row for row in rows]
@@ -86,7 +86,7 @@ def providers(page):
     assert engine_details('DEFAULT')[0] == 'Research index'
     assert config.val.url.searchengines['DEFAULT'] == draft[-1].template
     store.reset(ENGINE)
-    assert suggestion_provider('DEFAULT') == 'duckduckgo.com'
+    assert 'Current default: DuckDuckGo.' in page.note(options()[suggestions.ONLINE])
     assert config.val.aliases['@duckduckgo'] == 'open @duckduckgo'
     store.reset(ENGINES)
     assert '@find-2' not in config.val.aliases and config.val.url.searchengines['docs'] == profile
@@ -196,8 +196,10 @@ def online(store):
 
 def exercise():
     objects.qapp.setActiveWindow(host)
-    page = browser.widget.currentWidget().focusProxy()
-    assert page.isVisible() and page.objectName() == 'malgarin-settings'
+    tab = browser.widget.currentWidget()
+    until(lambda: (page := tab.focusProxy()) is not None and page.objectName() == 'malgarin-settings'
+          and page.isVisible(), 'Search settings did not open')
+    page = tab.focusProxy()
     providers(page)
     recent(page)
     consent(page)
@@ -207,4 +209,4 @@ def exercise():
     quitter.quit_()
 
 
-QTimer.singleShot(350, exercise)
+QTimer.singleShot(0, exercise)

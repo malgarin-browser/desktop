@@ -4,9 +4,8 @@
 import json
 
 from qutebrowser.config import config, configdata
-from qutebrowser.malgarin.search.providers import NAMES_BY_HOST
 from qutebrowser.malgarin.shortcuts import shortcut_label
-from qutebrowser.malgarin.suggestions import suggestion_provider
+from qutebrowser.malgarin.suggestions import supports_suggestions
 from qutebrowser.utils import qtutils, standarddir
 
 from ..backgrounds.catalog import BACKGROUNDS
@@ -296,10 +295,9 @@ class OptionState:
         if item.key == suggestions.DESTINATION and self.value(item.key) != 'here' and config.val.tabs.tabs_are_windows:
             return 'Use windows instead of tabs is on, so new tabs open in separate windows.'
         if item.key == suggestions.ONLINE:
-            provider = suggestion_provider('DEFAULT')
-            if name := NAMES_BY_HOST.get(provider):
-                return f'Current default: {name}. {item.note}'
             entry = self.store.provider_for('DEFAULT')
+            if entry and supports_suggestions(entry):
+                return f'Current default: {entry.name}. {item.note}'
             name = entry.name if entry else 'the current default'
             return f'No suggestions for {name}. {item.note}'
         if self.host.is_private and item.key in (suggestions.HISTORY, suggestions.RECENT):

@@ -294,7 +294,7 @@
 |<<malgarin.density,malgarin.density>>|Spacing in the tab strip, search results and appearance menu. Text size and website zoom are independent.
 |<<malgarin.duplicate_tabs,malgarin.duplicate_tabs>>|How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected. Selecting a saved page from Home or the Library switches to its open tab.
 |<<malgarin.hide_delay,malgarin.hide_delay>>|Milliseconds to keep Sidebar or Cove open after the pointer leaves.
-|<<malgarin.online_suggestions,malgarin.online_suggestions>>|Send typed searches from the Malgarin address editor to DuckDuckGo or Google for suggestions when it is the default search engine. Requests start after three characters and a short pause. Private windows, tab searches, Spaces and commands never request suggestions.
+|<<malgarin.online_suggestions,malgarin.online_suggestions>>|Send typed searches to Google or DuckDuckGo for suggestions when you use either built-in engine as the default or select it explicitly. By default, requests start after three characters and a short pause. Private searches, custom engines, site searches and local searches never request suggestions.
 |<<malgarin.preview_delay,malgarin.preview_delay>>|Milliseconds to hover before showing a Sidebar preview. Set `tabs.tooltips` to false to disable previews.
 |<<malgarin.protect_pinned,malgarin.protect_pinned>>|Ask before closing a pinned tab. Use `:tab-close --force` to skip the question once. Link navigation is controlled by `tabs.pinned.frozen`.
 |<<malgarin.remember_window_geometry,malgarin.remember_window_geometry>>|Remember window size and position across launches and session restores. Turning this off clears the last saved window placement.
@@ -3917,7 +3917,7 @@ Default: +pass:[140]+
 
 [[malgarin.online_suggestions]]
 === malgarin.online_suggestions
-Send typed searches from the Malgarin address editor to DuckDuckGo or Google for suggestions when it is the default search engine. Requests start after three characters and a short pause. Private windows, tab searches, Spaces and commands never request suggestions.
+Send typed searches to Google or DuckDuckGo for suggestions when you use either built-in engine as the default or select it explicitly. By default, requests start after three characters and a short pause. Private searches, custom engines, site searches and local searches never request suggestions.
 
 Type: <<types,Bool>>
 

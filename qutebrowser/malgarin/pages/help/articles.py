@@ -302,7 +302,9 @@ GUIDES = {
         <a href="qute://settings/#input-malgarin.find_keep_open">Keep Find open on Enter</a> in Settings.</p>
         <h2><a name="suggestions"></a>Online suggestions</h2>
         <p>With <a href="qute://settings/#input-malgarin.online_suggestions">Suggest as you type</a> on, Google or DuckDuckGo
-        can receive your text before you press Enter when that engine is selected. Private windows never request suggestions.</p>
+        can receive your text before you press Enter. This works with the default engine or one you select
+        with <code>@google</code>, <code>@duckduckgo</code> or the engine menu.
+        Private searches, custom engines and site searches such as <code>@maps</code> never request suggestions.</p>
         <p>Run <code>:malgarin-suggestions</code> to check the setting. Use <code>:malgarin-suggestions on</code>
         or <code>:malgarin-suggestions off</code> in a regular window to change it for this profile.</p>
         <p>Increase <a href="qute://settings/#input-malgarin.suggestion_minimum">Minimum characters</a> or

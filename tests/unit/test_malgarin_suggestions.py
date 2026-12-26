@@ -3,7 +3,6 @@
 """Exercise address suggestions over real HTTP without leaving loopback."""
 
 import json
-from types import SimpleNamespace
 
 import pytest
 
@@ -11,6 +10,7 @@ from qutebrowser.qt.network import QHostAddress, QNetworkReply, QTcpServer
 from qutebrowser.qt.widgets import QWidget
 
 from qutebrowser.malgarin import suggestions
+from qutebrowser.malgarin.pages.settings.providers import SearchPreferences
 
 
 _DDG = 'https://duckduckgo.com/?q={}'
@@ -49,9 +49,10 @@ def requests(qapp, monkeypatch):
 def client(qtbot, config_stub, quickmark_manager_stub, requests):
     parent = QWidget()
     qtbot.addWidget(parent)
+    preferences = SearchPreferences()
 
     def create(*, private=False):
-        return suggestions.Suggestions(SimpleNamespace(is_private=private), parent)
+        return suggestions.Suggestions(parent, private=private, preferences=preferences)
 
     return create
 
@@ -66,9 +67,11 @@ def test_default_and_private_send_nothing(client, config_stub, requests, qtbot):
     regular = client()
     private = client(private=True)
     regular.request('garden plants')
+    client().request('garden trees', '@google')
     # Opting in must not retroactively authorize the previous edit.
     config_stub.val.malgarin.online_suggestions = True
     private.request('garden flowers')
+    client(private=True).request('garden trails', '@duckduckgo')
     qtbot.wait(450)
     assert requests == []
 
@@ -126,6 +129,60 @@ def test_cancel_before_dispatch(client, config_stub, requests, qtbot, change):
         config_stub.val.url.searchengines = {'DEFAULT': _GOOGLE}
     qtbot.wait(450)
     assert requests == []
+
+
+@pytest.mark.parametrize('key, default, path, body', [
+    ('@google', _DDG, b'/google', b'["forest walks", ["forest walks nearby"]]'),
+    ('@duckduckgo', _GOOGLE, b'/duck', b'[{"phrase":"forest walks nearby"}]'),
+])
+def test_explicit_search_uses_selected_engine(client, config_stub, requests, qtbot, key, default, path, body):
+    config_stub.val.malgarin.online_suggestions = True
+    config_stub.val.url.auto_search = 'never'
+    config_stub.val.url.searchengines = {'DEFAULT': default, '@google': _GOOGLE, '@duckduckgo': _DDG}
+    instance = client()
+    instance.request('forest walks', key)
+    qtbot.waitUntil(lambda: bool(requests))
+    (socket, request), = requests
+    assert request.startswith(b'GET ' + path + b'?q=forest%20walks HTTP/1.1')
+    with qtbot.waitSignal(instance.ready) as result:
+        _respond(socket, body)
+    assert result.args == [['forest walks nearby']]
+
+
+def test_only_owned_web_shortcuts_send_queries(client, config_stub, requests, qtbot, quickmark_manager_stub):
+    config_stub.val.malgarin.online_suggestions = True
+    config_stub.val.malgarin.search_engines = {'@google': {'shortcut': '@web'}}
+    config_stub.val.url.searchengines = {
+        'DEFAULT': _DDG, '@web': _GOOGLE, '@google': _GOOGLE, '@custom': _GOOGLE,
+        '@duckduckgo': _GOOGLE, '@maps': 'https://www.google.com/maps/search/?api=1&query={}',
+        '@images': 'https://www.google.com/search?udm=2&q={}',
+    }
+    quickmark_manager_stub.marks['@web office garden'] = 'https://example.org/'
+    for key in ('@custom', '@google', '@duckduckgo', '@maps', '@images', '@unknown'):
+        client().request('garden plans', key)
+    for term in ('office gar', 'token secret', 'https://example.org', 'my login@example.org'):
+        client().request(term, '@web')
+    qtbot.wait(450)
+    assert requests == []
+    client().request('summer plants', '@web')
+    qtbot.waitUntil(lambda: bool(requests))
+    (_, request), = requests
+    assert request.startswith(b'GET /google?q=summer%20plants HTTP/1.1')
+
+
+def test_shortcut_removed_before_dispatch_or_reply(client, config_stub, requests, qtbot):
+    config_stub.val.malgarin.online_suggestions = True
+    instance = client()
+    results = []
+    instance.ready.connect(results.append)
+    instance.request('forest walks', '@google')
+    qtbot.waitUntil(lambda: bool(requests))
+    client().request('coastal walks', '@google')
+    config_stub.val.url.searchengines = {'DEFAULT': _GOOGLE}
+    with qtbot.waitSignal(instance.findChild(QNetworkReply).finished):
+        _respond(requests[0][0], b'["forest walks", ["forest walks nearby"]]')
+    qtbot.wait(450)
+    assert len(requests) == 1 and results == []
 
 
 def test_debounce_and_plain_results(client, config_stub, requests, qtbot):
