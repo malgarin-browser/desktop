@@ -107,6 +107,10 @@ def editing():
     key(Qt.Key.Key_Tab)
     assert cmd.text().rstrip() == ':set tabs.position right'
     key(Qt.Key.Key_Escape)
+    for prefix, option, shortcut in (('--sw', '--switch', '-s'), ('--sp', '--spaces', '-S')):
+        match = show('malgarin ' + prefix).first_item()
+        assert match.data() == option and match.siblingAtColumn(2).data() == shortcut
+        key(Qt.Key.Key_Escape)
     assert show('open --ta').first_item().data() == '--tab'
     assert view.model().index(0, 0).data() == 'Options'
     cmd.cmd_set_text(':open -t @google trees')

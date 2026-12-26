@@ -264,7 +264,7 @@ class MalgarinWindow(QObject):
 
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
-    @cmdutils.argument('switch', flag='w')
+    @cmdutils.argument('spaces', flag='S')
     def malgarin(self, edit: bool = False, tab: bool = False,
                  spaces: bool = False, commands: bool = False, quickmarks: bool = False,
                  switch: bool = False) -> None:
@@ -282,8 +282,8 @@ class MalgarinWindow(QObject):
             quickmarks: Find a quickmark by name or address.
             switch: Find an open tab without opening Cove's tray.
         """
-        cmdutils.check_exclusive((edit, spaces, commands, quickmarks, switch), 'escqw')
-        cmdutils.check_exclusive((tab, spaces, commands, switch), 'tscw')
+        cmdutils.check_exclusive((edit, spaces, commands, quickmarks, switch), 'eScqs')
+        cmdutils.check_exclusive((tab, spaces, commands, switch), 'tScs')
         scope = ('commands' if commands else 'spaces' if spaces else 'tabs' if switch
                  else 'quickmarks' if quickmarks else 'all')
         self.navigate(scope, edit=edit, tab=tab)

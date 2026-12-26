@@ -10,6 +10,7 @@ from qutebrowser.qt.test import QTest
 from qutebrowser.qt.webenginewidgets import QWebEngineView
 from qutebrowser.qt.widgets import QLineEdit, QWidget
 
+from qutebrowser.api import cmdutils
 from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.config import config
 from qutebrowser.keyinput import modeman
@@ -50,6 +51,31 @@ def search(key, text=''):
     expected = ':' + text if key == Qt.Key.Key_P else text
     assert field.text() == expected
     return panel
+
+
+def search_flags(first, notes):
+    for flag, label, query, target in (
+            ('-s', 'Open tabs', 'notes', notes),
+            ('-S', 'Spaces', 'work/research', first),
+            ('--switch', 'Open tabs', 'notes', notes),
+            ('--spaces', 'Spaces', 'work/research', first)):
+        run('malgarin ' + flag)
+        panel, = (p for p in host.findChildren(QWidget, 'malgarin-navigation') if p.isVisible())
+        assert panel.field.hasFocus() and panel.scope_button.text() == label, flag
+        QTest.keyClicks(panel.field, query)
+        objects.qapp.processEvents()
+        if len(flag) == 2 and (folder := os.getenv('QUTE_PHASE2_CAPTURE')):
+            host.grab().save(os.path.join(folder, f'search-{label}.png'))
+        press(Qt.Key.Key_Return)
+        assert tabs.currentWidget() is target and tabs.count() == 3, flag
+
+    for flags in ('-s -S', '-t -s', '-t -S'):
+        try:
+            run('malgarin ' + flags)
+        except cmdutils.CommandError as exc:
+            assert all(flag in str(exc) for flag in flags.split()), str(exc)
+        else:
+            raise AssertionError('Accepted conflicting search flags: ' + flags)
 
 
 def exercise():
@@ -99,6 +125,7 @@ def exercise():
     press(Qt.Key.Key_Return)
     assert tabs.currentWidget() is first and tabs.count() == 3
     print('Spaces: first member of Work/Research')
+    search_flags(first, notes)
 
     search(Qt.Key.Key_P, 'space-create')
     press(Qt.Key.Key_Return)

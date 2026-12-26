@@ -76,6 +76,8 @@ GUIDES = {
         <h2><a name="find-a-tab"></a>Find an open tab</h2>
         <p>Open Malgarin search [malgarin] and type <code>@tabs</code> followed by part of the title or address.
         Select a result to switch to that tab instead of opening a copy.</p>
+        <p>Run <code>:malgarin -s</code> (<code>--switch</code>) to search open tabs directly.
+        Use a capital S in <code>:malgarin -S</code> (<code>--spaces</code>) to search Spaces and pinned tabs.</p>
         <p>To search this window by title, address or Space, open the tab switcher [malgarin-tab-search].
         Use ↑ and ↓ to choose a result and Enter to switch. Press Esc to cancel.</p>
         <p>To retrace the path that led to the current tab, open its Trail [cmd-set-text -s :trail].</p>
