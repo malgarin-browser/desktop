@@ -92,6 +92,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<macro-record,macro-record>>|Start or stop recording a macro.
 |<<macro-run,macro-run>>|Run a recorded macro.
 |<<malgarin,malgarin>>|Open the address editor or search this window's Spaces and commands.
+|<<malgarin-help,malgarin-help>>|Search Malgarin Help for a topic, command or setting.
 |<<malgarin-layout,malgarin-layout>>|Switch between Sidebar and Cove without reloading pages.
 |<<malgarin-new-tab,malgarin-new-tab>>|Open the configured new tab page in the foreground.
 |<<malgarin-tab-search,malgarin-tab-search>>|Switch to an open tab in this window by title, address or Space path.
@@ -991,6 +992,21 @@ Use the arrow keys to select a result, Enter to accept or Escape to return to th
 * +*-t*+, +*--tab*+: Open the address in a new tab.
 * +*-s*+, +*--spaces*+: Find a Space by path and focus its first tab.
 * +*-c*+, +*--commands*+: Find a command by name or description, or type it with arguments.
+
+[[malgarin-help]]
+=== malgarin-help
+Syntax: +:malgarin-help ['query']+
+
+Search Malgarin Help for a topic, command or setting.
+
+==== positional arguments
+* +'query'+: Words to search for. Omit to focus Help search or open the guide for the selected setting.
+
+
+==== note
+* This command does not split arguments after the last argument and handles quotes literally.
+* With this command, +;;+ is interpreted literally instead of splitting off a second command.
+* This command does not replace variables like +\{url\}+.
 
 [[malgarin-layout]]
 === malgarin-layout

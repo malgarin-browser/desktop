@@ -168,6 +168,24 @@ class MalgarinWindow(QObject):
         else:
             reader.toggle(host)
 
+    @cmdutils.register(instance='malgarin-window', scope='window', backend=Backend.QtWebEngine,
+                       modes=[KeyMode.normal, KeyMode.insert, KeyMode.command],
+                       maxsplit=0, no_cmd_split=True, no_replace_variables=True)
+    def malgarin_help(self, query: str = '') -> None:
+        """Search Malgarin Help for a topic, command or setting.
+
+        Args:
+            query: Words to search for. Omit to focus Help search or open the
+                guide for the selected setting.
+        """
+        from qutebrowser.malgarin.pages.router import search_help
+
+        if self._tabs.is_shutting_down:
+            raise cmdutils.CommandError('This window is closing.')
+        if self._modes.mode != KeyMode.normal:
+            self._modes.mode_leave()
+        search_help(self._tabs, query.strip())
+
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
     def malgarin_new_tab(self) -> None:

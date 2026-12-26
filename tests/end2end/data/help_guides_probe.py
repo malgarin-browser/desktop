@@ -2,6 +2,8 @@
 
 """Exercise tab-local guide search, section navigation and contextual Settings help."""
 
+import os
+from pathlib import Path
 from time import monotonic
 
 from qutebrowser.commands.runners import CommandRunner
@@ -58,6 +60,38 @@ def article(path):
     return page
 
 
+def direct_search():
+    original = tabs.currentWidget()
+    count = tabs.count()
+    # A fast first letter must go to the field, not the normal-mode close key.
+    QTest.keyClick(host.windowHandle(), key.Key_F1)
+    QTest.keyClick(host.windowHandle(), key.Key_D)
+    page = surface('help', root)
+    assert tabs.count() == count + 1 and page.field.hasFocus() and page.field.text() == 'd'
+    press(key.Key_Escape)
+    press(key.Key_F1)
+    assert page.results.isVisible() and page.field.hasFocus() and page.rows.items[0].path.endswith('#reopen-tabs')
+    run('malgarin-help How do I get my sidebar back?')
+    assert page.rows.items[0].path.endswith('#missing-sidebar') and page.field.hasFocus()
+    assert page.tab.url() == QUrl(root) and tabs.count() == count + 1
+    if folder := os.getenv('QUTE_PHASE2_CAPTURE'):
+        host.grab().save(str(Path(folder) / 'help-query.png'))
+    press(key.Key_Return)
+    path = 'troubleshooting.html#missing-sidebar'
+    assert article(path) is page
+    run('malgarin-help {url} ;; tab-close')
+    assert page.field.text() == '{url} ;; tab-close' and page.tab.url() == QUrl(root + path)
+    press(key.Key_Escape)
+    assert article(path) is page
+    browser.close_tab(page.tab, add_undo=False)
+    assert tabs.currentWidget() is original and tabs.count() == count
+    run('mode-enter insert')
+    run('malgarin-help tabs.position')
+    guide = surface('help', root)
+    assert guide.field.hasFocus() and guide.rows.items[0].path == 'settings.html#tabs.position'
+    browser.close_tab(guide.tab, add_undo=False)
+
+
 def sections(page):
     press(key.Key_Right)
     assert page.contents.hasFocus()
@@ -80,11 +114,11 @@ def sections(page):
     assert article(path) is page and 'alt="F1"' in page.reader.toHtml()
     run('unbind <F1>')
     assert 'no shortcut assigned' in page.reader.toPlainText()
-    run('bind ,xx help -t')
+    run('bind ,xx malgarin-help')
     assert 'no shortcut assigned' not in page.reader.toPlainText() and 'key:x' in page.reader.toHtml()
     assert article(path) is page
     run('unbind ,xx')
-    run('bind <F1> help -t')
+    run('bind <F1> malgarin-help')
     assert 'alt="F1"' in page.reader.toHtml()
 
 
@@ -160,8 +194,7 @@ def contextual(page):
             ('camera blocked', 'permission-denied', 'content.media.video_capture'),
             ('no notifications', 'no-notifications', 'content.notifications.enabled')):
         before = config.instance.get(option)
-        press(key.Key_Slash)
-        page.field.setText(query)
+        run('malgarin-help ' + query)
         press(key.Key_Return)
         path = 'troubleshooting.html#' + anchor
         assert article(path) is page
@@ -186,11 +219,23 @@ def contextual(page):
     run('tab-close')
     assert surface('settings', 'qute://settings/') is settings and settings.query == 'Download folder'
     assert settings.current().key == 'downloads.location.directory' and not settings.dialog
+    run('malgarin-help :open')
+    guide = surface('help', root)
+    assert guide.field.hasFocus() and guide.rows.items[0].path == 'commands.html#open'
+    run('tab-close')
+    assert surface('settings', 'qute://settings/') is settings and settings.query == 'Download folder'
+    run('unbind <F1>')
+    run('bind ,xx malgarin-help')
+    settings.results.setFocus()
+    for code in (key.Key_Comma, key.Key_X, key.Key_X):
+        press(code)
+    assert article('search-and-browsing.html#downloads').tab is not settings.tab
 
 
 def exercise():
     objects.qapp.setActiveWindow(host)
     host.resize(1280, 820)
+    direct_search()
     browser.tabopen(QUrl(root + start), background=False)
     page = article(start)
     sections(page)

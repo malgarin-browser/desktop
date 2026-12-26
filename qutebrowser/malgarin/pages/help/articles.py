@@ -31,12 +31,12 @@ GUIDES = {
         <h2><a name="shortcuts"></a>Use shortcuts</h2>
         <p>In Normal mode, keys control the browser. In Insert mode, they type into a website.
         Leave Insert mode [insert|mode-leave] to use browser shortcuts again.</p>
-        <p>Open Malgarin Help [help -t] or run <code>:help</code>, then press <strong>/</strong> to search.
+        <p>Open Malgarin Help [malgarin-help] or run <code>:malgarin-help</code> followed by your question.
         <a href="qute://bindings/">Keyboard shortcuts</a> [open -t qute://bindings/] shows the keys for each mode.
         In <a href="qute://settings/#keyboard">Settings → Keyboard</a> [open -t qute://settings/], open
         <strong>Keyboard shortcuts</strong>. Choose an action, record the new keys, then save.</p>
         <p>For help with a setting, click the question mark beside it or use the arrow keys
-        and [help -t] to open its guide in a new tab.</p>
+        and [malgarin-help] to open its guide in a new tab.</p>
         <p>If you prefer to stay in Normal mode when a site focuses a field, turn off
         <a href="qute://settings/#input-input.insert_mode.auto_load">Type on page load</a>. You can still click
         a field to type with <strong>Type on click</strong> on. <strong>Tab through links</strong>

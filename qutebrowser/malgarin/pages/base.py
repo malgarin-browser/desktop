@@ -30,13 +30,15 @@ _BROWSER_SHORTCUTS = ('malgarin --edit', 'open -t qute://settings/', 'open -t qu
 
 def browser_shortcut(event, win_id):
     """Pass configured browser shortcuts through focused search fields, not literal text."""
-    if not event.modifiers() & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.MetaModifier):
+    modified = event.modifiers() & (_MOD.ControlModifier | _MOD.MetaModifier)
+    if not modified and event.text():
         return False
     try:
         seq = keyutils.KeySequence().append_event(event)
-    except keyutils.KeyParseError:
+    except (keyutils.KeyParseError, keyutils.InvalidKeyError):
         return False
-    return config.key_instance.get_command(seq, modeman.instance(win_id).mode.name) in _BROWSER_SHORTCUTS
+    command = config.key_instance.get_command(seq, modeman.instance(win_id).mode.name)
+    return command == 'malgarin-help' or (bool(modified) and command in _BROWSER_SHORTCUTS)
 
 
 class _HeaderButton(QAbstractButton):

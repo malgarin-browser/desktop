@@ -678,7 +678,7 @@ Default:
 * +pass:[&lt;Ctrl-s&gt;]+: +pass:[stop]+
 * +pass:[&lt;Escape&gt;]+: +pass:[clear-keychain ;; search ;; fullscreen --leave]+
 * +pass:[&lt;F11&gt;]+: +pass:[fullscreen]+
-* +pass:[&lt;F1&gt;]+: +pass:[help -t]+
+* +pass:[&lt;F1&gt;]+: +pass:[malgarin-help]+
 * +pass:[&lt;F5&gt;]+: +pass:[reload]+
 * +pass:[&lt;Return&gt;]+: +pass:[selection-follow]+
 * +pass:[&lt;back&gt;]+: +pass:[back]+

@@ -161,7 +161,7 @@ def _command(value: object, legacy: bool) -> str:
     command = value.partition(' ')[0]
     if command == 'aurora' or command.startswith('aurora-'):
         value = 'malgarin' + value[len('aurora'):]
-    return 'help -t' if value == 'malgarin-help' else value
+    return value
 
 
 def _shortcuts(keymaps: list[tuple[bool, dict]], imported: set[str], warnings: list[str]) -> int:

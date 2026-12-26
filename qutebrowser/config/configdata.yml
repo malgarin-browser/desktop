@@ -4173,7 +4173,7 @@ bindings.default:
       <Ctrl-Shift-B>: malgarin-layout
       <Ctrl-,>: open -t qute://settings/
       <Ctrl-Shift-K>: open -t qute://bindings/
-      <F1>: help -t
+      <F1>: malgarin-help
       ",a": sounding-tabs
       ",fr": cmd-set-text -s :space-rename
       ",fm": cmd-set-text -s :space-move

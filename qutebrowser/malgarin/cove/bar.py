@@ -589,8 +589,8 @@ class TopBar(Strip):
         self._menu(anchor.mapTo(self.host, QPoint(0, anchor.height() + 4)), 'Spaces', 'folder-open', rows)
 
     def show_menu(self, anchor):
-        def destination(kind):
-            return (*_PAGES[kind], f'open -t qute://{kind}/')
+        def destination(kind, command=None):
+            return (*_PAGES[kind], command or f'open -t qute://{kind}/')
 
         def split():
             self.tray.dismiss()
@@ -610,7 +610,8 @@ class TopBar(Strip):
                 glyph = 'house' if button is self.home else 'planet' if button is self.orbit else button.glyph
                 rows.append((button.accessibleName(), glyph, button.click))
         rows.extend([None, ('Switch to Sidebar', 'sidebar-simple', 'malgarin-layout sidebar'),
-                     destination('settings'), destination('bindings'), destination('help'), destination('version')])
+                     destination('settings'), destination('bindings'), destination('help', 'malgarin-help'),
+                     destination('version')])
         self._menu(anchor, 'Malgarin', 'squares-four-fill', rows)
 
     def set_searching(self, on):

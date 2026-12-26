@@ -158,7 +158,7 @@ class StartPage(Page):
         self.menu(self.home, 'Malgarin', 'squares-four-fill', [
             ('Search', 'magnifying-glass', self.focus_search, keys('malgarin')),
             destination('tabs'), destination('history'), destination('bookmarks'),
-            None, destination('settings'), destination('bindings'), destination('help', 'help -t'),
+            None, destination('settings'), destination('bindings'), destination('help', 'malgarin-help'),
             (BROWSER_PAGES['version'].title, 'info', partial(self.navigate, 'qute://version/')),
         ])
 
