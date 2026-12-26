@@ -14,6 +14,7 @@ from qutebrowser.malgarin.sidebar.drag import RailDrag
 from qutebrowser.malgarin.sidebar.focus import FolderFocus, RailBookmark
 from qutebrowser.malgarin.sidebar.geometry import Bands
 from qutebrowser.malgarin.sidebar.hover import RailHover
+from qutebrowser.malgarin.sidebar.labels import tint
 from qutebrowser.malgarin.sidebar.resize import RailResize
 from qutebrowser.malgarin.sidebar.sections import StationControls
 from qutebrowser.malgarin.sidebar.transitions import RailTransitions
@@ -297,6 +298,16 @@ class TabStrip(QAbstractScrollArea):
                         painting.draw_header(painter, self, item, rect.translated(-offset))
                 else:
                     self._draw_row(painter, item, rect.translated(-offset))
+            focus = self.spaces.focus_root
+            if focus is not None and len(self._headers) == 1 and not self.spaces.summary(focus).count:
+                # Caption only: don't add a scroll band or a tab hit target.
+                hint = QRect(22, self._card_ends[focus] + 4, max(0, body.width() - 44), 22)
+                if region.intersects(hint):
+                    painter.setPen(tint(self.profile.ink.text, .78))
+                    text = painter.fontMetrics().elidedText('No pins in this folder', Qt.TextElideMode.ElideRight,
+                                                            hint.width())
+                    painter.drawText(hint.translated(-offset), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                                     text)
             if self.rail.offset < self.rail.bar.maximum():
                 bottom = body.bottom() + 1
                 fade = QLinearGradient(0, bottom - 16, 0, bottom)
