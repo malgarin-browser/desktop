@@ -336,7 +336,7 @@ def _open_special_pages(args):
         # state, condition, URL
         ('quickstart-done',
          True,
-         'qute://help/index.html'),
+         'qute://help/'),
 
         ('config-migration-shown',
          os.path.exists(os.path.join(standarddir.config(),

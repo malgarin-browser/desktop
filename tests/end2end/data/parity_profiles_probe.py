@@ -8,7 +8,7 @@ from time import monotonic
 
 import qutebrowser
 from qutebrowser.qt.core import Qt, QTimer, QUrl
-from qutebrowser.qt.test import QTest
+from qutebrowser.qt.test import QSignalSpy, QTest
 from qutebrowser.qt.webenginewidgets import QWebEngineView
 from qutebrowser.qt.widgets import QFrame
 
@@ -71,8 +71,7 @@ def check_manual():
     query = 'URL pattern support'
     run('malgarin-help ' + query)
     tab = tabs.currentWidget()
-    web = tab.findChild(QWebEngineView)
-    view = web.page()
+    view = tab.findChild(QWebEngineView).page()
     until(lambda: view.url() == QUrl('qute://help/') and not view.isLoading() and
           getattr(tab.focusProxy(), 'kind', None) == 'help' and tab.focusProxy().field.hasFocus(), 'Help')
     page = tab.focusProxy()
@@ -93,26 +92,53 @@ def check_manual():
     if folder := os.getenv('QUTE_PHASE2_CAPTURE'):
         page.grab().save(str(Path(folder) / 'help-manual-search.png'))
     QTest.keyClick(window.windowHandle(), Qt.Key.Key_Return)
-    target = QUrl('qute://help/configuring.html#patterns')
-    # Chromium can finish loading before it scrolls to the fragment.
-    until(lambda: view.url() == target and not view.isLoading() and view.scrollPosition().y() > 0,
-          'Scroll to Configuration section')
-    visible = []
-    view.runJavaScript('''(() => {
-        const heading = document.querySelector(':target');
-        const rect = heading.getBoundingClientRect();
-        return [heading.textContent, Math.round(rect.top), Math.round(rect.bottom), innerHeight];
-    })()''', visible.append)
-    until(lambda: visible, 'Visible section heading')
-    title, top, bottom, height = visible[0]
-    assert title == query and 0 <= top < bottom <= height, visible
+
+    def article(path):
+        target = QUrl('qute://help/' + path)
+        name, _, anchor = path.partition('#')
+        until(lambda: view.url() == target and not view.isLoading() and tab.focusProxy() is page and
+              page.path == name and page.reader.isVisible() and
+              (not anchor or page.reader.visible_anchor == anchor), path)
+        assert page.notice.isVisible() and page.notice.geometry().bottom() < page.reader.y()
+        assert not page.reader.horizontalScrollBar().maximum()
+        assert page.nav['Advanced reference'].isChecked()
+        if anchor:
+            assert page.reader.cursorRect().intersects(page.reader.viewport().rect())
+            page.copy_link()
+            assert objects.qapp.clipboard().text() == target.toString()
+
+    article('configuring.html#patterns')
+    assert page.reader.textCursor().block().text().strip() == query
+    assert page.contents.currentItem().text() == query
     if folder:
-        QTest.qWait(400)  # Allow WebEngine to paint the scrolled frame for the capture.
-        web.grab().save(str(Path(folder) / 'help-manual-section.png'))
+        page.grab().save(str(Path(folder) / 'help-manual-section.png'))
     run('back')
-    until(lambda: getattr(tab.focusProxy(), 'kind', None) == 'help' and tab.focusProxy().field.hasFocus(),
-          'Return to Help search')
-    assert tab.focusProxy().field.text() == query and tab.url() == QUrl('qute://help/')
+    until(lambda: page.field.hasFocus() and page.field.text() == query, 'Return to Help search')
+    assert tab.url() == QUrl('qute://help/') and not page.notice.isVisible()
+    page.field.setText('Reading a nested YAML file')
+    QTest.keyClick(window.windowHandle(), Qt.Key.Key_Return)
+    article('configuring.html#_reading_a_nested_yaml_file')
+    assert page.reader.textCursor().block().text().strip() == 'Reading a nested YAML file'
+    assert 'config.py' in page.contents.currentItem().text()
+    page.go('userscripts.html#_getting_information')
+    article('userscripts.html#_getting_information')
+    assert 'QUTE_SELECTED_HTML' in page.reader.toPlainText()
+    requests = QSignalSpy(view.loadStarted)
+    count = tabs.count()
+    for blocked in ('file:///etc/passwd', 'javascript:alert(1)', 'qute://settings/set?key=x',
+                    'https://user:password@example.org', 'qute://help/not-a-guide', 'data:text/html,private'):
+        page.go(blocked)
+    QTest.qWait(35)
+    assert not requests and tabs.count() == count and view.url() == QUrl('qute://help/userscripts.html#_getting_information')
+    page.go('index.html')
+    article('index.html')
+    QTest.keyClick(window.windowHandle(), Qt.Key.Key_Tab)
+    assert page.reader.textCursor().selectedText() == 'Key binding cheatsheet'
+    QTest.keyClick(window.windowHandle(), Qt.Key.Key_Return)
+    article('img/cheatsheet-big.png')
+    assert not page.reader.image.isNull() and not page.contents.count()
+    if folder:
+        page.grab().save(str(Path(folder) / 'help-manual-keys.png'))
     run('tab-close')
 
 

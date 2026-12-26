@@ -9,15 +9,15 @@ from urllib.parse import quote
 from qutebrowser.qt.core import QEvent, QPoint, Qt
 from qutebrowser.qt.gui import QColor, QFontMetrics, QImage, QKeyEvent, QPainter, QTextCursor, QTextOption
 from qutebrowser.qt.widgets import QApplication, QAbstractButton, QListWidgetItem, QTextBrowser
-from qutebrowser.utils import message
+from qutebrowser.utils import message, resources
 
 from qutebrowser.malgarin import shortcuts
 from qutebrowser.malgarin.typography import font
 
-from ..addresses import HELP_TITLE
+from ..addresses import HELP_IMAGES, HELP_TITLE
 from ..shared.drawing import box, glyph, text
 from . import guides
-from .articles import GETTING_STARTED
+from .articles import GETTING_STARTED, GUIDES, REFERENCE, TROUBLESHOOTING
 from .guides import DOCS, SHORTCUTS
 
 
@@ -34,6 +34,24 @@ def _keycap(match):
     return ' → '.join(
         f'<img src="key:{quote(chord, safe="")}" alt="{escape(chord)}" style="vertical-align:middle">'
         for chord in chords)
+
+
+def _manual_note(path):
+    if path in GUIDES:
+        return None
+    if path == 'quickstart.html' or path in HELP_IMAGES:
+        note = ('See all your current key assignments.' if path == 'quickstart.html' and guides.LIVE_QUICKSTART
+                else 'Default keys may differ in Malgarin.')
+        return note, 'Your shortcuts', SHORTCUTS
+    if path == 'settings.html':
+        return 'Defaults may differ from your current settings.', 'Malgarin Settings', 'qute://settings/'
+    if path == 'configuring.html':
+        return 'Malgarin shows only common options in Settings.', 'Malgarin Settings', 'qute://settings/'
+    if path == 'commands.html':
+        return 'For Malgarin commands and examples, see the', 'Malgarin command guide', REFERENCE + '#commands'
+    if path in ('faq.html', 'stacktrace.html'):
+        return 'Need help with Malgarin?', 'Malgarin support', TROUBLESHOOTING + '#get-support'
+    return 'Malgarin’s interface and defaults may differ.', 'Malgarin guides', GETTING_STARTED
 
 
 class CopyExample(QAbstractButton):
@@ -78,18 +96,34 @@ class Reader(QTextBrowser):
         self.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
         self.document().setDocumentMargin(0)
         self.anchorClicked.connect(page.follow)
+        self.image = QImage()
+        self.manual_info = None
         self._positions = {}
         self._headings = []
         self.visible_anchor = ''
         self.jump_offset = None
 
     def set_topic(self, path):
-        title = DOCS[path]
-        self.setAccessibleName(f'{HELP_TITLE}: {title}')
+        self.manual_info = _manual_note(path)
+        self.image = QImage()
+        if path in HELP_IMAGES:
+            title = 'Default shortcuts'
+            try:
+                self.image.loadFromData(resources.read_file_binary('html/doc/' + path), 'PNG')
+            except OSError:
+                pass
+        elif path == 'index.html':
+            title = 'Manual index'
+        else:
+            title = DOCS[path]
+        source = 'qutebrowser manual' if self.manual_info else HELP_TITLE
+        self.setAccessibleName(f'{source}: {title}')
         return title
 
     def loadResource(self, kind, url):
         # No base-class fallback: not even file:, data: or relative resources.
+        if url.toString() == 'manual:keys':
+            return self.image
         if url.scheme() != 'key':
             return None
         key, ink = url.path(), self.page.ink
@@ -116,7 +150,23 @@ class Reader(QTextBrowser):
         old = None
         if self.jump_offset is None:
             old = self.cursorForPosition(QPoint(0, 1)).blockNumber() if bar.value() else 0
-        body = guides.BINDING.sub(_keycap, guides.article(page.path))
+        body = guides.article(page.path)
+        if page.path in GUIDES:
+            body = guides.BINDING.sub(_keycap, body)
+        elif not self.image.isNull():
+            width = min(self.image.width(), max(1, self.width() - 12))
+            body = f'<p><img src="manual:keys" width="{width}"></p>'
+        if not body:
+            body = '<p>This topic is not available. <a href="qute://help/">Open Malgarin Help</a> or search above.</p>'
+        # The source notice stays visible without changing the article's link order.
+        if self.manual_info:
+            note, label, target = self.manual_info
+            page.notice.setText(f'<b>qutebrowser manual</b> · {note} '
+                                f'<a href="{target}" style="color:{c.accent}">{label}</a>')
+            page.notice.setAccessibleName(f'qutebrowser manual. {note} {label}')
+            self.setAccessibleDescription(note)
+        else:
+            self.setAccessibleDescription('')
         self._headings.clear()
         self.jump_offset = None
         self.visible_anchor = ''
@@ -135,7 +185,7 @@ class Reader(QTextBrowser):
             h2 {{font-size:{px+4}px}} h3 {{font-size:{px+2}px}} h4 {{font-size:{px}px}}
             p {{margin:6px 0;line-height:125%}} li {{margin-bottom:6px}}
             a {{color:{c.accent};text-decoration:none}}
-            code {{color:{c.text};font-family:'{mono.family()}';font-size:{mono.pixelSize()}px}}
+            code,kbd {{color:{c.text};font-family:'{mono.family()}';font-size:{mono.pixelSize()}px}}
         ''')
         self.setHtml('<body>' + body + '</body>')
         self._slot = doc.find('\u2060') if page.path == GETTING_STARTED else None
@@ -158,8 +208,10 @@ class Reader(QTextBrowser):
                 item = QListWidgetItem(guides.plain(title), page.contents)
                 item.setToolTip(escape(item.text()))
             pos = block.position()
-            self._positions[anchor] = pos
-            self._headings.append((pos, anchor, len(page.anchors) - 1))
+            # An h3 command, h3 setting or h4 recipe shares its parent h2's row.
+            row = len(page.anchors) - 1
+            self._positions[anchor] = (pos, row)
+            self._headings.append((pos, anchor, row))
             block = block.next()
 
     def restore_position(self, old):
@@ -183,30 +235,25 @@ class Reader(QTextBrowser):
         if page.fragment:
             self.scrollToAnchor(page.fragment)
         cursor = self.cursorForPosition(QPoint(0, 1))
-        row = page.anchors.index(page.fragment) if page.fragment in page.anchors else None
-        if row is not None:
-            # Near the end Qt can't scroll the heading to the top. Tab
-            # should still start at the requested topic, not the previous one.
-            cursor.setPosition(self._positions[page.fragment])
-            self.jump_offset = bar.value()
+        target = self._positions.get(page.fragment)
+        if target:
+            # Short final sections can share a scroll position. Keep the exact
+            # heading for keyboard navigation, changing text size and Copy link.
+            cursor.setPosition(target[0])
         self.setTextCursor(cursor)
+        self.jump_offset = bar.value() if target else None
         self.track()
-        # A short final section may be visible without reaching the top.
-        if page.fragment in self._positions:
-            self.visible_anchor = page.fragment
-        if row is not None:
-            page.contents.setCurrentRow(row)
         self._mark_topic()
 
     def _mark_topic(self):
         page = self.page
-        if page.fragment not in page.anchors:
+        if page.fragment not in self._positions:
             self.setExtraSelections([])
             return
         # A visual marker, not a selection for Copy or Enter.
         marker = self.ExtraSelection()
         cursor = QTextCursor(self.document())
-        cursor.setPosition(self._positions[page.fragment])
+        cursor.setPosition(self._positions[page.fragment][0])
         cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor)
         marker.cursor = cursor
         marker.format.setBackground(QColor(page.ink.selected))
@@ -225,7 +272,7 @@ class Reader(QTextBrowser):
             if self.jump_offset is not None and bar.value() == min(self.jump_offset, bar.maximum()):
                 self.jump_offset = bar.value()
                 self.visible_anchor = page.fragment
-                row = page.anchors.index(page.fragment)
+                row = self._positions[page.fragment][1]
             elif bar.maximum() and bar.value() == bar.maximum():
                 self.jump_offset = None
                 _, self.visible_anchor, row = self._headings[-1]

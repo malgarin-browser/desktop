@@ -10,7 +10,7 @@ from qutebrowser.qt import sip
 from qutebrowser.qt.core import QTimer, QUrl
 
 from qutebrowser.config import config
-from qutebrowser.malgarin.pages.addresses import BROWSER_PAGES, PAGE_ALIASES
+from qutebrowser.malgarin.pages.addresses import BROWSER_PAGES, HELP_IMAGES, PAGE_ALIASES
 from qutebrowser.misc import objects
 from qutebrowser.utils import message, objreg, usertypes
 
@@ -65,7 +65,7 @@ def destination_allowed(url: QUrl) -> bool:
         if url.authority() != url.host() or url.hasQuery():
             return False
         host = PAGE_ALIASES.get(url.host(), url.host())
-        if host == 'help' and url.path().endswith('.html'):
+        if host == 'help' and (url.path().endswith('.html') or url.path().removeprefix('/') in HELP_IMAGES):
             return True
         return (host in BROWSER_PAGES or host == 'gpl') and url.path() in ('', '/')
     return url.scheme() == 'about' and url.path() == 'blank'

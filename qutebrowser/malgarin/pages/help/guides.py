@@ -2,7 +2,7 @@
 
 """Project guides, live references and the installed manual into searchable topics."""
 from functools import cache
-from html import unescape
+from html import escape, unescape
 from importlib.resources import files
 import re
 from xml.etree import ElementTree
@@ -10,6 +10,7 @@ from xml.etree import ElementTree
 import qutebrowser
 from qutebrowser.config import configdata
 from qutebrowser.misc import objects
+from qutebrowser.qt.core import QUrl
 from qutebrowser.utils import resources
 
 from .. import documents
@@ -19,12 +20,13 @@ from .search import Entry
 
 
 SHORTCUTS = 'qute://bindings/'
-HEADING = re.compile(r'<h([23])><a name="([^"]+)"></a>(.*?)</h[23]>', re.S)
+HEADING = re.compile(r'<h([234])><a name="([^"]+)"></a>(.*?)</h[234]>', re.S)
 BINDING = re.compile(r'\[(?:(\w+)\|)?([^]]+)\]')
 
 # :help opens these documents through qutescheme. Source builds can lack
 # generated HTML; only the quick start and two references have built-in fallbacks.
 _MANUAL = {
+    'index.html': 'qutebrowser manual',
     'configuring.html': 'Configuration', 'userscripts.html': 'Userscripts',
     'faq.html': 'Frequently asked questions', 'changelog.html': 'Changelog',
     'install.html': 'Installation', 'stacktrace.html': 'Reporting crashes',
@@ -32,9 +34,12 @@ _MANUAL = {
 }
 
 
+_FOLDER = files(qutebrowser) / 'html' / 'doc'
+LIVE_QUICKSTART = not (_FOLDER / 'quickstart.html').is_file()
+
+
 def _installed(path):
-    folder = files(qutebrowser) / 'html' / 'doc'
-    return (folder / path).is_file() or (folder / path.replace('.html', '.asciidoc')).is_file()
+    return (_FOLDER / path).is_file() or (_FOLDER / path.replace('.html', '.asciidoc')).is_file()
 
 
 MANUAL = {path: title for path, title in _MANUAL.items() if _installed(path)}
@@ -43,7 +48,11 @@ DOCS = {path: title for path, (title, _, _) in GUIDES.items()} | MANUAL | {
 }
 
 
-def article(path):
+def article(path, *, search=False):
+    if path == 'quickstart.html' and LIVE_QUICKSTART:
+        return documents.reference(path, bindings=not search)
+    if path not in GUIDES:
+        return _manual(path) if path in DOCS else ''
     body = GUIDES[path][2]
     if path == REFERENCE and MANUAL:
         links = ' · '.join(f'<a href="{name}">{title}</a>' for name, title in MANUAL.items())
@@ -51,26 +60,81 @@ def article(path):
     return body
 
 
+def _rich(node):
+    """Rebuild reading markup. Never pass source styles or resource URLs to Qt."""
+    tag = node.tag
+    if tag in ('script', 'style', 'noscript', 'thead', 'caption'):
+        return ''
+    if tag == 'img':
+        return escape(node.get('alt', ''))
+    if tag == 'pre':
+        code = escape(''.join(node.itertext()).rstrip()).replace('\n', '<br>').replace('  ', ' &#160;')
+        return f'<p><code>{code}</code></p>'
+    if tag == 'tr':
+        # Flatten wide reference tables to one wrapping column in a split.
+        return '<p>' + ' — '.join(_rich(cell).strip() for cell in node) + '</p>'
+    inner = escape(node.text or '') + ''.join(_rich(child) + escape(child.tail or '') for child in node)
+    if tag == 'a' and node.get('href'):
+        url = QUrl(node.get('href'))
+        if url.isValid() and url.scheme() in ('', 'https', 'http', 'qute') and not url.userInfo():
+            return f'<a href="{escape(url.toString())}">{inner}</a>'
+    if anchor := node.get('id'):
+        inner = f'<a name="{escape(anchor)}"></a>' + inner
+    if tag == 'br':
+        return '<br>'
+    if tag == 'div' and node.get('class') == 'title':
+        return f'<p><strong>{inner}</strong></p>'
+    if tag == 'p' and node.get('class') == 'table':
+        return inner
+    if tag in ('p', 'h2', 'h3', 'h4', 'strong', 'em', 'code', 'ol', 'ul', 'li', 'dl', 'dt', 'dd'):
+        return f'<{tag}>{inner}</{tag}>'
+    return inner
+
+
+@cache
+def _manual(path):
+    try:
+        try:
+            source = resources.read_file('html/doc/' + path)
+        except FileNotFoundError:
+            if path in ('commands.html', 'settings.html'):
+                return documents.reference(path)
+            source = resources.read_file('html/doc/' + path.replace('.html', '.asciidoc'))
+            return '<p><code>' + escape(source).replace('\n', '<br>') + '</code></p>'
+        # The generated XHTML article excludes the theme, scripts and footer.
+        body = source.partition('<div id="content">')[2].partition('<div id="footnotes">')[0]
+        return _rich(ElementTree.fromstring('<div>' + body))
+    except (OSError, UnicodeError, ElementTree.ParseError):
+        return ''
+
+
 def plain(markup):
     plain = ' '.join(unescape(re.sub('<[^>]*>', ' ', markup)).split())
     return re.sub(r' +([.,;!?])(?= |$)', r'\1', plain)
 
 
-def _entries():
-    """Index bundled text, never the reader's personal key assignments."""
-    for path, (title, symbol, _) in GUIDES.items():
-        parts = HEADING.split(BINDING.sub('', article(path)))
+def _entries(pages):
+    """Index the same headings the reader can open, never personal bindings."""
+    for path in pages:
+        title = DOCS[path]
+        if path == 'changelog.html':
+            yield Entry(title, 'qutebrowser', 'books', path, 'Release notes')
+            continue
+        guide = path in GUIDES
+        body = article(path, search=True)
+        parts = HEADING.split(BINDING.sub('', body) if guide else body)
+        symbol = GUIDES[path][1] if guide else 'books'
         intro = plain(parts[0]) or '  ·  '.join(plain(t) for t in parts[3:20:4])
-        yield Entry(title, HELP_TITLE, symbol, path, intro, True)
+        yield Entry(title, HELP_TITLE if guide else 'qutebrowser', symbol, path, intro, guide)
         for i in range(1, len(parts), 4):
             _, anchor, heading, content = parts[i:i + 4]
-            yield Entry(plain(heading), title, symbol, path + '#' + anchor, plain(content), True)
+            yield Entry(plain(heading), title, symbol, path + '#' + anchor, plain(content), guide)
 
 
 @cache
 def _guides():
     return (Entry('Keyboard shortcuts', 'Malgarin', 'keyboard', SHORTCUTS,
-                  'Find a key or choose a shortcut to change in Settings.', True), *_entries())
+                  'Find a key or choose a shortcut to change in Settings.', True), *_entries(GUIDES))
 
 
 @cache
@@ -84,66 +148,6 @@ def suggestions():
     topics = guide_topics()
     return [topics[key] for key in ('reopen-tabs', 'search-engines', 'spaces', 'split-view',
                                     'cookies', 'missing-sidebar', 'shortcut-not-working')]
-
-
-def _manual_body(path):
-    try:
-        source = resources.read_file('html/doc/' + path)
-    except FileNotFoundError:
-        if path != 'quickstart.html':
-            raise
-        # The normal page shows live key assignments. Index its prose only.
-        source = documents.render(path, 'Getting started', 'Help', actions=())
-        body = source.partition('<main>')[2].partition('</main>')[0]
-        return ElementTree.fromstring('<main>' + body + '</main>')
-
-    # AsciiDoc's XHTML content div excludes the theme, scripts and footer.
-    body = source.partition('<div id="content">')[2].partition('<div id="footnotes">')[0]
-    return ElementTree.fromstring('<div>' + body)
-
-
-def _manual_text(node):
-    """Keep inline code intact, including identifiers split across syntax highlighting spans."""
-    if node.tag in ('script', 'style', 'noscript'):
-        return
-    if node.tag in ('h2', 'h3', 'h4') and node.get('id'):
-        yield node
-        return
-    if node.text:
-        yield node.text
-    for child in node:
-        yield from _manual_text(child)
-        if child.tail:
-            yield child.tail
-    if node.tag in ('p', 'pre', 'li', 'dt', 'dd', 'td', 'br', 'div'):
-        yield ' '
-
-
-def _manual_entries(path, title):
-    # Keep one release-notes result, not years of “Added” and “Fixed” sections.
-    if path == 'changelog.html':
-        yield Entry(title, 'qutebrowser', 'books', path, 'Release notes')
-        return
-    summary = 'Getting started' if path == 'quickstart.html' else 'qutebrowser manual'
-    try:
-        body = _manual_body(path)
-    except (OSError, UnicodeError, ElementTree.ParseError):
-        # A plaintext fallback still opens, but has no addressable sections.
-        yield Entry(title, 'qutebrowser', 'books', path, summary)
-        return
-
-    label, source, target = title, 'qutebrowser', path
-    text = []
-    for part in _manual_text(body):
-        if isinstance(part, str):
-            text.append(part)
-            continue
-        yield Entry(label, source, 'books', target, ' '.join(''.join(text).split()) or summary)
-        label = ' '.join(''.join(part.itertext()).split())
-        source, target = title, path + '#' + part.attrib['id']
-        text.clear()
-        summary = ''
-    yield Entry(label, source, 'books', target, ' '.join(''.join(text).split()) or summary)
 
 
 @cache
@@ -163,8 +167,5 @@ def catalog():
             *(Entry(name, settings, 'sliders-horizontal', 'settings.html#' + name, option.description)
               for name, option in sorted(configdata.DATA.items())),
         ),
-        'qutebrowser manual': (
-            *_manual_entries('quickstart.html', DOCS['quickstart.html']),
-            *(entry for path, title in MANUAL.items() for entry in _manual_entries(path, title)),
-        ),
+        'qutebrowser manual': tuple(_entries(('quickstart.html', *MANUAL))),
     }

@@ -35,6 +35,6 @@ To remove it, quit Malgarin and run `python3 -I ~/.local/lib/malgarin/install_li
 
 With the runtime dependencies above installed, run `./malgarin` from the checkout. Malgarin keeps its own profile alongside qutebrowser. Use `./malgarin --temp-basedir` for a disposable session.
 
-Run `make -f misc/Makefile manual` to include the offline manual in a source checkout. Linux packages already include it. Press **F1** and search for `URL pattern support` to jump straight to that section.
+Run `make -f misc/Makefile manual` to include the offline manual in a source checkout. Linux packages already include it. Press **F1** and search for `URL pattern support` to jump straight to that section. Use **→** for sections or **Shift+Tab** for the related Malgarin page.
 
 [Report a bug](https://github.com/malgarin-browser/desktop/issues/new?template=01-bug.yml) · [Share an idea](https://github.com/malgarin-browser/desktop/discussions/categories/ideas) · [Propose a design](https://github.com/malgarin-browser/desktop/issues/new?template=02-rfc.yml) · [Contribute](CONTRIBUTING.asciidoc)

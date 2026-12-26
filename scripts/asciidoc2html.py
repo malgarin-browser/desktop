@@ -63,8 +63,7 @@ class AsciiDoc:
         else:
             (self._manual_dir or DOC_DIR).mkdir(parents=True, exist_ok=True)
             self._build_docs()
-            if self._manual_dir is None:
-                self._copy_images()
+            self._copy_images()
 
     def _build_docs(self) -> None:
         """Render .asciidoc files to .html sites."""
@@ -76,7 +75,7 @@ class AsciiDoc:
 
         if self._manual_dir is not None:
             # Malgarin supplies these pages itself, using live commands, settings and keys.
-            live = {'index.html', 'commands.html', 'settings.html', 'quickstart.html'}
+            live = {'commands.html', 'settings.html', 'quickstart.html'}
             files = [(src, self._manual_dir / dst.name) for src, dst in files if dst.name not in live]
 
         replacements = [
@@ -106,9 +105,9 @@ class AsciiDoc:
             self.call(modified_src, dst, *asciidoc_args)
 
     def _copy_images(self) -> None:
-        """Copy image files to qutebrowser/html/doc."""
+        """Keep the manual's keyboard charts available offline."""
         print("Copying files...")
-        dst_path = DOC_DIR / 'img'
+        dst_path = (self._manual_dir or DOC_DIR) / 'img'
         dst_path.mkdir(exist_ok=True)
         for filename in ['cheatsheet-big.png', 'cheatsheet-small.png']:
             src = REPO_ROOT / 'doc' / 'img' / filename

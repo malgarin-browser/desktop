@@ -9,6 +9,7 @@ from qutebrowser.qt.core import QUrl
 HOME_URL = 'qute://start/'
 HOME_TITLE = 'Malgarin Home'
 HELP_TITLE = 'Malgarin Help'
+HELP_IMAGES = ('img/cheatsheet-small.png', 'img/cheatsheet-big.png')
 MESSAGES_TITLE = 'Browser messages'
 
 
@@ -45,8 +46,9 @@ def native_kind(url):
     if host == 'help':
         if path in ('', '/', '/index.html'):
             return host
-        from .help.articles import GUIDES
-        if path.removeprefix('/') in GUIDES:
+        from .help.guides import DOCS
+        topic = path.removeprefix('/')
+        if topic in DOCS or topic in HELP_IMAGES:
             return host
     if host in ('start', 'bookmarks', 'history', 'tabs', 'settings', 'bindings', 'version') and path in ('', '/'):
         return host
