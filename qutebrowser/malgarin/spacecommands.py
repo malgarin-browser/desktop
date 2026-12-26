@@ -8,7 +8,7 @@ from qutebrowser.qt.core import QObject
 
 from qutebrowser.api import cmdutils
 from qutebrowser.malgarin.spaces import Spaces
-from qutebrowser.utils import message, objreg
+from qutebrowser.utils import message, objreg, usertypes
 
 
 def _complete(*, info, parents=False):
@@ -65,6 +65,32 @@ class SpaceCommands(QObject):
                 tabs.setCurrentIndex(index)
                 return
         raise cmdutils.CommandError(f'No pinned tab #{number} in this window.')
+
+    @cmdutils.register(instance='malgarin-spaces', scope='window')
+    def pinned_tabs_status(self):
+        """List pinned tabs in this window without selecting or waking them.
+
+        Each line shows the native tab number, title and state: loaded,
+        discarded or not loaded. A pinned split lists both panes.
+        """
+        tabs = self.spaces.tabs
+        rows = []
+        for index in range(tabs.count()):
+            data = tabs.widget(index).data
+            if not data.pinned:
+                continue
+            # A waking tab keeps its saved history until navigation commits.
+            if not data.sleeping:
+                state = 'loaded'
+            elif data.pending_session is not None:
+                state = 'not loaded'
+            else:
+                state = 'discarded'
+            title = ' '.join(tabs.page_title(index).split()) or 'Untitled tab'
+            rows.append(f'{index + 1}: {title} — {state}')
+        text = '\n'.join(rows) or 'No pinned tabs in this window.'
+        self.parent()._messageview.show_message(message.MessageInfo(
+            usertypes.MessageLevel.info, text, replace='pinned-tabs-status'))
 
     @cmdutils.register(instance='malgarin-spaces', scope='window', maxsplit=0)
     def pin_rows(self, sizes: str = ''):

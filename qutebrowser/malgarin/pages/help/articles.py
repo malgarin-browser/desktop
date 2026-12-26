@@ -110,6 +110,9 @@ GUIDES = {
         <p>Hold <strong>Alt</strong> to see pin shortcuts. By default, <strong>Alt + 1</strong> through
         <strong>Alt + 9</strong> select the first nine pins and <strong>Alt + 0</strong> selects the tenth.
         See <a href="qute://bindings/">Keyboard shortcuts</a> for your current assignments.</p>
+        <p>Run <code>:pinned-tabs-status</code> to see each pin’s tab number, title and state without waking it.
+        <strong>Not loaded</strong> means the tab is waiting to be restored.
+        <strong>Discarded</strong> means the browser unloaded it to free memory.</p>
         <p><a href="qute://settings/#input-malgarin.protect_pinned">Protect pinned tabs</a> asks before closing a pin.
         <a href="qute://settings/#input-tabs.pinned.frozen">Lock pinned tab URLs</a> opens new addresses in
         another tab so the pin stays on its original page.</p>

@@ -2,18 +2,21 @@
 
 """Exercise the original transfer and undo journeys with real WebEngine pages."""
 
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 
 from qutebrowser.api import cmdutils
 from qutebrowser.commands.runners import CommandRunner
+from qutebrowser.malgarin.notifications.cards import MessageCard
 from qutebrowser.malgarin.orbit.sessionimport import normalize
 from qutebrowser.malgarin.spaces import Spaces
 from qutebrowser.misc import objects, quitter, sessions
 from qutebrowser.qt import sip
 from qutebrowser.qt.core import Qt, QTimer, QUrl
-from qutebrowser.qt.test import QTest
+from qutebrowser.qt.test import QSignalSpy, QTest
+from qutebrowser.qt.webenginecore import QWebEnginePage
 from qutebrowser.qt.webenginewidgets import QWebEngineView
 from qutebrowser.qt.widgets import QToolButton
 from qutebrowser.utils import objreg
@@ -105,6 +108,53 @@ def check_metadata():
     print('Metadata: titles, tooltips and addresses redacted without changing saved history')
 
 
+def pin_status(owner):
+    CommandRunner(owner.win_id).run('pinned-tabs-status')
+    objects.qapp.processEvents()
+    card, = (card for card in owner._messageview.findChildren(MessageCard)
+             if card.isVisible() and card.info.replace == 'pinned-tabs-status')
+    return card
+
+
+def check_pin_status():
+    home = tabs.currentWidget()
+    assert pin_status(window).body.text() == 'No pinned tabs in this window.'
+    # Leave an ordinary tab before the pins. The two visible panes share a
+    # single pin shortcut, but the report must use their native tab numbers.
+    first, paper, last = [loaded(browser.tabopen(url, background=True, idx=tabs.count()), url)
+                          for url in urls]
+    for tab in (first, paper, last):
+        tab.set_pinned(True)
+    tabs.setCurrentWidget(first)
+    run('tab-split 3')
+    assert paper.isVisible()
+    state = QWebEnginePage.LifecycleState
+    page(last).setLifecycleState(state.Discarded)
+    until(lambda: last.data.sleeping, 'Background pin was not discarded')
+    address = 'https://reader:private@library.example/map'
+    saved = parked(browser, {'history': [{'url': address, 'title': address, 'pinned': True, 'active': True}]})
+    blank = parked(browser, {'history': [{'url': 'about:blank', 'title': '', 'pinned': True, 'active': True}]})
+    switches = QSignalSpy(tabs.currentChanged)
+    loads = [QSignalSpy(page(tab).loadStarted) for tab in (last, saved, blank)]
+    card = pin_status(window)
+    assert card.body.text() == '2: First — loaded'
+    QTest.mouseClick(card.details_button, Qt.MouseButton.LeftButton)
+    until(lambda: card.detail.isVisible(), 'Pin details did not open')
+    assert card.detail.toPlainText().splitlines() == [
+        '3: Paper — loaded', '4: Last — discarded', '5: library.example — not loaded',
+        '6: Untitled tab — not loaded']
+    if folder := os.getenv('QUTE_PHASE2_CAPTURE'):
+        window._messageview.grab().save(str(Path(folder) / 'pinned-status.png'))
+    assert not switches and tabs.currentWidget() is first and not any(loads)
+    assert page(last).lifecycleState() == state.Discarded
+    for tab in (saved, blank):
+        assert tab.data.sleeping and not page(tab).requestedUrl().isValid()
+    tabs.setCurrentWidget(home)
+    for tab in (blank, saved, last, paper, first):
+        browser.close_tab(tab, add_undo=False)
+    window._messageview.clear_messages()
+
+
 def check_transfer():
     reject('tab-give')
     run('open -w about:blank')
@@ -179,6 +229,15 @@ def check_transfer():
     reject(f'tab-give {peer.win_id}', private)
     reject(f'tab-give {private.win_id}', peer)
     reject(f'tab-give --private {window.win_id}', peer)
+    hidden = parked(private.tabbed_browser, {'history': [
+        {'url': 'https://private.example/', 'title': 'Incognitopin', 'pinned': True, 'active': True}]})
+    objects.qapp.setActiveWindow(window)
+    assert pin_status(private).body.text() == '2: Incognitopin — not loaded'
+    assert not any('Incognitopin' in card.info.text for owner in (window, peer)
+                   for card in owner._messageview.findChildren(MessageCard))
+    assert hidden.data.sleeping and private.tabbed_browser.widget.currentWidget() is secret
+    private.tabbed_browser.close_tab(hidden, add_undo=False)
+    private._messageview.clear_messages()
     run('set -t tabs.tabs_are_windows true')
     reject(f'tab-give {window.win_id}', peer)
     reject('tab-take ' + identity(sleeper))
@@ -323,6 +382,7 @@ def exercise():
             path.write_text(f'<title>{title}</title>', encoding='utf8')
             urls.append(QUrl.fromLocalFile(str(path)))
         check_metadata()
+        check_pin_status()
         private, discarded = check_transfer()
         check_undo(private, discarded)
         check_icons(root, private)

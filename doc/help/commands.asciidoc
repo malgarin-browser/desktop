@@ -111,6 +111,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<orbit-open,orbit-open>>|Open the current web page in another profile without closing this tab.
 |<<pin-rows,pin-rows>>|Show or set loose pins per row in the Sidebar.
 |<<pinned-tab-focus,pinned-tab-focus>>|Select a pinned tab, counting a split only at its active pane.
+|<<pinned-tabs-status,pinned-tabs-status>>|List pinned tabs in this window without selecting or waking them.
 |<<print,print>>|Print the current/[count]th tab.
 |<<process,process>>|Manage processes spawned by qutebrowser.
 |<<quickmark-add,quickmark-add>>|Add a new quickmark.
@@ -1229,6 +1230,12 @@ Select a pinned tab, counting a split only at its active pane.
 
 ==== positional arguments
 * +'number'+: One-based pin position, including folded and overflow pins.
+
+[[pinned-tabs-status]]
+=== pinned-tabs-status
+List pinned tabs in this window without selecting or waking them.
+
+Each line shows the native tab number, title and state: loaded, discarded or not loaded. A pinned split lists both panes.
 
 [[print]]
 === print
