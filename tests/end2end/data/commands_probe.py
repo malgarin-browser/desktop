@@ -96,6 +96,7 @@ def editing():
             ('set --pattern example.org content.javascript.enab', 'content.javascript.enabled'),
             ('set -u example.org content.javascript.enabled fa', 'false'),
             ('yank --quiet ti', 'title'),
+            ('malgarin-suggestions st', 'status'),
             ('tab-only --pinned ke', 'keep'),
             ('open -t @goo', '@google')):
         assert show(text).first_item().data() == expected, text

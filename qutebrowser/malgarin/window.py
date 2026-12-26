@@ -12,10 +12,10 @@ from qutebrowser.keyinput import modeman
 from qutebrowser.malgarin import appearance, links
 from qutebrowser.malgarin.orbit import launcher
 from qutebrowser.malgarin.pages.addresses import HOME_URL, native_kind
-from qutebrowser.malgarin.pages.settings import tracking
+from qutebrowser.malgarin.pages.settings import suggestions, tracking
 from qutebrowser.malgarin.tabs import tab_url
 from qutebrowser.utils import message, objreg, qtutils
-from qutebrowser.utils.usertypes import Backend, KeyMode
+from qutebrowser.utils.usertypes import Backend, KeyMode, MessageLevel
 
 if TYPE_CHECKING:
     from qutebrowser.mainwindow import mainwindow
@@ -90,6 +90,39 @@ class MalgarinWindow(QObject):
             mode: Turn Global Privacy Control on or off, reset it or show its status.
         """
         self._privacy_command(tracking.GPC, 'Global Privacy Control', mode)
+
+    @cmdutils.register(instance='malgarin-window', scope='window',
+                       no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('mode', choices=['on', 'off', 'status'])
+    def malgarin_suggestions(self, mode: str = 'status') -> None:
+        """Control online search suggestions from Google or DuckDuckGo.
+
+        Private windows always keep suggestions off and cannot change the
+        profile preference.
+
+        Args:
+            mode: Turn suggestions on or off, or show their status (default).
+        """
+        if self._window.is_private:
+            text = 'Private suggestions always off'
+        else:
+            settings = self.profile.preferences
+            if mode != 'status':
+                try:
+                    settings.set(suggestions.ONLINE, 'true' if mode == 'on' else 'false')
+                    objreg.get('save-manager').save('yaml-config', explicit=True)
+                except ValueError as exc:
+                    raise cmdutils.CommandError(str(exc)) from exc
+                except OSError as exc:
+                    # Never send searches on unsaved consent or undo an opt-out.
+                    if mode == 'on':
+                        settings.reset(suggestions.ONLINE)
+                    raise cmdutils.CommandError('Could not save Malgarin suggestions preference. '
+                                                'Suggestions are off for this session.') from exc
+            text = ('Malgarin suggestions on\nTyped searches may be sent to Google or DuckDuckGo.'
+                    if settings.native_value(suggestions.ONLINE) else 'Malgarin suggestions off')
+        self._window._messageview.show_message(message.MessageInfo(
+            MessageLevel.info, text, replace='malgarin-suggestions'))
 
     @cmdutils.register(instance='malgarin-window', scope='window', backend=Backend.QtWebEngine)
     def tab_unload(self, number: int = None) -> None:

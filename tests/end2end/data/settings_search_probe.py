@@ -11,8 +11,10 @@ from qutebrowser.qt.webenginewidgets import QWebEngineView
 from qutebrowser.qt.widgets import QWidget
 
 from qutebrowser.browser import history
+from qutebrowser.commands import cmdexc
 from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.config import config
+from qutebrowser.malgarin.notifications.cards import MessageCard
 from qutebrowser.malgarin.pages.settings import suggestions
 from qutebrowser.malgarin.pages.settings.index import options
 from qutebrowser.malgarin.pages.settings.providers import ENGINE, ENGINES, LOCAL_SHORTCUTS, SITES, SearchEntry
@@ -116,6 +118,26 @@ def recent(page):
     assert any('malgarin+map' in row.url for row in catalog.pages('malgarin', 'history'))
 
 
+def consent(page):
+    switch = options()[suggestions.ONLINE]
+    page.apply(switch, 'true')
+    run('malgarin-suggestions status')
+    assert any(card.isVisible() and card.body.text() == 'Malgarin suggestions on'
+               for card in host._messageview.findChildren(MessageCard))
+    run('malgarin-suggestions off')
+    assert page.display(switch) == 'Off' and page.inactive(options()[suggestions.DELAY])
+    try:
+        run('malgarin-suggestions enable')
+    except cmdexc.ArgumentTypeError:
+        assert page.display(switch) == 'Off'
+    else:
+        raise AssertionError('Invalid suggestion mode accepted')
+    run('malgarin-suggestions on')
+    assert page.display(switch) == 'On' and not page.inactive(options()[suggestions.DELAY])
+    page.apply(switch, None)
+    host._messageview.clear_messages()
+
+
 def find_on_page(store):
     tab = browser.tabopen(QUrl('data:text/html,<title>Find probe</title><p>River river river</p>'),
                           background=False)
@@ -178,6 +200,7 @@ def exercise():
     assert page.isVisible() and page.objectName() == 'malgarin-settings'
     providers(page)
     recent(page)
+    consent(page)
     find_on_page(page.store)
     online(page.store)
     print('Settings: search providers and suggestions')

@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 from qutebrowser.qt import sip
 from qutebrowser.qt.core import QPoint, Qt, QTimer, QUrl
 from qutebrowser.qt.network import QHostAddress, QTcpServer
-from qutebrowser.qt.test import QTest
+from qutebrowser.qt.test import QSignalSpy, QTest
 from qutebrowser.qt.webenginewidgets import QWebEngineView
 from qutebrowser.qt.widgets import QWidget
 
@@ -18,6 +18,7 @@ from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.config import config
 from qutebrowser.mainwindow.mainwindow import MainWindow
 from qutebrowser.malgarin.glance import Glance
+from qutebrowser.malgarin.notifications.cards import MessageCard
 from qutebrowser.malgarin.splits import SplitController
 from qutebrowser.misc import objects, quitter
 from qutebrowser.utils import objreg
@@ -232,9 +233,21 @@ def glance_return(home):
     print('Glance: scrolled bookmark return, source bindings, cancellation and literal search')
 
 
+def suggestions(window, mode, expected):
+    view = window._messageview
+    view.clear_messages()
+    CommandRunner(window.win_id).run(('malgarin-suggestions ' + mode).strip())
+    objects.qapp.processEvents()
+    card, = (c for c in view.findChildren(MessageCard) if c.isVisible())
+    assert card.info.text == expected, card.info.text
+
+
 def privacy(server):
+    suggestions(host, '', 'Malgarin suggestions off')
     panel = query('garden plants')
-    config.instance.set_obj('malgarin.online_suggestions', True)
+    suggestions(host, 'on', 'Malgarin suggestions on\nTyped searches may be sent to Google or DuckDuckGo.')
+    QTest.qWait(400)
+    assert not server.hasPendingConnections(), 'Opt-in sent an earlier edit'
     press(key.Key_E, alt)
     QTest.qWait(400)
     assert not server.hasPendingConnections(), 'Opening a picker disclosed the existing input'
@@ -251,6 +264,11 @@ def privacy(server):
     private = MainWindow(private=True)
     private.tabbed_browser.tabopen(QUrl('about:blank'))
     private.show()
+    objects.qapp.setActiveWindow(host)
+    for mode in ('status', 'off'):
+        suggestions(private, mode, 'Private suggestions always off')
+        assert config.val.malgarin.online_suggestions
+    assert not any('Private suggestions' in c.info.text for c in host._messageview.findChildren(MessageCard))
     objects.qapp.setActiveWindow(private)
     CommandRunner(private.win_id).run('malgarin')
     other = editor(private)
@@ -259,16 +277,22 @@ def privacy(server):
     assert not server.hasPendingConnections()
     press(key.Key_4, ctrl, private)
     assert not other.selected() and 'private' in other.model.items[0].title
+    suggestions(host, 'off', 'Malgarin suggestions off')
+    suggestions(private, 'on', 'Private suggestions always off')
+    assert not config.val.malgarin.online_suggestions
     private.close()
     until(lambda: sip.isdeleted(private), 'Private shutdown')
     objects.qapp.setActiveWindow(host)
+    run('malgarin-suggestions on')
     query('garden tools')
     until(server.hasPendingConnections, 'Opted-in public edit did not reach loopback')
     peer = server.nextPendingConnection()
     until(lambda: peer.bytesAvailable() > 0, 'Missing public request')
     assert bytes(peer.readAll()).startswith(b'GET /?q=garden%20tools ')
+    disconnected = QSignalSpy(peer.disconnected)
+    suggestions(host, 'off', 'Malgarin suggestions off')
+    until(lambda: disconnected, 'Opt-out left the suggestion request running')
     press(key.Key_Escape)
-    config.instance.set_obj('malgarin.online_suggestions', False)
 
 
 def ranking():

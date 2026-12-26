@@ -95,6 +95,7 @@ possible to run or bind multiple commands by separating them with `;;`.
 |<<malgarin-help,malgarin-help>>|Search Malgarin Help for a topic, command or setting.
 |<<malgarin-layout,malgarin-layout>>|Switch between Sidebar and Cove without reloading pages.
 |<<malgarin-new-tab,malgarin-new-tab>>|Open the configured new tab page in the foreground.
+|<<malgarin-suggestions,malgarin-suggestions>>|Control online search suggestions from Google or DuckDuckGo.
 |<<malgarin-tab-search,malgarin-tab-search>>|Switch to an open tab in this window by title, address or Space path.
 |<<malgarin-theme,malgarin-theme>>|Choose how Malgarin looks without changing websites or the desktop.
 |<<malgarin-toggle-compact,malgarin-toggle-compact>>|Temporarily dock or collapse Sidebar or Cove across open windows.
@@ -1021,6 +1022,21 @@ Switch between Sidebar and Cove without reloading pages.
 [[malgarin-new-tab]]
 === malgarin-new-tab
 Open the configured new tab page in the foreground.
+
+[[malgarin-suggestions]]
+=== malgarin-suggestions
+Syntax: +:malgarin-suggestions ['mode']+
+
+Control online search suggestions from Google or DuckDuckGo.
+
+Private windows always keep suggestions off and cannot change the profile preference.
+
+==== positional arguments
+* +'mode'+: Turn suggestions on or off, or show their status (default).
+
+==== note
+* With this command, +;;+ is interpreted literally instead of splitting off a second command.
+* This command does not replace variables like +\{url\}+.
 
 [[malgarin-tab-search]]
 === malgarin-tab-search

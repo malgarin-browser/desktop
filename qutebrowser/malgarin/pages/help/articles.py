@@ -301,6 +301,8 @@ GUIDES = {
         <h2><a name="suggestions"></a>Online suggestions</h2>
         <p>With <a href="qute://settings/#input-malgarin.online_suggestions">Suggest as you type</a> on, Google or DuckDuckGo
         can receive your text before you press Enter when that engine is selected. Private windows never request suggestions.</p>
+        <p>Run <code>:malgarin-suggestions</code> to check the setting. Use <code>:malgarin-suggestions on</code>
+        or <code>:malgarin-suggestions off</code> in a regular window to change it for this profile.</p>
         <p>Increase <a href="qute://settings/#input-malgarin.suggestion_minimum">Minimum characters</a> or
         <a href="qute://settings/#input-malgarin.suggestion_delay">Typing delay</a> to send fewer partial searches.
         The suggestion limit changes how many answers you see, not what you send.</p>
