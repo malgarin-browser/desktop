@@ -309,25 +309,26 @@ class Spaces(QObject):
         self.changed.emit()
 
     def projection(self, *, preview=()):
-        """Bucket native indices for one layout pass; folds never affect membership."""
+        """Return the visible rows and the native unpinned count in one pass."""
         pins, ordinary = [], []
         groups = defaultdict(list)
+        unpinned = 0
         for i in range(self.tabs.count()):
             tab = self.tabs.widget(i)
-            if not self.splits.rail_visible(tab):
-                continue
-            space = self.group(tab)
-            if space is not None:
-                groups[space].append(i)
-            elif self.focus_root is not None:
-                continue
-            elif tab.data.pinned:
-                pins.append(i)
-            else:
-                ordinary.append(i)
+            if not tab.data.pinned:
+                # Clear acts on both native panes even when they share a row.
+                unpinned += 1
+                if self.focus_root is None and self.splits.rail_visible(tab):
+                    ordinary.append(i)
+            elif self.splits.rail_visible(tab):
+                space = self.group(tab)
+                if space is not None:
+                    groups[space].append(i)
+                elif self.focus_root is None:
+                    pins.append(i)
         visible = ((node, () if node.folded and node not in preview else groups.get(node, ()))
                    for node in self.walk(visible=True, preview=preview))
-        return pins, ordinary, visible
+        return pins, ordinary, visible, unpinned
 
     def _paired(self, left, right):
         if self.splits.group_partner(left) is right and (left in self.marked or right in self.marked):

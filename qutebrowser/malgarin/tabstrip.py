@@ -39,7 +39,7 @@ class TabStrip(QAbstractScrollArea):
         self._folder_anchor = None
         self._pins = []
         self._card_ends = {}
-        self.page = self.ordinary_count = 0
+        self.page = 0
         self.pages = self.capacity = self.columns = 1
         self._click = None
         self._tabs = browser.widget
@@ -232,9 +232,10 @@ class TabStrip(QAbstractScrollArea):
         if anchor is not None:
             # Native pin moves can emit currentChanged without a new selection.
             self.follow_current = False
-        pins, ordinary, groups = self.spaces.projection(preview=self.drag.previewed)
+        pins, ordinary, groups, unpinned = self.spaces.projection(preview=self.drag.previewed)
         self._pins = pins
-        self.ordinary_count = len(ordinary)
+        current = self._tabs.currentWidget()
+        self.stations.tabs.clear.setEnabled(unpinned > int(current is not None and not current.data.pinned))
         bands = self.bands = Bands(self, pins, ordinary, list(groups))
         self._cells, self._headers = bands.cells, bands.headers
         self._card_ends = bands.card_ends

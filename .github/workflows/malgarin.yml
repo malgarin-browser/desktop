@@ -83,6 +83,7 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_space_placement
           tests/end2end/test_invocations.py::test_malgarin_space_batch
           tests/end2end/test_invocations.py::test_malgarin_space_sound
+          tests/end2end/test_invocations.py::test_malgarin_clear_tabs
           tests/end2end/test_invocations.py::test_malgarin_split
           tests/end2end/test_invocations.py::test_malgarin_split_picker
           tests/end2end/test_invocations.py::test_malgarin_navigation

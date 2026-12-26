@@ -102,7 +102,8 @@ GUIDES = {
         You can still select those tabs individually.</p>
         <h2><a name="pin-tabs"></a>Pin a tab</h2>
         <p>Pin the current tab [tab-pin] to keep it before your other tabs. Use the same shortcut to unpin it.
-        The sidebar’s <strong>Clear</strong> action keeps your pins and the current tab.</p>
+        The sidebar’s <strong>Clear</strong> action keeps your pins and the current tab.
+        In split view, it closes the other pane unless that tab is pinned.</p>
         <p>On Cove, the top bar, pins outside Spaces appear beside the navigation buttons. Hover over an
         icon to see its title and address. Click the count beside the icons to search the remaining
         pins. In narrow windows, use the pin button or <strong>Malgarin menu → Pinned tabs</strong>.</p>

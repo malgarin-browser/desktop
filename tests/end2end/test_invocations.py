@@ -824,6 +824,19 @@ def test_malgarin_cove(run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_clear_tabs(run_malgarin):
+    """Clear counts native tabs, including split partners without their own row."""
+    probe = Path(__file__).resolve().parent / 'data' / 'clear_tabs_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', '--set', 'tabs.width', '220',
+                          '--set', 'malgarin.animations', 'reduced', '--set', 'malgarin.protect_pinned', 'false',
+                          'about:blank', f':config-source "{probe}"')
+    assert 'Clear: active, mixed and background splits, cancellation and protected pins' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_split(short_tmpdir, run_malgarin):
     """Resize a pair and type into only the focused document across layout changes."""
     home = Path(str(short_tmpdir))
