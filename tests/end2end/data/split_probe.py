@@ -138,11 +138,11 @@ def exercise():
     a.run_js_async('document.querySelector("button").focus()', ready.append, world=usertypes.JsWorld.main)
     until(lambda: ready)
     run('fake-key <Space>')
-    until(lambda: a.data.fullscreen)
+    until(lambda: a.data.fullscreen and pages[a].title() == 'Full')
     assert not c.isVisible() and not handle.isVisible()
     assert a.geometry() == a.parentWidget().contentsRect() and focused(a)
     a.run_js_async('document.exitFullscreen()', world=usertypes.JsWorld.main)
-    until(lambda: not a.data.fullscreen)
+    until(lambda: not a.data.fullscreen and pages[a].title() == 'A')
     pair('Fullscreen exit:', a, 0.5)
     for name, command in [('Work', 'space-add'), ('Archive', 'space-file')]:
         run(f'space-create {name}')

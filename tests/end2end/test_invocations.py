@@ -685,6 +685,16 @@ def test_malgarin_site_theme(run_malgarin):
             thread.join()
 
 
+# Qt accepts the request before Chromium sets document.fullscreenElement.
+# Expose the renderer's transitions to the split and motion probes.
+_FULLSCREEN_BUTTON = (
+    '<button onclick="document.body.requestFullscreen()">Fullscreen</button>'
+    '<script>const originalTitle = document.title;'
+    'document.onfullscreenchange = () => {'
+    'document.title = document.fullscreenElement ? "Full" : originalTitle; };</script>'
+)
+
+
 @pytest.mark.linux
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
@@ -709,7 +719,7 @@ def test_malgarin_motion(short_tmpdir, run_malgarin):
             self.end_headers()
             if self.path == '/editor':
                 self.wfile.write(b'<!doctype html><title>Editor</title><link rel="icon" href="data:,">'
-                                 b'<button onclick="document.body.requestFullscreen()">Fullscreen</button>')
+                                 + _FULLSCREEN_BUTTON.encode('ascii'))
 
     with ThreadingHTTPServer(('127.0.0.1', 0), Page) as server:
         thread = threading.Thread(target=server.serve_forever, args=(0.05,))
@@ -863,7 +873,7 @@ def test_malgarin_split(short_tmpdir, run_malgarin):
     home = Path(str(short_tmpdir))
     for name in 'ABC':
         (home / f'{name}.html').write_text(
-            f'<title>{name}</title><button onclick="document.body.requestFullscreen()">Fullscreen</button>'
+            f'<title>{name}</title>{_FULLSCREEN_BUTTON}'
             '<input style="position:fixed;inset:0;width:100%;height:100%" '
             f'oninput="document.title = \'{name}\' + this.value">', encoding='utf-8')
     probe = Path(__file__).resolve().parent / 'data' / 'split_probe.py'
