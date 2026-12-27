@@ -360,6 +360,72 @@ def typing_preferences(page, *, restart):
     assert surface(win) is page
 
 
+def shortcut_assistance(page, *, restart):
+    """A delay must leave time to show hints before the normal-mode prefix expires."""
+    timeout, delay = 'input.partial_timeout', 'keyhint.delay'
+    page.choose('Keyboard')
+    items = {item.key: item for item in page.rows.items}
+
+    def preset(name, label, ms):
+        hit(page, name, 'edit')
+        choose(label)
+        assert page.store.native_value(name) == ms and page.display(items[name]) == label
+
+    def custom(name):
+        before = page.value(name)
+        hit(page, name, 'edit')
+        choose('Custom duration…')
+        editor = page.dialog
+        assert editor.field_value.text() == before
+        for invalid in ('', '-1', '2.5', '2147483648'):
+            editor.field_value.setText(invalid)
+            click(editor.submit)
+            assert editor.error.isVisible() and 'milliseconds' in editor.error.text()
+            assert page.value(name) == before
+        editor.field_value.setText('625')
+        click(editor.submit)
+        assert page.dialog is None and page.display(items[name]) == '625 ms'
+
+    if restart:
+        # The 350 ms override was temporary; the last menu choice was not.
+        assert config.val.input.partial_timeout == 625 and config.val.keyhint.delay == 750
+        assert 'shorter delay' in page.note(items[delay])
+        hit(page, timeout, 'reset')
+        assert page.display(items[timeout]) == 'No timeout' and config.val.keyhint.delay == 750
+        assert 'shorter delay' not in page.note(items[delay])
+
+        # The pending shortcut must now survive past the previous timeout.
+        page.setFocus()
+        press(key.Key_G)
+        until(win._keyhint.isVisible)
+        assert win._keyhint.accessibleName() == 'Shortcuts after g'
+        press(key.Key_Escape)
+        assert win._keyhint.isHidden()
+        hit(page, delay, 'reset')
+        assert config.val.input.partial_timeout == 0 and config.val.keyhint.delay == 500
+        print('Shortcut assistance: persisted timings, independent resets and live hints')
+        return
+
+    for label, ms in [('1 second', 1000), ('5 seconds', 5000), ('No timeout', 0), ('2 seconds', 2000)]:
+        preset(timeout, label, ms)
+    for label, ms in [('250 ms', 250), ('500 ms', 500), ('Immediately', 0)]:
+        preset(delay, label, ms)
+    custom(delay)
+    assert 'shorter delay' not in page.note(items[delay])
+    custom(timeout)
+    assert 'shorter delay' in page.note(items[delay])
+
+    size = win.size()
+    win.resize(442, 610)
+    until(page.categories.isVisible)
+    run('set -t input.partial_timeout 350')
+    preset(delay, '750 ms', 750)
+    assert page.display(items[timeout]) == '350 ms' and 'shorter delay' in page.note(items[delay])
+    win.resize(size)
+    until(page.nav['Keyboard'].isVisible)
+    print('Shortcut assistance: presets, duration validation and timing conflicts')
+
+
 def link_hints(page, root, *, restart):
     """Follow real links with the labels and shortcuts advertised in Settings."""
     manager = modeman.instance(win.win_id)
@@ -699,6 +765,7 @@ def exercise():
         zoom_steps(page)
         edits(page)
     typing_preferences(page, restart=restart)
+    shortcut_assistance(page, restart=restart)
     with TemporaryDirectory() as folder:
         link_hints(page, Path(folder), restart=restart)
     quitter.quit_()
