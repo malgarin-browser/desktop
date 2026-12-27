@@ -3,6 +3,7 @@
 """Exercise the real Settings delegates, sheets and native profile across launches."""
 
 import os
+from math import isclose
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
@@ -197,6 +198,59 @@ def scrollbars(page, root):
     assert surface(win) is page
 
 
+def zoom_steps(page):
+    site = win.tabbed_browser.tabopen(QUrl('data:text/html,<title>Zoom</title><p>Sample text</p>'),
+                                     background=False)
+    until(lambda: site.title() == 'Zoom' and site.load_status().name == 'success')
+
+    def preset(label):
+        tabs.setCurrentWidget(page.tab)
+        page.choose('Advanced')
+        hit(page, 'zoom.levels', 'edit')
+        choose(label)
+
+    def shortcut(code, percent):
+        tabs.setCurrentWidget(site)
+        site.setFocus()
+        press(code)
+        until(lambda: isclose(site._widget.zoomFactor(), percent / 100))
+
+    preset('Fine')
+    shortcut(key.Key_Plus, 105)
+    shortcut(key.Key_Minus, 100)
+    preset('Large')
+    shortcut(key.Key_Plus, 125)
+    preset('Fine')
+    shortcut(key.Key_Plus, 130)
+    preset('Standard')
+    shortcut(key.Key_Minus, 125)
+
+    # Only an untouched tab follows the new default. Reset opts back in.
+    tabs.setCurrentWidget(page.tab)
+    page.choose('Appearance')
+    hit(page, 'zoom.default', 'plus')
+    assert isclose(page.tab.zoom.factor(), 1.10)
+    assert isclose(site._widget.zoomFactor(), 1.25)
+    shortcut(key.Key_Plus, 150)
+    shortcut(key.Key_Equal, 110)
+    tabs.setCurrentWidget(page.tab)
+    hit(page, 'zoom.default', 'reset')
+    until(lambda: isclose(site._widget.zoomFactor(), 1))
+    shortcut(key.Key_Plus, 110)
+    preset('Fine')
+    shortcut(key.Key_Minus, 105)
+
+    # 115% must be an exact step both before and after rebuilding the list.
+    run('zoom 115')
+    shortcut(key.Key_Plus, 120)
+    shortcut(key.Key_Minus, 115)
+    run("set -t zoom.levels '[\"100%\", \"115%\", \"135%\"]'")
+    shortcut(key.Key_Plus, 135)
+    run('tab-close')
+    assert surface(win) is page
+    hit(page, 'zoom.levels', 'reset')
+
+
 def open_window(private):
     window = MainWindow(private=private)
     window.show()
@@ -373,6 +427,7 @@ def exercise():
         navigate(page)
         with TemporaryDirectory() as folder:
             scrollbars(page, Path(folder))
+        zoom_steps(page)
         edits(page)
     quitter.quit_()
 

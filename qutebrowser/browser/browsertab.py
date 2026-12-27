@@ -449,16 +449,16 @@ class AbstractZoom(QObject):
         self._widget = cast(_WidgetType, None)
         # Whether zoom was changed from the default.
         self._default_zoom_changed = False
+        self._zoom_factor = float(config.val.zoom.default) / 100
         self._init_neighborlist()
         config.instance.changed.connect(self._on_config_changed)
-        self._zoom_factor = float(config.val.zoom.default) / 100
 
     @pyqtSlot(str)
     def _on_config_changed(self, option: str) -> None:
         if option in ['zoom.levels', 'zoom.default']:
             if not self._default_zoom_changed:
                 factor = float(config.val.zoom.default) / 100
-                self.set_factor(factor)
+                self.set_factor(factor, fuzzyval=False)
             self._init_neighborlist()
 
     def _init_neighborlist(self) -> None:
@@ -468,7 +468,12 @@ class AbstractZoom(QObject):
         levels = config.val.zoom.levels
         self._neighborlist: usertypes.NeighborList[float] = usertypes.NeighborList(
             levels, mode=usertypes.NeighborList.Modes.edge)
-        self._neighborlist.fuzzyval = config.val.zoom.default
+        self._sync_zoom_step()
+
+    def _sync_zoom_step(self) -> None:
+        # Step from this tab's zoom. Round away conversion noise (1.15 * 100
+        # falls just below 115) without losing fractional wheel positions.
+        self._neighborlist.fuzzyval = round(self._zoom_factor * 100, 10)
 
     def apply_offset(self, offset: int) -> float:
         """Increase/Decrease the zoom level by the given offset.
@@ -493,8 +498,6 @@ class AbstractZoom(QObject):
             factor: The zoom factor as float.
             fuzzyval: Whether to set the NeighborLists fuzzyval.
         """
-        if fuzzyval:
-            self._neighborlist.fuzzyval = int(factor * 100)
         if factor < 0:
             raise ValueError("Can't zoom to factor {}!".format(factor))
 
@@ -503,6 +506,8 @@ class AbstractZoom(QObject):
 
         changed = self._zoom_factor != factor
         self._zoom_factor = factor
+        if fuzzyval:
+            self._sync_zoom_step()
         self._set_factor_internal(factor)
         if changed:
             self.changed.emit()

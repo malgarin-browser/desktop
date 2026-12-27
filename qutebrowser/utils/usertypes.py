@@ -86,7 +86,7 @@ class NeighborList(Sequence[_T]):
             self._idx = None
 
         self._mode = mode
-        self.fuzzyval: Optional[int] = None
+        self.fuzzyval: Optional[float] = None
 
     def __getitem__(self, key: int) -> _T:  # type: ignore[override]
         return self._items[key]
