@@ -278,6 +278,7 @@ class MainWindow(QWidget):
         objects.qapp.new_window.emit(self)
 
         self.state_before_fullscreen = self.windowState()
+        self._page_expanded_window = False
         self.should_raise: bool = False
 
         stylesheet.set_register(self)
@@ -601,11 +602,15 @@ class MainWindow(QWidget):
 
     @pyqtSlot(bool)
     def _on_fullscreen_requested(self, on):
-        if not config.val.content.fullscreen.window:
-            if on:
-                self.state_before_fullscreen = self.windowState()
-                self.setWindowState(Qt.WindowState.WindowFullScreen | self.state_before_fullscreen)
-            elif self.isFullScreen():
+        # Only undo a transition made by the page. The preference may change
+        # during playback, and the user may already be fullscreen via F11.
+        if on and not config.val.content.fullscreen.window and not self.isFullScreen():
+            self._page_expanded_window = True
+            self.state_before_fullscreen = self.windowState()
+            self.setWindowState(Qt.WindowState.WindowFullScreen | self.state_before_fullscreen)
+        elif not on and self._page_expanded_window:
+            self._page_expanded_window = False
+            if self.isFullScreen():
                 self.setWindowState(self.state_before_fullscreen)
         log.misc.debug('on: {}, state before fullscreen: {}'.format(
             on, debug.qflags_key(Qt, self.state_before_fullscreen)))

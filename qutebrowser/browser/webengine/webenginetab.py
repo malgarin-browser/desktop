@@ -954,6 +954,9 @@ class _WebEnginePermissions(QObject):
             timeout = config.val.content.fullscreen.overlay_timeout
             if timeout != 0:
                 notif = miscwidgets.FullscreenNotification(self._widget)
+                # An early exit must not leave the hint over the page or the
+                # next fullscreen session, even when its timeout is now Off.
+                self._tab.fullscreen_requested.connect(notif.deleteLater)
                 notif.set_timeout(timeout)
                 notif.show()
                 # Restore keyboard focus to the tab. Setting a NoFocus policy

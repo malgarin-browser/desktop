@@ -686,6 +686,52 @@ def window_behavior(page, controls):
     print('Window behavior: destinations, dependent controls, close prompts and reset')
 
 
+def window_appearance(page, controls):
+    frame, transparency = 'window.hide_decoration', 'window.transparent'
+    fullscreen, notice = 'content.fullscreen.window', 'content.fullscreen.overlay_timeout'
+    custom = Qt.WindowType.CustomizeWindowHint
+    translucent = Qt.WidgetAttribute.WA_TranslucentBackground
+    hit(page, frame, 'row')
+    assert win.isVisible() and win.windowFlags() & custom
+    hit(page, frame, 'reset')
+    assert win.isVisible() and not win.windowFlags() & custom
+
+    hit(page, transparency, 'row')
+    assert not config.val.window.transparent and win.testAttribute(translucent)
+    opaque = open_window(False).host
+    assert not opaque.testAttribute(translucent)
+    win.activateWindow()
+    until(win.isActiveWindow)
+    hit(page, fullscreen, 'row')
+    choose('Window only')
+    assert config.val.content.fullscreen.window
+    hit(page, notice, 'row')
+    choose('Off')
+    assert config.val.content.fullscreen.overlay_timeout == 0
+    hit(page, notice, 'edit')
+    choose('Custom duration…')
+    editor = page.dialog
+    for invalid in ('-1', '2.5', '2147483648'):
+        editor.field_value.setText(invalid)
+        click(editor.submit)
+        assert editor.error.isVisible() and config.val.content.fullscreen.overlay_timeout == 0
+    editor.field_value.setText('1750')
+    click(editor.submit)
+    assert config.val.content.fullscreen.overlay_timeout == 1750
+    assert page.display(controls[notice]) == '1750 ms'
+    for name in (transparency, fullscreen, notice):
+        hit(page, name, 'reset')
+    assert config.val.window.transparent and not opaque.testAttribute(translucent)
+    assert not config.val.content.fullscreen.window and page.display(controls[notice]) == '3 seconds'
+    opaque.close()
+    restored = open_window(True).host
+    assert restored.testAttribute(translucent)
+    restored.close()
+    win.activateWindow()
+    until(win.isActiveWindow)
+    print('Window appearance: frame, new-window transparency, fullscreen and hint duration')
+
+
 def window_title(page, other):
     """Edit one profile-wide format while each window renders its own fields."""
     name = 'window.title_format'
@@ -803,6 +849,7 @@ def edits(page):
     window_title(page, other)
     window_behavior(page, controls)
     other.host.close()
+    window_appearance(page, controls)
 
     page.activate(controls['malgarin.sleep_sites'], 'edit')
     sites = page.dialog

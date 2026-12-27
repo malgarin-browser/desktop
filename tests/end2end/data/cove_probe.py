@@ -15,6 +15,7 @@ from qutebrowser.mainwindow.mainwindow import MainWindow
 from qutebrowser.malgarin.cove.drag import TabDrag
 from qutebrowser.malgarin.cove.tray import TopTray
 from qutebrowser.misc import objects, quitter
+from qutebrowser.misc.miscwidgets import FullscreenNotification
 from qutebrowser.utils import objreg, usertypes
 
 
@@ -205,6 +206,66 @@ def gestures(home, first, second):
     print('Cove: reorder, drag cancellation, preview dismissal and private isolation')
 
 
+def website_fullscreen(home):
+    bar = area.cove
+    handle = window.windowHandle()
+
+    def hint():
+        return home._widget.findChild(FullscreenNotification)
+
+    def enter(timeout):
+        run(f'set -t content.fullscreen.overlay_timeout {timeout}')
+        js('document.querySelector("button").focus()')
+        run('fake-key <Space>')
+        until(lambda: home.data.fullscreen and not bar.isVisible() and tabs.y() == 0, 'Fullscreen retained chrome')
+        # Qt accepts the request before the renderer has entered fullscreen.
+        until(lambda: tabs.page_title(tabs.currentIndex()) == 'Full', 'Renderer did not enter fullscreen')
+
+    def leave(*, escape=False):
+        if escape:
+            QTest.keyClick(handle, key.Key_Escape)
+        else:
+            js('document.exitFullscreen(); void 0')
+        until(lambda: not home.data.fullscreen, 'Fullscreen did not exit')
+        until(lambda: tabs.page_title(tabs.currentIndex()) == 'Restored', 'Renderer did not leave fullscreen')
+        assert hint() is None
+
+    run('set -t tabs.show always')
+    run('set -t content.fullscreen.window false')
+    enter(1000)
+    assert window.isFullScreen() and hint().isVisible() and '<Escape>' in hint().text()
+    until(lambda: hint() is None, 'Fullscreen exit hint did not time out')
+    assert home.data.fullscreen
+    run('set -t content.fullscreen.window true')
+    leave()
+    assert not window.isFullScreen()
+    until(lambda: bar.isVisible() and tabs.y() == bar.height(), 'Inset not restored')
+
+    enter(10000)
+    assert not window.isFullScreen() and hint().isVisible()
+    leave(escape=True)
+    until(lambda: bar.isVisible() and tabs.y() == bar.height(), 'Inset not restored after Escape')
+
+    # Fullscreen entered by the user belongs to the browser, not the page.
+    run('fullscreen --enter')
+    enter(0)
+    run('set -t content.fullscreen.window false')
+    leave()
+    assert window.isFullScreen()
+    run('fullscreen')
+
+    run('set -t tabs.show switching')
+    run('set -t content.fullscreen.window true')
+    enter(0)
+    assert not window.isFullScreen() and hint() is None
+    QTest.mouseMove(handle, QPoint(window.width() // 2, 1))
+    QTest.qWait(120)
+    assert area._rail.isHidden() and not bar.isVisible()
+    assert not bar.inset.height() and tabs.y() == 0
+    leave()
+    print('Website fullscreen: entire screen, window only, exit, expiry and Off')
+
+
 def clearance(home):
     bar = area.cove
     handle = window.windowHandle()
@@ -217,18 +278,7 @@ def clearance(home):
     assert home.isAncestorOf(hit), (gap, hit, home.geometry())
     js('window.scrollTo(0, 0)')
     until(lambda: tabs.y() == bar.height(), 'Missing header clearance')
-    for mode in ('always', 'switching'):
-        run('set -t tabs.show ' + mode)
-        js('document.querySelector("button").focus()')
-        run('fake-key <Space>')
-        until(lambda: home.data.fullscreen and not bar.isVisible() and tabs.y() == 0, 'Fullscreen retained chrome')
-        # Qt accepts the request before the renderer has entered fullscreen.
-        until(lambda: tabs.page_title(tabs.currentIndex()) == 'Full', 'Renderer did not enter fullscreen')
-        js('document.exitFullscreen(); void 0')
-        until(lambda: not home.data.fullscreen, 'Fullscreen did not exit')
-        until(lambda: tabs.page_title(tabs.currentIndex()) == 'Restored', 'Renderer did not leave fullscreen')
-        if mode == 'always':
-            until(lambda: bar.isVisible() and tabs.y() == bar.height(), 'Inset not restored')
+    website_fullscreen(home)
     QTest.mouseMove(handle, middle)
     QTest.mouseMove(handle, QPoint(middle.x(), 1))
     until(bar.isVisible, 'No top edge after fullscreen')

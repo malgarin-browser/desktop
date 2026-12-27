@@ -838,6 +838,7 @@ def test_malgarin_cove(run_malgarin):
     assert 'Cove: scoped count, Space hierarchy, mute, duplicate and close' in report
     assert 'Cove: reorder, drag cancellation, preview dismissal and private isolation' in report
     assert 'Cove: scroll clearance, fullscreen, compact Alt and top edge' in report
+    assert 'Website fullscreen: entire screen, window only, exit, expiry and Off' in report
 
 
 @pytest.mark.linux
@@ -1235,6 +1236,7 @@ def test_malgarin_settings(run_malgarin, server, server2):
     assert 'Settings: live changes, stale drafts, validation and reset' in first
     assert 'Window title: validation, reset and per-window fields' in first
     assert 'Window behavior: destinations, dependent controls, close prompts and reset' in first
+    assert 'Window appearance: frame, new-window transparency, fullscreen and hint duration' in first
     assert 'Shortcut assistance: presets, duration validation and timing conflicts' in first
     assert 'Link hints: presets, custom keys, number filters, words and confirmation' in first
     second = run_malgarin('qute://settings/#input-search.ignore_case', source,

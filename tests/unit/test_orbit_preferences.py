@@ -77,11 +77,13 @@ def test_unsafe_and_invalid_fields_do_not_poison_other_settings(config_stub):
         'tabs.width': True, 'tabs.favicons.scale': float('nan'), 'zoom.default': 'inf%',
         'zoom.levels': ['150%', '100%'], 'malgarin.tab_bar': 'sideways',
         'malgarin.sleep_minutes': 1441, 'messages.timeout': 2**64,
+        'content.fullscreen.overlay_timeout': 2**31,
     })
     native['settings']['scrolling.smooth'] = {'secret.example': True}
     legacy = {'version': 1, 'values': {
         'qt.args': '["--no-sandbox"]', 'malgarin.sleep_sites': 'user:secret@example.org',
         'zoom.levels': '&a [*a]', 'malgarin.shortcuts': '{', 'malgarin.sleep_tabs': False,
+        'content.fullscreen.overlay_timeout': '-1',
         'malgarin.accent': '#ffeebb',
     }}
     warnings = []
@@ -161,6 +163,7 @@ def test_older_qute_options_and_current_spelling_win(config_stub):
     native = {'config_version': 1, 'global': {
         'tabs.width.bar': 220, 'tabs.width': 195, 'tabs.width.indicator': 3,
         'ignore_case': 'never', 'content.windowed_fullscreen': True,
+        'content.fullscreen.overlay_timeout': 0,
         'window.hide_wayland_decoration': True, 'scrolling.bar': False, 'statusbar.hide': True,
         'tabs.favicons.show': False, 'colors.webpage.force_dark_color_scheme': True,
         'content.ssl_strict': False, 'content.javascript.can_access_clipboard': True,
@@ -168,11 +171,13 @@ def test_older_qute_options_and_current_spelling_win(config_stub):
     }}
     legacy = {'version': 1, 'values': {
         'aurora.appearance': 'light', 'malgarin.appearance': 'system', 'malgarin.density': 'spacious',
+        'content.fullscreen.overlay_timeout': '1750',
     }}
-    assert preferences.apply(native, legacy, []) == (11, 0)
+    assert preferences.apply(native, legacy, []) == (12, 0)
     assert config_stub.val.tabs.width == 195 and config_stub.val.tabs.indicator.width == 3
     assert config_stub.get_obj('search.ignore_case') == 'never'
     assert config_stub.val.content.fullscreen.window and config_stub.val.window.hide_decoration
+    assert config_stub.val.content.fullscreen.overlay_timeout == 0
     assert config_stub.get_obj('scrolling.bar') == 'overlay'
     assert config_stub.get_obj('statusbar.show') == 'never'
     assert config_stub.val.tabs.favicons.show == 'never'

@@ -331,6 +331,7 @@ def test_workspace_import(profiles, tmp_path):
         'config_version: 2\nsettings:\n  zoom.default:\n    global: 125%\n', encoding='utf-8')
     keys = {'normal': {'<Ctrl+Alt+y>': ['aurora-layout', ''], '<Ctrl+Alt+h>': ['aurora-help', '']}}
     values = {'malgarin.tab_bar': 'top', 'malgarin.sleep_minutes': '60',
+              'content.fullscreen.window': 'true', 'content.fullscreen.overlay_timeout': '1750',
               'aurora.find_keep_open': 'true', 'aurora.shortcuts': json.dumps(keys)}
     (data / 'malgarin-settings.json').write_text(json.dumps({'version': 1, 'values': values}), encoding='utf-8')
     (data / 'malgarin-theme').write_text('light\n', encoding='utf-8')
