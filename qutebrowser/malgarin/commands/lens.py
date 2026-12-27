@@ -4,7 +4,7 @@
 
 from qutebrowser.config import config
 from qutebrowser.malgarin import icons
-from qutebrowser.qt.core import QSize
+from qutebrowser.qt.core import QObject, QSize
 from qutebrowser.qt.widgets import QFrame, QHBoxLayout, QLabel
 
 
@@ -17,6 +17,7 @@ class FindLens(QFrame):
         self._command = panel.field
         self._browser = panel.host.tabbed_browser
         self._preview = None
+        self._load_check = None
         self.hide()
         self.counter = QLabel(self)
         self.previous = panel._button('Previous match', 'Shift+F3')
@@ -46,6 +47,7 @@ class FindLens(QFrame):
             button.setIcon(icons.glyph(icon, ink.text))
 
     def _searched(self, text, reverse, preview):
+        self._cancel_load_check()
         # An accepted search belongs to the tab, not the editor being closed.
         tab = self._browser.widget.currentWidget()
         self._preview = tab.search if preview and text else None
@@ -65,7 +67,7 @@ class FindLens(QFrame):
             text, compact = 'Find on page', 'Find'
         elif search is None:
             text, compact = 'Enter to find', 'Enter'
-        elif search._pending_searches:
+        elif search.pending:
             text, compact = 'Searching…', '…'
         elif search.match.total:
             text = f'{search.match.current} of {search.match.total}'
@@ -78,7 +80,7 @@ class FindLens(QFrame):
         if text != self.accessibleName():
             self.setAccessibleName(text)
             self.counter.setAccessibleName(text)
-        enabled = bool(query and (search is None or (search.match.total and not search._pending_searches)))
+        enabled = bool(query and (search is None or (search.match.total and not search.pending)))
         for button in (self.previous, self.next):
             button.setEnabled(enabled)
             button.setVisible(width >= 330)
@@ -90,13 +92,29 @@ class FindLens(QFrame):
         if self._panel.scope == 'find':
             self._panel.schedule()
 
+    def _cancel_load_check(self):
+        if self._load_check is not None:
+            QObject.disconnect(self._load_check)
+            self._load_check = None
+
     def _loaded(self, ok):
-        # A query can finish before the parser has reached its target. Retry
-        # only an unsatisfied preview still displayed on the same tab.
+        self._cancel_load_check()
         if not ok or self._preview is None:
             return
         search = self.active()
-        if search is not None and not search.match.total:
+        if search is None or search.match.total:
+            return
+        # loadFinished can arrive between findText and its first result.
+        # Restarting a pending hit would advance past the first match.
+        if search.pending:
+            self._load_check = search.finished.connect(self._retry_miss)
+        else:
+            self._retry_miss(False)
+
+    def _retry_miss(self, found):
+        self._cancel_load_check()
+        # The parser may not have reached the target during the first search.
+        if not found and (search := self.active()) is not None:
             search.clear()
             self._command._handle_search(reverse=self._browser.search_options['reverse'])
 
@@ -118,6 +136,7 @@ class FindLens(QFrame):
             self._refresh()
 
     def _closed(self):
+        self._cancel_load_check()
         search, self._preview = self._preview, None
         if search is None or not config.val.malgarin.find_clear_on_cancel:
             return
@@ -131,7 +150,7 @@ class FindLens(QFrame):
         search = self.active()
         if search is None:
             self._command._handle_search(reverse=backwards)
-        elif search.match.total and not search._pending_searches:
+        elif search.match.total and not search.pending:
             # Native next/prev are relative to / or ?. The controls always
             # point to earlier/later occurrences in document order.
             dispatcher = self._panel.host._command_dispatcher

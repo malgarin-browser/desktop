@@ -58,7 +58,7 @@ def match(total, current=None):
 
     def ready():
         m = search.match
-        if search._pending_searches or m.total != total or (current is not None and current != m.current):
+        if search.pending or m.total != total or (current is not None and current != m.current):
             return False
         if not cmd.isVisible():
             return True
@@ -196,6 +196,46 @@ def acceptance(tab, root):
     assert not tab.search.search_displayed
 
 
+def interrupted(tab):
+    run('set -t malgarin.find_keep_open true')
+    run('set -t search.incremental false')
+
+    # Start Find in the same event turn as loadFinished, before WebEngine
+    # can deliver the first result. Loading must not consume a match.
+    def find_at_end(percent):
+        if percent == 100:
+            tab.load_progress.disconnect(find_at_end)
+            cmd.cmd_set_text('/river')
+            run('command-accept')
+
+    tab.load_progress.connect(find_at_end)
+    tab.load_url(QUrl('data:text/html,<title>River</title><p>River river river</p>'))
+    match(3, 1)
+    assert lens.next.isEnabled()
+    press(key.Key_Return)
+    match(3, 2)
+    press(key.Key_Escape)
+
+    # Clear and reissue before the cancelled request can call back.
+    run('set -t search.incremental true')
+    cmd.cmd_set_text('/river')
+    run('mode-leave')
+    cmd.cmd_set_text('/river')
+    current = match(3)
+    press(key.Key_Return)
+    match(3, current % 3 + 1)
+    press(key.Key_Escape)
+
+    cmd.cmd_set_text('/river')
+    run('set -t search.ignore_case never')
+    current = match(2)
+    press(key.Key_Return)
+    match(2, current % 2 + 1)
+    press(key.Key_Escape)
+    run('set -t search.ignore_case smart')
+    run('set -t malgarin.find_keep_open false')
+
+
 def loading(tab):
     # Keep the last bytes of the document off the wire until the first
     # search has finished. No sleeps or external server are needed.
@@ -243,6 +283,7 @@ def exercise():
         until(lambda: tab.title() == 'Field notes' and not page.isLoading(), 'Page not loaded')
         navigation(tab)
         acceptance(tab, root)
+        interrupted(tab)
         loading(tab)
         enter('/', 'afterword')
         run('tab-close')

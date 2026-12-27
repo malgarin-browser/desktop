@@ -141,8 +141,7 @@ class WebEngineSearch(browsertab.AbstractSearch):
 
     Attributes:
         _flags: The FindFlags of the last search.
-        _pending_searches: How many searches have been started but not called
-                           back yet.
+        _pending_request: Identity of the latest outstanding findText request.
     """
 
     _widget: webview.WebEngineView
@@ -150,9 +149,14 @@ class WebEngineSearch(browsertab.AbstractSearch):
     def __init__(self, tab, parent=None):
         super().__init__(tab, parent)
         self._flags = _FindFlags()
-        self._pending_searches = 0
+        self._pending_request: Optional[object] = None
         self.match = browsertab.SearchMatch()
         self._old_match = browsertab.SearchMatch()
+
+    @property
+    def pending(self) -> bool:
+        """Whether the current search is waiting for a result."""
+        return self._pending_request is not None
 
     def _store_flags(self, reverse, ignore_case):
         self._flags.case_sensitive = self._is_case_sensitive(ignore_case)
@@ -165,18 +169,16 @@ class WebEngineSearch(browsertab.AbstractSearch):
     def _find(self, text, flags, callback, caller):
         """Call findText on the widget."""
         self.search_displayed = True
-        self._pending_searches += 1
+        # Clearing a search can drop its callback entirely. Only the newest
+        # request can finish the search, even when the text hasn't changed.
+        request = self._pending_request = object()
 
         def wrapped_callback(cb_arg):
             """Wrap the callback to do debug logging."""
-            self._pending_searches -= 1
-            if self._pending_searches > 0:
-                # See https://github.com/qutebrowser/qutebrowser/issues/2442
-                # and https://github.com/qt/qtwebengine/blob/5.10/src/core/web_contents_adapter.cpp#L924-L934
-                log.webview.debug("Ignoring cancelled search callback with "
-                                  "{} pending searches".format(
-                                      self._pending_searches))
+            if self._pending_request is not request:
+                log.webview.debug("Ignoring cancelled search callback")
                 return
+            self._pending_request = None
 
             if sip.isdeleted(self._widget):
                 # This happens when starting a search, and closing the tab
@@ -231,6 +233,7 @@ class WebEngineSearch(browsertab.AbstractSearch):
         self._find(text, self._flags, result_cb, 'search')
 
     def clear(self):
+        self._pending_request = None
         if self.search_displayed:
             self.cleared.emit()
             self.match_changed.emit(browsertab.SearchMatch())
