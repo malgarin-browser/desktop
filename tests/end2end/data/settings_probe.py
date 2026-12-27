@@ -4,6 +4,7 @@
 
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import monotonic
 
 from qutebrowser.browser import qutescheme
@@ -128,6 +129,72 @@ def navigate(page):
     assert config.val.search.ignore_case.name == 'always'
     run('set -t tabs.show switching')
     print('Settings: nine sections, keyboard and contextual help')
+
+
+def scrollbars(page, root):
+    run('set -t tabs.show never')
+    page.choose('Advanced')
+    # WebEngine does not inject the browser stylesheet into data: pages.
+    path = root / 'notebook.html'
+    path.write_text('<!doctype html><title>Notebook</title><body style="height:300vh">'
+                    '<h1>Needle</h1><p style="margin-top:150vh">Needle</p>', encoding='utf-8')
+    site = win.tabbed_browser.tabopen(QUrl.fromLocalFile(str(path)), background=False)
+    until(lambda: site.title() == 'Notebook' and site.load_status().name == 'success')
+
+    def js(code):
+        result = []
+        site.run_js_async(code, result.append)
+        return until(lambda: result)[0]
+
+    def select(label):
+        tabs.setCurrentWidget(page.tab)
+        hit(page, 'scrolling.bar', 'edit')
+        choose(label)
+        tabs.setCurrentWidget(site)
+
+    def hidden(expected):
+        until(lambda: js("getComputedStyle(document.body, '::-webkit-scrollbar').width === '0px'") == expected)
+
+    started = js('performance.timeOrigin')
+    select('Always')
+    hidden(False)
+    select('Never')
+    hidden(True)
+    js('scrollTo(0, 400)')
+    until(lambda: js('scrollY') > 0)
+    run('search Needle')
+    until(lambda: site.search.match.total == 2)
+    hidden(True)
+
+    # Change visibility from another tab, then restyle the active match in place.
+    select('When searching')
+    hidden(False)
+    run('search-next')
+    until(lambda: site.search.match.current == 2)
+    css = root / 'notebook.css'
+    css.write_text('body { color: rgb(12, 34, 56); }', encoding='utf-8')
+    run(f'set -t content.user_stylesheets "{css}"')
+    until(lambda: js('getComputedStyle(document.body).color') == 'rgb(12, 34, 56)')
+    hidden(False)
+    run('set -t content.user_stylesheets []')
+    hidden(False)
+    assert site.search.match.current == 2
+    run('search')
+    hidden(True)
+    run('search Missing')
+    until(lambda: not site.search.pending)
+    hidden(True)
+    run('search Needle')
+    hidden(False)
+    run('search')
+    hidden(True)
+    tabs.setCurrentWidget(page.tab)
+    hit(page, 'scrolling.bar', 'reset')
+    tabs.setCurrentWidget(site)
+    hidden(False)
+    assert js('performance.timeOrigin') == started
+    run('tab-close')
+    assert surface(win) is page
 
 
 def open_window(private):
@@ -304,6 +371,8 @@ def exercise():
             raise AssertionError('A renderer must not be able to write settings')
         assert config.val.zoom.default == before
         navigate(page)
+        with TemporaryDirectory() as folder:
+            scrollbars(page, Path(folder))
         edits(page)
     quitter.quit_()
 

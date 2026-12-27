@@ -1098,10 +1098,12 @@ class _WebEngineScripts(QObject):
     def _on_config_changed(self, option):
         if option in ['scrolling.bar', 'content.user_stylesheets']:
             self._init_stylesheet()
-            self._update_stylesheet()
+            # Only the current document can have Find matches, not future loads.
+            search = self._tab.search
+            self._update_stylesheet(searching=search.search_displayed and bool(search.match.total))
 
     @pyqtSlot(bool)
-    def _update_stylesheet(self, searching=False):
+    def _update_stylesheet(self, searching):
         """Update the custom stylesheet in existing tabs."""
         css = shared.get_user_stylesheet(searching=searching)
         code = javascript.assemble('stylesheet', 'set_css', css)
