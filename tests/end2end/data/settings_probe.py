@@ -11,6 +11,7 @@ from time import monotonic
 from qutebrowser.browser import qutescheme
 from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.config import config
+from qutebrowser.keyinput import modeman
 from qutebrowser.mainwindow.mainwindow import MainWindow
 from qutebrowser.malgarin.pages.help.guides import guide_topics
 from qutebrowser.malgarin.pages.settings import browsing_data, cookies, suggestions
@@ -18,7 +19,7 @@ from qutebrowser.misc import objects, quitter
 from qutebrowser.qt.core import QPoint, Qt, QTimer, QUrl
 from qutebrowser.qt.test import QTest
 from qutebrowser.qt.widgets import QApplication
-from qutebrowser.utils import objreg
+from qutebrowser.utils import objreg, usertypes
 
 
 win, = objreg.window_registry.values()
@@ -132,6 +133,12 @@ def navigate(page):
     print('Settings: nine sections, keyboard and contextual help')
 
 
+def js(site, code):
+    result = []
+    site.run_js_async(code, result.append)
+    return until(lambda: result)[0]
+
+
 def scrollbars(page, root):
     run('set -t tabs.show never')
     page.choose('Advanced')
@@ -142,11 +149,6 @@ def scrollbars(page, root):
     site = win.tabbed_browser.tabopen(QUrl.fromLocalFile(str(path)), background=False)
     until(lambda: site.title() == 'Notebook' and site.load_status().name == 'success')
 
-    def js(code):
-        result = []
-        site.run_js_async(code, result.append)
-        return until(lambda: result)[0]
-
     def select(label):
         tabs.setCurrentWidget(page.tab)
         hit(page, 'scrolling.bar', 'edit')
@@ -154,15 +156,15 @@ def scrollbars(page, root):
         tabs.setCurrentWidget(site)
 
     def hidden(expected):
-        until(lambda: js("getComputedStyle(document.body, '::-webkit-scrollbar').width === '0px'") == expected)
+        until(lambda: js(site, "getComputedStyle(document.body, '::-webkit-scrollbar').width === '0px'") == expected)
 
-    started = js('performance.timeOrigin')
+    started = js(site, 'performance.timeOrigin')
     select('Always')
     hidden(False)
     select('Never')
     hidden(True)
-    js('scrollTo(0, 400)')
-    until(lambda: js('scrollY') > 0)
+    js(site, 'scrollTo(0, 400)')
+    until(lambda: js(site, 'scrollY') > 0)
     run('search Needle')
     until(lambda: site.search.match.total == 2)
     hidden(True)
@@ -175,7 +177,7 @@ def scrollbars(page, root):
     css = root / 'notebook.css'
     css.write_text('body { color: rgb(12, 34, 56); }', encoding='utf-8')
     run(f'set -t content.user_stylesheets "{css}"')
-    until(lambda: js('getComputedStyle(document.body).color') == 'rgb(12, 34, 56)')
+    until(lambda: js(site, 'getComputedStyle(document.body).color') == 'rgb(12, 34, 56)')
     hidden(False)
     run('set -t content.user_stylesheets []')
     hidden(False)
@@ -193,7 +195,7 @@ def scrollbars(page, root):
     hit(page, 'scrolling.bar', 'reset')
     tabs.setCurrentWidget(site)
     hidden(False)
-    assert js('performance.timeOrigin') == started
+    assert js(site, 'performance.timeOrigin') == started
     run('tab-close')
     assert surface(win) is page
 
@@ -249,6 +251,62 @@ def zoom_steps(page):
     run('tab-close')
     assert surface(win) is page
     hit(page, 'zoom.levels', 'reset')
+
+
+def typing_preferences(page, root, *, restart):
+    run('set -t tabs.show never')
+    page.choose('Keyboard')
+    manager = modeman.instance(win.win_id)
+    mode = usertypes.KeyMode
+    path = root / 'form.html'
+    path.write_text('<!doctype html><title>Form</title>'
+                    '<input id="first" autofocus style="position:fixed;inset:40% 30%;width:40%;height:20%">'
+                    '<a href="#next" id="link">Details</a><input id="last">', encoding='utf-8')
+    site = win.tabbed_browser.tabopen(QUrl.fromLocalFile(str(path)), background=False)
+    until(lambda: site.title() == 'Form' and site.load_status().name == 'success')
+    until(lambda: js(site, 'document.activeElement.id') == 'first')
+
+    def click_field(inside, expected):
+        view = site._widget
+        point = view.rect().center() if inside else QPoint(140, 180)
+        QTest.mouseClick(win.windowHandle(), Qt.MouseButton.LeftButton, pos=view.mapTo(win, point))
+        until(lambda: js(site, 'document.activeElement.id') == ('first' if inside else ''))
+        assert manager.mode == expected
+
+    def delayed(target, expected):
+        # Reproduce a missed hit test, then let WebEngine resolve actual focus.
+        events = site._tab_event_filter
+        events._mousepress_insertmode_cb(None)
+        events._mouserelease_insertmode()
+        assert js(site, 'document.activeElement.id') == target
+        assert manager.mode == expected, (target, manager.mode)
+
+    if restart:
+        # Autofocus can enter Insert even when both click preferences are off.
+        until(lambda: manager.mode == mode.insert)
+    else:
+        assert manager.mode == mode.normal
+        delayed('first', mode.insert)
+
+    click_field(False, mode.insert if restart else mode.normal)
+    delayed('', mode.insert if restart else mode.normal)
+    if restart:
+        press(key.Key_Escape)
+    click_field(True, mode.normal if restart else mode.insert)
+    if restart:
+        delayed('first', mode.normal)
+        press(key.Key_I)
+    press(key.Key_A)
+    until(lambda: js(site, 'document.getElementById("first").value') == 'a')
+    press(key.Key_Tab)
+    until(lambda: js(site, 'document.activeElement.id') == 'link')
+    delayed('link', mode.insert if restart else mode.normal)
+    if restart:
+        press(key.Key_Escape)
+    run('tab-close')
+    assert surface(win) is page
+    for name in ('auto_enter', 'auto_leave', 'auto_load'):
+        hit(page, 'input.insert_mode.' + name, 'reset' if restart else 'edit')
 
 
 def open_window(private):
@@ -407,7 +465,8 @@ def exercise():
     objects.qapp.setActiveWindow(win)
     win.resize(1280, 820)
     page = surface(win)
-    if os.getenv('MALGARIN_STAGE') == 'restart':
+    restart = os.getenv('MALGARIN_STAGE') == 'restart'
+    if restart:
         assert page.current().key == 'search.ignore_case'
         assert config.val.search.ignore_case.name == 'always'
         check_patterns()
@@ -429,6 +488,8 @@ def exercise():
             scrollbars(page, Path(folder))
         zoom_steps(page)
         edits(page)
+    with TemporaryDirectory() as folder:
+        typing_preferences(page, Path(folder), restart=restart)
     quitter.quit_()
 
 
