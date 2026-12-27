@@ -13,6 +13,7 @@ from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.config import config
 from qutebrowser.keyinput import modeman
 from qutebrowser.mainwindow.mainwindow import MainWindow
+from qutebrowser.malgarin.hints.links import HintRow
 from qutebrowser.malgarin.pages.help.guides import guide_topics
 from qutebrowser.malgarin.pages.settings import browsing_data, cookies, suggestions
 from qutebrowser.misc import objects, quitter
@@ -72,10 +73,13 @@ def hit(page, name, action):
     click(view.viewport(), point + view.visualRect(index).topLeft())
 
 
-def choose(label):
+def choose(label, *, absent=None):
     menu = until(QApplication.activePopupWidget)
     assert QTest.qWaitForWindowExposed(menu)
-    action, = (a for a in menu.actions() if a.text() == label and a.isEnabled())
+    options = {a.text(): a for a in menu.actions() if a.isEnabled()}
+    if absent:
+        assert absent not in options, options
+    action = options[label]
     QTest.mouseClick(menu.windowHandle(), Qt.MouseButton.LeftButton, pos=menu.actionGeometry(action).center())
     until(lambda: not QApplication.activePopupWidget())
 
@@ -356,6 +360,165 @@ def typing_preferences(page, *, restart):
     assert surface(win) is page
 
 
+def link_hints(page, root, *, restart):
+    """Follow real links with the labels and shortcuts advertised in Settings."""
+    manager = modeman.instance(win.win_id)
+    mode = usertypes.KeyMode
+    row = win.findChild(HintRow)
+    style, keys, follow = 'hints.mode', 'hints.chars', 'hints.auto_follow'
+    page.choose('Keyboard')
+    items = {item.key: item for item in page.rows.items}
+    body = ('<!doctype html><title>Links</title><link rel="icon" href="data:,">'
+            '<style>a{display:block;margin:60px;font-size:22px}</style><a href="#a">Alpha</a>')
+    many = root / 'many.html'
+    many.write_text(body + '<a href="#b">Beta</a><a href="#c">Cedar</a>', encoding='utf-8')
+    site = win.tabbed_browser.tabopen(QUrl.fromLocalFile(str(many)), background=False)
+    until(lambda: site.title() == 'Links' and site.load_status().name == 'success')
+
+    def select(name, label, *, absent=None):
+        tabs.setCurrentWidget(page.tab)
+        hit(page, name, 'edit')
+        choose(label, absent=absent)
+        # The popup can still own keyboard focus after its action has fired.
+        win.activateWindow()
+        until(lambda: QApplication.focusWindow() is win.windowHandle())
+
+    def start(*sequence):
+        tabs.setCurrentWidget(site)
+        site.setFocus()
+        until(lambda: site.isAncestorOf(QApplication.focusWidget()))
+        for code in sequence or (key.Key_F,):
+            press(code)
+        until(lambda: manager.mode == mode.hint and row.isVisible())
+        labels = row.context.labels
+        assert {badge.elem['href'] for badge in labels.values()} == {'#a', '#b', '#c'}
+        return labels
+
+    def type_label(labels, fragment):
+        name = next(s for s, badge in labels.items() if badge.elem['href'] == '#' + fragment)
+        for char in name:
+            press(key(ord(char.upper())))
+
+    def landed(fragment):
+        until(lambda: manager.mode == mode.normal and site.url().fragment() == fragment)
+
+    def remapped(letter, before, target):
+        tabs.setCurrentWidget(page.tab)
+        assert ', then q' in page.note(items[style]) and 'Ctrl + S' in page.note(items[follow])
+        labels = start(key.Key_Comma, key.Key_Q)
+        assert all(s.isnumeric() for s in labels)
+        press(letter)
+        assert manager.mode == mode.hint and site.url().fragment() == before
+        assert row.shortcut == ', then q' and row.confirm_key == 'Ctrl + S'
+        QTest.keyClick(win.windowHandle(), key.Key_S, Qt.KeyboardModifier.ControlModifier)
+        landed(target)
+
+    if restart:
+        remapped(key.Key_P, '', 'a')
+        run('unbind ,q')
+        run('bind --default f')
+        run('unbind --mode hint <Ctrl-s>')
+        run('bind --mode hint --default <Return>')
+        tabs.setCurrentWidget(page.tab)
+        hit(page, style, 'reset')
+        labels = start()
+        assert all(set(s) <= set('xz') for s in labels)
+        type_label(labels, 'b')
+        assert manager.mode == mode.hint and site.url().fragment() == 'a'
+        press(key.Key_Return)
+        landed('b')
+        tabs.setCurrentWidget(page.tab)
+        hit(page, follow, 'reset')
+        hit(page, keys, 'reset')
+        labels = start()
+        assert all(set(s) <= set('asdfghjkl') for s in labels)
+        type_label(labels, 'c')
+        landed('c')
+        print('Link hints: retained keys, manual confirmation, remapped shortcuts and resets')
+        return
+
+    for preset, alphabet in [('Right hand', 'jkluiop'), ('Dvorak home row', 'aoeuidnths'),
+                             ('All letters', 'abcdefghijklmnopqrstuvwxyz'), ('Left hand', 'asdfqwer')]:
+        select(keys, preset)
+        assert config.val.hints.chars == alphabet
+        assert all(set(s) <= set(alphabet) for s in start())
+        press(key.Key_Escape)
+    select(keys, 'Custom keys…')
+    editor = page.dialog
+    for invalid in ('', 'a', 'aa', 'aA', 'a b', '<x'):
+        editor.field_value.setText(invalid)
+        press(key.Key_Return)
+        assert editor.error.isVisible() and config.val.hints.chars == 'asdfqwer'
+    editor.field_value.setText('xz')
+    press(key.Key_Return)
+    assert not page.dialog and config.val.hints.chars == 'xz'
+    labels = start()
+    assert all(set(s) <= set('xz') for s in labels)
+    type_label(labels, 'b')
+    landed('b')
+
+    dictionary = root / 'dictionary'
+    run(f'set -t hints.dictionary "{dictionary}"')
+    select(style, 'Numbers', absent='Words')
+    hit(page, keys, 'edit')
+    assert not QApplication.activePopupWidget() and not page.dialog and config.val.hints.chars == 'xz'
+    select(follow, 'Exact match')
+    assert all(s.isnumeric() for s in start())
+    press(key.Key_A)
+    press(key.Key_L)
+    assert manager.mode == mode.hint and site.url().fragment() == 'b'
+    for code in (key.Key_P, key.Key_H, key.Key_A):
+        press(code)
+    landed('a')
+
+    dictionary.write_bytes(b'\xff')
+    select(style, 'Words')
+    assert config.val.hints.mode == 'number'
+    dictionary.write_text('blue\ncake\ndrum\nfish\n', encoding='utf-8')
+    select(style, 'Words')
+    labels = start()
+    assert all(s.isalpha() and len(s) >= 3 for s in labels)
+    type_label(labels, 'c')
+    landed('c')
+
+    select(style, 'Numbers')
+    select(follow, 'One match')
+    start()
+    press(key.Key_P)
+    landed('a')
+    select(follow, 'Manual')
+    start()
+    press(key.Key_B)
+    press(key.Key_Backspace)
+    press(key.Key_Return)
+    assert manager.mode == mode.hint and site.url().fragment() == 'a', 'Confirmed a stale filtered match'
+    win._messageview.clear_messages()
+    press(key.Key_B)
+    press(key.Key_Return)
+    landed('b')
+
+    tabs.setCurrentWidget(page.tab)
+    run('unbind f')
+    run('unbind --mode hint <Return>')
+    assert 'Show link hints' in page.note(items[style])
+    assert 'Follow selected hint' in page.note(items[follow])
+    run('bind ,q hint')
+    run('bind --mode hint <Ctrl-s> hint-follow')
+    remapped(key.Key_C, 'b', 'c')
+
+    select(follow, 'Immediately')
+    tabs.setCurrentWidget(site)
+    one = root / 'one.html'
+    one.write_text(body, encoding='utf-8')
+    url = QUrl.fromLocalFile(str(one))
+    site.load_url(url)
+    until(lambda: site.url() == url and not site._widget.page().isLoading())
+    run('hint')
+    landed('a')
+    select(follow, 'Manual')
+    print('Link hints: presets, custom keys, number filters, words and confirmation')
+
+
 def open_window(private):
     window = MainWindow(private=private)
     window.show()
@@ -536,6 +699,8 @@ def exercise():
         zoom_steps(page)
         edits(page)
     typing_preferences(page, restart=restart)
+    with TemporaryDirectory() as folder:
+        link_hints(page, Path(folder), restart=restart)
     quitter.quit_()
 
 

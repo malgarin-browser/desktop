@@ -189,7 +189,7 @@ def manual(tab):
     press('d')
     assert row.context.to_follow == 'ad' and glance.preview is None
     run('unbind --mode hint <Return>')
-    assert row.confirm_key == 'Ctrl+J', row.confirm_key
+    assert row.confirm_key == 'Ctrl + J', row.confirm_key
     press('<Ctrl-j>')
     closed()
     until(lambda: glance.preview and glance.preview.url().fragment() == '2', 'Glance did not preview #2')
