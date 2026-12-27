@@ -2831,6 +2831,7 @@ tabs.title.format:
   default: '{audio}{current_title}'
   type:
     name: FormatString
+    integer_fields: [id, index, perc_raw]
     fields:
       - perc
       - perc_raw
@@ -2872,6 +2873,7 @@ tabs.title.format_pinned:
   default: '{audio}{current_title}'
   type:
     name: FormatString
+    integer_fields: [id, index, perc_raw]
     fields:
       - perc
       - perc_raw
@@ -3129,6 +3131,7 @@ window.hide_decoration:
 window.title_format:
   type:
     name: FormatString
+    integer_fields: [id, perc_raw]
     fields:
       - perc
       - perc_raw
@@ -3144,8 +3147,10 @@ window.title_format:
       - audio
   default: '{perc}{current_title}{title_sep}Malgarin'
   desc: |
-    Format to use for the window title. The same placeholders like for
-    `tabs.title.format` are defined.
+    Format to use for the window title.
+    The placeholders match `tabs.title.format`, except `{id}` is the window ID,
+    not the tab ID. `{backend}` names the browser backend. Tab numbers and
+    relative positions are not available in the window title.
 
 window.transparent:
   type: Bool

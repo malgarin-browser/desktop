@@ -382,7 +382,7 @@
 |<<url.start_pages,url.start_pages>>|Page(s) to open at the start.
 |<<url.yank_ignored_parameters,url.yank_ignored_parameters>>|URL parameters to strip when yanking a URL.
 |<<window.hide_decoration,window.hide_decoration>>|Hide the window decoration.
-|<<window.title_format,window.title_format>>|Format to use for the window title. The same placeholders like for
+|<<window.title_format,window.title_format>>|Format to use for the window title.
 |<<window.transparent,window.transparent>>|Set the main window background to transparent.
 |<<zoom.default,zoom.default>>|Default zoom level.
 |<<zoom.levels,zoom.levels>>|Available zoom levels.
@@ -5047,8 +5047,10 @@ Default: +pass:[false]+
 
 [[window.title_format]]
 === window.title_format
-Format to use for the window title. The same placeholders like for
-`tabs.title.format` are defined.
+Format to use for the window title.
+The placeholders match `tabs.title.format`, except `{id}` is the window ID,
+not the tab ID. `{backend}` names the browser backend. Tab numbers and
+relative positions are not available in the window title.
 
 
 Type: <<types,FormatString>>

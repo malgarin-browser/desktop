@@ -47,7 +47,7 @@ _NOUN = {
 _FIELD_NAMES = {
     'audio': 'Audio indicator', 'perc': 'Load progress', 'perc_raw': 'Progress number',
     'current_title': 'Page title', 'title_sep': 'Separator', 'index': 'Tab number',
-    'id': 'Tab ID', 'scroll_pos': 'Scroll position', 'current_url': 'Page address',
+    'id': 'Window ID', 'scroll_pos': 'Scroll position', 'current_url': 'Page address',
     'os_info': 'Operating system', 'webkit_version': 'WebKit version',
     'upstream_browser_key': 'Browser name', 'upstream_browser_version': 'Browser version',
     'upstream_browser_version_short': 'Short browser version',

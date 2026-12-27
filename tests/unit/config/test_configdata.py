@@ -12,7 +12,7 @@ import pytest
 
 # To run cmdutils.register decorators
 from qutebrowser import app  # pylint: disable=unused-import
-from qutebrowser.config import configdata, configtypes
+from qutebrowser.config import configdata, configexc, configtypes
 from qutebrowser.utils import usertypes
 
 
@@ -48,6 +48,20 @@ def test_data(config_stub):
 
         # No double spaces after dots
         assert '.  ' not in option.description, option
+
+
+@pytest.mark.parametrize('setting', ['window.title_format', 'tabs.title.format', 'tabs.title.format_pinned'])
+def test_title_numbers(config_stub, setting):
+    """Accept zero padding but reject formats that fail when an integer is rendered."""
+    typ = configdata.DATA[setting].typ
+    fmt = '{id:02d} {perc_raw:3d}%'
+    if setting.startswith('tabs.'):
+        fmt += ' #{index:d}'
+    assert typ.from_str(fmt).format(id=8, perc_raw=25, index=2) == (
+        '08  25%' if setting == 'window.title_format' else '08  25% #2')
+    for invalid in ('{id:s}', '{perc_raw:.1}', '{id[0]}'):
+        with pytest.raises(configexc.ValidationError):
+            typ.from_str(invalid)
 
 
 def test_init_benchmark(benchmark):

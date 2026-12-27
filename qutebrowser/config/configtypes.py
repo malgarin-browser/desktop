@@ -1550,6 +1550,7 @@ class FormatString(BaseType):
     def __init__(
             self, *,
             fields: Iterable[str],
+            integer_fields: Sequence[str] = (),
             none_ok: bool = False,
             encoding: str = None,
             completions: _Completions = None,
@@ -1557,6 +1558,8 @@ class FormatString(BaseType):
         super().__init__(
             none_ok=none_ok, completions=completions)
         self.fields = fields
+        # Validate format specifiers with the same types the renderer supplies.
+        self._samples = {name: 0 if name in integer_fields else '' for name in fields}
         self.encoding = encoding
         self._completions = completions
 
@@ -1570,8 +1573,8 @@ class FormatString(BaseType):
         _validate_encoding(self.encoding, value)
 
         try:
-            value.format(**dict.fromkeys(self.fields, ""))
-        except (KeyError, IndexError, AttributeError) as e:
+            value.format_map(self._samples)
+        except (KeyError, IndexError, AttributeError, TypeError) as e:
             raise configexc.ValidationError(value, "Invalid placeholder "
                                             "{}".format(e))
         except ValueError as e:

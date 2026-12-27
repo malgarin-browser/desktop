@@ -1213,11 +1213,13 @@ def test_malgarin_settings(run_malgarin, server, server2):
     first = run_malgarin('qute://settings/', source, extra_env=env)
     assert 'Settings: nine sections, keyboard and contextual help' in first
     assert 'Settings: live changes, stale drafts, validation and reset' in first
+    assert 'Window title: validation, reset and per-window fields' in first
     assert 'Shortcut assistance: presets, duration validation and timing conflicts' in first
     assert 'Link hints: presets, custom keys, number filters, words and confirmation' in first
     second = run_malgarin('qute://settings/#input-search.ignore_case', source,
                           extra_env=env | {'MALGARIN_STAGE': 'restart'})
     assert 'Settings: persisted native preferences' in second
+    assert 'Window title: persisted fields, live navigation and literal braces' in second
     assert 'Keyboard: Tab and Shift+Tab, individual resets and site overrides' in second
     assert 'Shortcut assistance: persisted timings, independent resets and live hints' in second
     assert 'Link hints: retained keys, manual confirmation, remapped shortcuts and resets' in second

@@ -646,6 +646,82 @@ def tab_appearance(page, controls):
     hit(page, 'tabs.show', 'reset')
 
 
+def window_title(page, other):
+    """Edit one profile-wide format while each window renders its own fields."""
+    name = 'window.title_format'
+    win.activateWindow()
+    until(lambda: QApplication.focusWindow() is win.windowHandle())
+    initial = win.windowTitle()
+    hit(page, name, 'row')
+    editor = page.dialog
+    assert '‹Page title›' in editor.field_value.toPlainText()
+    for invalid in ('', '‹Unknown›', '{missing}', '{current_title', '{id:s}', '{perc_raw:.2}'):
+        editor.field_value.setPlainText(invalid)
+        click(editor.submit)
+        assert editor.error.isVisible() and win.windowTitle() == initial
+        assert not page.changed_value(name)
+    editor.field_value.setPlainText('Malgarin test window')
+    click(editor.submit)
+    assert win.windowTitle() == other.host.windowTitle() == 'Malgarin test window'
+    hit(page, name, 'reset')
+    assert win.windowTitle() == initial
+
+    page.field.setText(name)
+    hit(page, name, 'edit')
+    editor = page.dialog
+    editor.field_value.clear()
+    for label, sep in [('Window ID', ': '), ('Page title', ' | '), ('Page address', '')]:
+        click(editor.insert)
+        choose(label)
+        editor.field_value.insertPlainText(sep)
+    click(editor.submit)
+    assert config.val.window.title_format == '{id}: {current_title} | {current_url}'
+    for settings in (page, other):
+        host = settings.host
+        assert host.windowTitle() == f'{host.win_id}: Settings | {settings.tab.url().toDisplayString()}'
+    page.choose('Tabs & windows')
+    print('Window title: validation, reset and per-window fields')
+
+
+def restored_window_title(page):
+    name = 'window.title_format'
+    assert config.val.window.title_format == '{id}: {current_title} | {current_url}'
+    run('set -t tabs.show never')
+    run('set -t tabs.title.format "{current_url!s}"')
+    address = os.environ['MALGARIN_TEST_ORIGINS'].split()[0] + '/data/title.html'
+    site = win.tabbed_browser.tabopen(QUrl(address), background=False)
+    until(lambda: win.windowTitle() == f'{win.win_id}: Test title | {address}')
+    js(site, "history.replaceState(null, '', '#chapter')")
+    until(lambda: win.windowTitle() == f'{win.win_id}: Test title | {address}#chapter')
+    assert tabs.tabText(tabs.currentIndex()) == address + '#chapter'
+    tabs.setCurrentWidget(page.tab)
+    until(lambda: win.windowTitle().startswith(f'{win.win_id}: Settings | '))
+    js(site, "document.title = 'Chapter & notes'")
+    until(lambda: site.title() == 'Chapter & notes')
+    assert win.windowTitle().startswith(f'{win.win_id}: Settings | ')
+    tabs.setCurrentWidget(site)
+    until(lambda: win.windowTitle() == f'{win.win_id}: Chapter & notes | {address}#chapter')
+    run('tab-close')
+    run('config-unset -t tabs.title.format')
+    assert surface(win) is page
+
+    page.choose('Tabs & windows')
+    hit(page, name, 'edit')
+    editor = page.dialog
+    assert editor.field_value.toPlainText() == '‹Window ID›: ‹Page title› | ‹Page address›'
+    editor.field_value.setPlainText('{{Desk}} {id:02d}: {current_title:.4}')
+    click(editor.submit)
+    assert win.windowTitle() == f'{{Desk}} {win.win_id:02d}: Sett'
+    hit(page, name, 'edit')
+    editor = page.dialog
+    editor.field_value.insertPlainText('My ')
+    click(editor.submit)
+    assert config.val.window.title_format == 'My {{Desk}} {id:02d}: {current_title:.4}'
+    hit(page, name, 'reset')
+    assert not page.changed_value(name) and win.windowTitle() == 'Settings - Malgarin'
+    print('Window title: persisted fields, live navigation and literal braces')
+
+
 def edits(page):
     from qutebrowser.malgarin.pages.settings.index import options
 
@@ -684,6 +760,7 @@ def edits(page):
     draft.cancel.click()
     page.activate(limit, 'reset')
     assert config.val.tabs.undo_stack_size == saved and other.value(limit.key) == str(saved)
+    window_title(page, other)
     other.host.close()
 
     page.activate(controls['malgarin.sleep_sites'], 'edit')
@@ -748,6 +825,7 @@ def exercise():
         check_patterns()
         assert [u.path() for u in config.val.malgarin.saved_start_pages] == ['/first', '/second']
         print('Settings: persisted native preferences')
+        restored_window_title(page)
     else:
         _, shell = qutescheme.data_for_url(QUrl('qute://settings/'))
         assert b'default-src' in shell and b'<form' not in shell and b'<script' not in shell

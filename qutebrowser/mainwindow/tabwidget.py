@@ -140,8 +140,7 @@ class TabWidget(QTabWidget):
         else:
             fmt = config.cache['tabs.title.format']
 
-        if (field is not None and
-                (fmt is None or ('{' + field + '}') not in fmt)):
+        if field is not None and (fmt is None or '{' + field not in fmt):
             return
 
         def right_align(num):
