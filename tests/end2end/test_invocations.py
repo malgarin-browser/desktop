@@ -1205,16 +1205,18 @@ def test_malgarin_library(server, run_malgarin, probe, marker):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
-def test_malgarin_settings(run_malgarin):
+def test_malgarin_settings(run_malgarin, server, server2):
     """Exercise the native editor, then reload the same profile in a fresh process."""
     probe = Path(__file__).resolve().parent / 'data' / 'settings_probe.py'
     source = f':config-source "{probe}"'
-    first = run_malgarin('qute://settings/', source)
+    env = {'MALGARIN_TEST_ORIGINS': f'http://localhost:{server.port} http://localhost:{server2.port}'}
+    first = run_malgarin('qute://settings/', source, extra_env=env)
     assert 'Settings: nine sections, keyboard and contextual help' in first
     assert 'Settings: live changes, stale drafts, validation and reset' in first
     second = run_malgarin('qute://settings/#input-search.ignore_case', source,
-                          extra_env={'MALGARIN_STAGE': 'restart'})
+                          extra_env=env | {'MALGARIN_STAGE': 'restart'})
     assert 'Settings: persisted native preferences' in second
+    assert 'Keyboard: Tab and Shift+Tab, individual resets and site overrides' in second
 
 
 @pytest.mark.linux

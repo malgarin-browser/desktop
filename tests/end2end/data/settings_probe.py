@@ -253,24 +253,42 @@ def zoom_steps(page):
     hit(page, 'zoom.levels', 'reset')
 
 
-def typing_preferences(page, root, *, restart):
+def typing_preferences(page, *, restart):
     run('set -t tabs.show never')
     page.choose('Keyboard')
     manager = modeman.instance(win.win_id)
     mode = usertypes.KeyMode
-    path = root / 'form.html'
-    path.write_text('<!doctype html><title>Form</title>'
-                    '<input id="first" autofocus style="position:fixed;inset:40% 30%;width:40%;height:20%">'
-                    '<a href="#next" id="link">Details</a><input id="last">', encoding='utf-8')
-    site = win.tabbed_browser.tabopen(QUrl.fromLocalFile(str(path)), background=False)
-    until(lambda: site.title() == 'Form' and site.load_status().name == 'success')
-    until(lambda: js(site, 'document.activeElement.id') == 'first')
+    links = 'input.links_included_in_focus_chain'
+    origin, other = os.environ['MALGARIN_TEST_ORIGINS'].split()
+    path = '/data/insert_mode_settings/html/focus_chain.html'
+    site = win.tabbed_browser.tabopen(QUrl(origin + path), background=False)
+
+    def focused(target):
+        until(lambda: js(site, 'document.activeElement.id') == target)
+
+    def tab_through(*, include_links):
+        if include_links:
+            press(key.Key_Tab)
+            focused('link')
+        press(key.Key_Tab)
+        focused('last')
+        if include_links:
+            QTest.keyClick(win.windowHandle(), key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier)
+            focused('link')
+        QTest.keyClick(win.windowHandle(), key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier)
+        focused('first')
+
+    def change_links(action):
+        tabs.setCurrentWidget(page.tab)
+        hit(page, links, action)
+        tabs.setCurrentWidget(site)
+        assert js(site, 'document.getElementById("first").value') == 'a'
 
     def click_field(inside, expected):
         view = site._widget
         point = view.rect().center() if inside else QPoint(140, 180)
         QTest.mouseClick(win.windowHandle(), Qt.MouseButton.LeftButton, pos=view.mapTo(win, point))
-        until(lambda: js(site, 'document.activeElement.id') == ('first' if inside else ''))
+        focused('first' if inside else '')
         assert manager.mode == expected
 
     def delayed(target, expected):
@@ -281,6 +299,8 @@ def typing_preferences(page, root, *, restart):
         assert js(site, 'document.activeElement.id') == target
         assert manager.mode == expected, (target, manager.mode)
 
+    until(lambda: site.title() == 'Form' and site.load_status().name == 'success')
+    focused('first')
     if restart:
         # Autofocus can enter Insert even when both click preferences are off.
         until(lambda: manager.mode == mode.insert)
@@ -298,15 +318,42 @@ def typing_preferences(page, root, *, restart):
         press(key.Key_I)
     press(key.Key_A)
     until(lambda: js(site, 'document.getElementById("first").value') == 'a')
+    if restart:
+        tab_through(include_links=False)
+        # Reset only the global focus chain, not the site rule or click preferences.
+        run(f'set -t -u {other}/* {links} false')
+        change_links('reset')
+        click_field(True, mode.normal)
+        press(key.Key_I)
+
+    tab_through(include_links=True)
     press(key.Key_Tab)
-    until(lambda: js(site, 'document.activeElement.id') == 'link')
+    focused('link')
     delayed('link', mode.insert if restart else mode.normal)
     if restart:
         press(key.Key_Escape)
-    run('tab-close')
-    assert surface(win) is page
+    else:
+        change_links('edit')
+        click_field(True, mode.insert)
+        tab_through(include_links=False)
+
+    tabs.setCurrentWidget(page.tab)
     for name in ('auto_enter', 'auto_leave', 'auto_load'):
         hit(page, 'input.insert_mode.' + name, 'reset' if restart else 'edit')
+    tabs.setCurrentWidget(site)
+    if restart:
+        # Use the same tab so a stale per-page override cannot hide behind a new view.
+        for host in (other, origin):
+            url = QUrl(host + path)
+            site.load_url(url)
+            until(lambda: site.url() == url and site.load_status().name == 'success')
+            focused('first')
+            click_field(True, mode.insert)
+            tab_through(include_links=host == origin)
+            click_field(False, mode.normal)
+        print('Keyboard: Tab and Shift+Tab, individual resets and site overrides')
+    run('tab-close')
+    assert surface(win) is page
 
 
 def open_window(private):
@@ -488,8 +535,7 @@ def exercise():
             scrollbars(page, Path(folder))
         zoom_steps(page)
         edits(page)
-    with TemporaryDirectory() as folder:
-        typing_preferences(page, Path(folder), restart=restart)
+    typing_preferences(page, restart=restart)
     quitter.quit_()
 
 
