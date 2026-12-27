@@ -126,6 +126,7 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_pair_workspace
           tests/end2end/test_invocations.py::test_malgarin_recovery_choice
           tests/end2end/test_invocations.py::test_malgarin_private_recovery
+          tests/end2end/test_invocations.py::test_malgarin_window_behavior
           tests/end2end/test_invocations.py::test_malgarin_window_lifecycle
           tests/end2end/test_invocations.py::test_malgarin_theme
           tests/end2end/test_invocations.py::test_malgarin_site_theme

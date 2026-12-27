@@ -311,10 +311,16 @@ class MalgarinWindow(QObject):
             self._prepare_overlay()
         view.toggle()
 
+    def dismiss_navigation(self) -> None:
+        """Release the address editor even when navigation reuses its source tab."""
+        if self._modes.overlay_handler is not None:
+            from qutebrowser.malgarin.navigation import Navigation
+            for panel in self._window.findChildren(Navigation):
+                panel.dismiss()
+
     def _prepare_overlay(self) -> None:
         """Release the window's previous keyboard handler before opening another overlay."""
         from qutebrowser.malgarin.glance import Glance
-        from qutebrowser.malgarin.navigation import Navigation
 
         if self._tabs.is_shutting_down:
             raise cmdutils.CommandError('This window is closing.')
@@ -326,8 +332,7 @@ class MalgarinWindow(QObject):
         for menu in self._window.findChildren(appearance.AppearanceMenu):
             menu.close()
         self._window.findChild(Glance).cancel()
-        for previous in self._window.findChildren(Navigation):
-            previous.dismiss()
+        self.dismiss_navigation()
 
     def navigate(self, scope: str, *, edit: bool = False, tab: bool = False, home: bool = False) -> None:
         from qutebrowser.malgarin.navigation import Navigation

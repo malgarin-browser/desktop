@@ -50,21 +50,10 @@ def get_window(*, via_ipc: bool,
         # Initial main window
         return objreg.get("main-window", scope="window", window=0)
 
-    window = None
-
-    # Try to find the existing tab target if opening in a tab
-    if target not in {'window', 'private-window'}:
-        window = get_target_window()
-        if window is not None:
-            window.should_raise = target not in {'tab-silent', 'tab-bg-silent'} and not no_raise
-
-    is_private = target == 'private-window'
-
-    # Otherwise, or if no window was found, create a new one
+    window = None if target in {'window', 'private-window'} else get_target_window()
     if window is None:
-        window = MainWindow(private=is_private)
-        window.should_raise = not no_raise
-
+        window = MainWindow(private=target == 'private-window')
+    window.should_raise = target not in {'tab-silent', 'tab-bg-silent'} and not no_raise
     return window
 
 
@@ -99,14 +88,20 @@ def get_target_window():
         window = getter()
     except objreg.NoWindow:
         return None
-    if not window.is_private:
+    if not window.is_private or config.val.content.private_browsing:
         return window
 
-    # A normal launch must never surface an existing private session.
-    choose = min if config.val.new_instance_open_target_window == 'first-opened' else max
-    return choose((win for win in objreg.window_registry.values()
-                   if not win.is_private and not win.tabbed_browser.is_shutting_down),
-                  key=lambda win: win.win_id, default=None)
+    # Both global pointers can belong to a private window. Preserve the
+    # requested ordering among regular windows without surfacing that session.
+    regular = (win for win in objreg.window_registry.values()
+               if not win.is_private and not win.tabbed_browser.is_shutting_down)
+    target = config.val.new_instance_open_target_window
+    if target == 'last-focused':
+        return max(regular, key=lambda win: (win.last_focused, win.win_id), default=None)
+    if target == 'last-visible':
+        return max(regular, key=lambda win: (win.last_visible, win.win_id), default=None)
+    choose = min if target == 'first-opened' else max
+    return choose(regular, key=lambda win: win.win_id, default=None)
 
 
 _OverlayInfoType = tuple[QWidget, pyqtBoundSignal, bool, str]
@@ -207,6 +202,7 @@ class MainWindow(QWidget):
 
         self._overlays: MutableSequence[_OverlayInfoType] = []
         self.win_id = next(win_id_gen)
+        self.last_focused = self.last_visible = 0
         self.registry = objreg.ObjectRegistry()
         objreg.window_registry[self.win_id] = self
         objreg.register('main-window', self, scope='window',
@@ -267,6 +263,9 @@ class MainWindow(QWidget):
         objreg.register('message-view', self._messageview, scope='window', window=self.win_id)
         self._add_overlay(self._messageview, self._messageview.update_geometry)
 
+        # Setting window flags after restoreGeometry shifts the client area
+        # by the frame margins on each restart.
+        self._set_decoration(config.val.window.hide_decoration)
         self._init_geometry(geometry)
         self._connect_signals()
 
@@ -277,7 +276,6 @@ class MainWindow(QWidget):
         config.instance.changed.connect(self._on_config_changed)
 
         objects.qapp.new_window.emit(self)
-        self._set_decoration(config.val.window.hide_decoration)
 
         self.state_before_fullscreen = self.windowState()
         self.should_raise: bool = False

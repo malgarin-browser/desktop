@@ -565,6 +565,26 @@ def test_malgarin_private_recovery(short_tmpdir, run_malgarin, args):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_window_behavior(run_malgarin, server):
+    """Route desktop and IPC links, then reopen the profile without session replay."""
+    probe = Path(__file__).resolve().parent / 'data' / 'window_behavior_probe.py'
+    args = ('--override-restore', 'about:blank', f':config-source "{probe}"')
+    env = {'MALGARIN_TEST_ORIGIN': f'http://localhost:{server.port}'}
+    report = run_malgarin(*args, extra_env=env)
+    assert 'External links: current, batch, locked and unlocked pins, explicit target' in report
+    assert 'Windows: four receivers, background and silent links, private isolation' in report
+    assert 'Separate windows: commands, focus and grouped replay' in report
+    assert 'Recovery: regular placement and activation saved without navigating' in report
+    report = run_malgarin(*args, extra_env={'MALGARIN_STAGE': 'restart'})
+    assert 'Restart: size and position restored' in report
+    report = run_malgarin('-s', 'content.private_browsing', 'true', *args, extra_env=env)
+    assert 'Private-only profile: reused its own window' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_window_lifecycle(short_tmpdir, run_malgarin):
     """A new-tab command must stay local to its window across config reloads."""
     home = Path(str(short_tmpdir))
@@ -1214,6 +1234,7 @@ def test_malgarin_settings(run_malgarin, server, server2):
     assert 'Settings: nine sections, keyboard and contextual help' in first
     assert 'Settings: live changes, stale drafts, validation and reset' in first
     assert 'Window title: validation, reset and per-window fields' in first
+    assert 'Window behavior: destinations, dependent controls, close prompts and reset' in first
     assert 'Shortcut assistance: presets, duration validation and timing conflicts' in first
     assert 'Link hints: presets, custom keys, number filters, words and confirmation' in first
     second = run_malgarin('qute://settings/#input-search.ignore_case', source,

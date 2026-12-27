@@ -646,6 +646,46 @@ def tab_appearance(page, controls):
     hit(page, 'tabs.show', 'reset')
 
 
+def window_behavior(page, controls):
+    target = 'new_instance_open_target'
+    receiver = 'new_instance_open_target_window'
+    geometry = 'malgarin.remember_window_geometry'
+    separate = 'tabs.tabs_are_windows'
+
+    def select(name, label):
+        hit(page, name, 'row')
+        choose(label)
+        assert page.display(controls[name]) == label
+
+    select(target, 'Current tab')
+    select(receiver, 'Oldest window')
+    select('confirm_quit', 'Multiple tabs')
+    assert config.val.confirm_quit == ['multiple-tabs']
+    hit(page, geometry, 'row')
+    assert not config.val.malgarin.remember_window_geometry
+    for label in ('New window', 'Private window'):
+        select(target, label)
+        assert page.inactive(controls[receiver])
+        hit(page, receiver, 'row')
+        assert not QApplication.activePopupWidget()
+        assert config.val.new_instance_open_target_window == 'first-opened'
+
+    select(target, 'Background, no focus')
+    assert not page.inactive(controls[receiver])
+    hit(page, separate, 'row')
+    assert config.val.tabs.tabs_are_windows and page.inactive(controls[receiver])
+    assert page.inactive(controls['tabs.new_position.unrelated'])
+    select(target, 'Current tab')
+    assert not page.inactive(controls[receiver])
+    select('confirm_quit', 'Tabs or downloads')
+    assert set(config.val.confirm_quit) == {'multiple-tabs', 'downloads'}
+    for name in (separate, geometry, 'confirm_quit', receiver, target):
+        hit(page, name, 'reset')
+        assert not page.changed_value(name)
+    assert config.val.new_instance_open_target == 'tab' and config.val.confirm_quit == ['never']
+    print('Window behavior: destinations, dependent controls, close prompts and reset')
+
+
 def window_title(page, other):
     """Edit one profile-wide format while each window renders its own fields."""
     name = 'window.title_format'
@@ -761,6 +801,7 @@ def edits(page):
     page.activate(limit, 'reset')
     assert config.val.tabs.undo_stack_size == saved and other.value(limit.key) == str(saved)
     window_title(page, other)
+    window_behavior(page, controls)
     other.host.close()
 
     page.activate(controls['malgarin.sleep_sites'], 'edit')
