@@ -253,6 +253,175 @@ def compact_settings(page):
     print('Compact Settings: category menu, search, controls and scrolling dialogs')
 
 
+def interface_appearance(page):
+    """Drive the Appearance controls, including a reversal during the sidebar animation."""
+    from qutebrowser.malgarin.pages.settings.state import THEME
+
+    def select(name, label):
+        hit(page, name, 'edit')
+        choose(label)
+
+    click(page.nav['Appearance'])
+    motion = 'malgarin.animations'
+    select(motion, 'Enabled')
+    expanded = page.content_width
+    transition = page._transition
+    stopped = transition.State.Stopped
+    click(page.toggle_sidebar)
+    until(lambda: transition.state() == stopped)
+    folded = page.content_width
+    assert folded > expanded and page.panel.contains(page.filter.geometry())
+    assert all(button.isVisible() and button.toolTip() == name for name, button in page.nav.items())
+    page.toggle_sidebar.click()
+    transition.setCurrentTime(transition.duration() // 2)
+    assert expanded < page.content_width < folded
+    page.toggle_sidebar.click()
+    until(lambda: transition.state() == stopped)
+    assert page.content_width == folded and page.section == 'Appearance'
+
+    click(page.nav['Search'])
+    press(key.Key_Slash)
+    QTest.keyClicks(page.field, 'zoom')
+    click(page.toggle_sidebar)
+    until(lambda: transition.state() == stopped)
+    assert page.content_width == expanded and page.field.text() == 'zoom' and page.current().key == 'zoom.default'
+    press(key.Key_Escape)
+    click(page.nav['Appearance'])
+    select(motion, 'Reduced')
+    assert not page.profile.motion.enabled
+    page.toggle_sidebar.setFocus()
+    press(key.Key_Space)
+    assert page.compact and not page.in_rail and transition.state() == stopped
+
+    accent = 'malgarin.accent'
+    hit(page, THEME, 'dark')
+    hit(page, accent, '#b69aff')
+    hit(page, accent, 'custom')
+    editor = page.dialog
+    editor.field_value.setText('#XXZZ09')
+    click(editor.submit)
+    assert editor.error.isVisible() and page.ink.accent == '#b69aff'
+    editor.field_value.setText('#F0BB6A')
+    assert not editor.error.isVisible()
+    press(key.Key_Escape)
+    assert page.dialog is None and page.value(accent) == '#b69aff'
+    hit(page, accent, 'row')
+    choose('Custom color…')
+    page.dialog.field_value.setText('#F0BB6A')
+    press(key.Key_Return)
+    assert page.dialog is None and page.ink.accent == '#f0bb6a'
+    hit(page, THEME, 'light')
+    assert page.light and page.ink.accent != '#f0bb6a' and page.value(accent) == '#f0bb6a'
+    hit(page, THEME, 'dark')
+    assert not page.light and page.ink.accent == '#f0bb6a'
+
+    density = 'malgarin.density'
+    row = next(i for i, item in enumerate(page.rows.items) if item.key == density)
+    index = page.rows.index(row)
+    heights = []
+    for label in ('Compact', 'Comfortable', 'Spacious'):
+        select(density, label)
+        heights.append(page.results.visualRect(index).height())
+    assert heights[0] < heights[1] < heights[2], heights
+
+    win.resize(442, 610)
+    until(page.categories.isVisible)
+    family = 'fonts.default_family'
+    hit(page, family, 'edit')
+    picker = page.dialog
+    assert not picker.horizontalScrollBar().maximum()
+    other = next(name for name in picker.families if name != page.value(family))
+    picker.query.setText('No Matching Malgarin Font 12345')
+    assert not picker.submit.isEnabled()
+    picker.query.setText(other.casefold())
+    click(picker.submit)
+    assert page.dialog is None and page.field.font().family() == other
+    size = 'fonts.default_size'
+    hit(page, size, 'plus')
+    assert page.field.font().pixelSize() == 16
+    select(size, '10 pt')
+    hit(page, size, 'minus')
+    assert page.value(size) == '10pt' and page.field.font().pixelSize() == 13
+    select(size, '13 pt')
+    hit(page, size, 'plus')
+    assert page.value(size) == '13pt' and page.field.font().pixelSize() == 17
+
+
+def interface_changes(page):
+    """A paused startup list is a separate change from the startup mode."""
+    from qutebrowser.malgarin.pages.settings.defaults import MESSAGE_TIMEOUT
+    from qutebrowser.malgarin.pages.settings.state import PAGES, STARTUP
+
+    page.choose('Advanced')
+    hit(page, MESSAGE_TIMEOUT, 'edit')
+    choose('3 seconds', absent='Custom duration…')
+    click(page.filter)
+    page.field.setText('message duration')
+    assert [item.key for item in page.rows.items] == [MESSAGE_TIMEOUT]
+    label = page.rows.index(0).data(Qt.ItemDataRole.AccessibleTextRole)
+    assert 'Default: 6 seconds' in label and 'Current: 3 seconds' in label, label
+    hit(page, MESSAGE_TIMEOUT, 'reset')
+    until(lambda: not page.rows.items)
+    assert config.val.messages.timeout == 6000 and page.field.text() == 'message duration'
+
+    page.choose('Tabs & windows')
+    pages = ('https://example.org/news', 'https://example.org/start')
+    hit(page, PAGES, 'edit')
+    page.dialog.rows[0].address.setText(pages[0])
+    press(key.Key_Escape)
+    assert not page.store.startup_pages() and page.value(STARTUP) == 'continue'
+    hit(page, PAGES, 'edit')
+    editor = page.dialog
+    editor.rows[0].address.setText(pages[1])
+    click(editor.add)
+    editor.rows[1].address.setText(pages[0])
+    click(editor.rows[1].up)
+    click(editor.submit)
+    assert page.dialog is None and page.value(STARTUP) == 'pages'
+    assert page.store.startup_pages() == pages
+    hit(page, STARTUP, 'reset')
+    assert page.value(STARTUP) == 'continue' and page.store.startup_pages() == pages
+    click(page.filter)
+    assert {item.key for item in page.rows.items} == {*INTERFACE_KEYS, PAGES}
+    hit(page, PAGES, 'reset')
+    assert not page.store.startup_pages() and config.val.auto_save.session
+
+
+INTERFACE_KEYS = ('malgarin.appearance', 'malgarin.accent', 'malgarin.density',
+                  'malgarin.animations', 'fonts.default_family', 'fonts.default_size')
+
+
+def interface_settings(page, stage):
+    # Let the overlay retract rather than adding tabs.show to Modified.
+    QTest.mouseMove(win.windowHandle(), win.rect().center())
+    until(win._tab_area._rail.isHidden)
+    click(page.filter)
+    if stage == 'interface-restart':
+        assert page.compact and not page.profile.motion.enabled
+        assert not page.light and page.ink.accent == '#f0bb6a'
+        assert page.value('malgarin.density') == 'spacious'
+        assert page.field.font().family() == page.value('fonts.default_family')
+        assert page.field.font().pixelSize() == 17
+        win.resize(442, 610)
+        until(page.categories.isVisible)
+        remaining = set(INTERFACE_KEYS)
+        assert {item.key for item in page.rows.items} == remaining
+        for name in INTERFACE_KEYS:
+            hit(page, name, 'reset')
+            remaining.remove(name)
+            until(lambda: {item.key for item in page.rows.items} == remaining)
+        assert page.field.font().pixelSize() == 15 and not page.current()
+        win.resize(1280, 820)
+        until(page.toggle_sidebar.isVisible)
+        assert page.compact and page.panel.contains(page.field.geometry())
+    else:
+        assert not page.rows.items, [item.key for item in page.rows.items]
+        if stage == 'interface':
+            interface_appearance(page)
+            interface_changes(page)
+    print('Settings:', stage)
+
+
 def js(site, code):
     result = []
     site.run_js_async(code, result.append)
@@ -1025,6 +1194,10 @@ def exercise():
     stage = os.getenv('MALGARIN_STAGE')
     if stage == 'compact':
         compact_settings(page)
+        quitter.quit_()
+        return
+    if stage in ('interface', 'interface-restart', 'interface-reset'):
+        interface_settings(page, stage)
         quitter.quit_()
         return
     restart = stage == 'restart'

@@ -104,6 +104,7 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_home_gallery
           tests/end2end/test_invocations.py::test_malgarin_settings
           tests/end2end/test_invocations.py::test_malgarin_compact_settings
+          tests/end2end/test_invocations.py::test_malgarin_settings_interface
           tests/end2end/test_invocations.py::test_malgarin_settings_search
           tests/end2end/test_invocations.py::test_malgarin_settings_privacy
           tests/end2end/test_invocations.py::test_malgarin_permissions

@@ -1272,6 +1272,19 @@ def test_malgarin_compact_settings(run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_settings_interface(run_malgarin):
+    """Change the interface, reset each saved control, then reopen a clean Modified view."""
+    probe = Path(__file__).resolve().parent / 'data' / 'settings_probe.py'
+    for stage in ('interface', 'interface-restart', 'interface-reset'):
+        report = run_malgarin('--override-restore', 'qute://settings/', f':config-source "{probe}"',
+                              start_pages='qute://start/', extra_env={'MALGARIN_STAGE': stage})
+        assert f'Settings: {stage}' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_settings_search(run_malgarin):
     probe = Path(__file__).resolve().parent / 'data' / 'settings_search_probe.py'
     report = run_malgarin('qute://settings/', f':config-source "{probe}"')
