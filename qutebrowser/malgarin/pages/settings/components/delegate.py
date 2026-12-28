@@ -255,7 +255,7 @@ class OptionDelegate(QStyledItemDelegate):
         if selected or hot:
             box(p, area.adjusted(-6, 3, 6, -3), ink.selected if selected else page.control,
                 ink.accent if selected else None, 10)
-        stacked = appearance.stacked(area.width(), web)
+        stacked = appearance.stacked(area.width(), item)
         y = area.bottom() - 24 if stacked else area.center().y() - (12 if web else 0)
         lock = page.lock(item)
         reset = not lock and page.changed_value(item.key) and page.can_reset(item)

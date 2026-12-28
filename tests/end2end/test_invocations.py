@@ -1262,6 +1262,16 @@ def test_malgarin_settings(run_malgarin, server, server2):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_compact_settings(run_malgarin):
+    probe = Path(__file__).resolve().parent / 'data' / 'settings_probe.py'
+    report = run_malgarin('qute://settings/', f':config-source "{probe}"', extra_env={'MALGARIN_STAGE': 'compact'})
+    assert 'Compact Settings: category menu, search, controls and scrolling dialogs' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_settings_search(run_malgarin):
     probe = Path(__file__).resolve().parent / 'data' / 'settings_search_probe.py'
     report = run_malgarin('qute://settings/', f':config-source "{probe}"')

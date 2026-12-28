@@ -137,6 +137,122 @@ def navigate(page):
     print('Settings: nine sections, keyboard and contextual help')
 
 
+def compact_settings(page):
+    """Use the category menu and the painted controls at the original narrow size."""
+    from qutebrowser.malgarin.pages.settings.defaults import WEBSITE_THEME
+    from qutebrowser.malgarin.pages.settings.index import options
+
+    items = options()
+    run('set tabs.show never')
+    run('set -t statusbar.show never')
+    wide = win.size()
+    click(page.toggle_sidebar)
+    until(lambda: page.compact and page._transition.state() == page._transition.State.Stopped)
+    win.resize(442, 610)
+    until(page.categories.isVisible)
+    assert not any(button.isVisible() for button in page.nav.values())
+
+    def category(name):
+        click(page.categories)
+        menu = until(QApplication.activePopupWidget)
+        labels = [a.text() for a in menu.actions() if a.isEnabled() and not a.isSeparator()]
+        assert labels == list(page.nav)
+        choose(name)
+        assert page.section == name and page.rows.items
+
+    category('Advanced')
+    press(key.Key_Slash)
+    assert page.field.hasFocus()
+    QTest.keyClicks(page.field, 'zoom')
+    assert page.current().key == 'zoom.default'
+    win.resize(wide)
+    until(page.toggle_sidebar.isVisible)
+    assert not page.in_rail and page.panel.contains(page.field.geometry())
+    assert page.field.text() == 'zoom' and page.current().key == 'zoom.default'
+    win.resize(442, 610)
+    until(page.categories.isVisible)
+    press(key.Key_Escape)
+    assert page.section == 'Advanced' and page.rows.items
+
+    category('General')
+    hit(page, 'malgarin.auto_search', 'edit')
+    assert not config.val.malgarin.auto_search
+    engine = items['malgarin.search_engine']
+    hit(page, engine.key, 'edit')
+    choose('Google')
+    assert page.display(engine) == 'Google'
+    hit(page, engine.key, 'reset')
+    assert page.value(engine.key) == 'DEFAULT'
+    click(page.filter)
+    assert page.modified and items['malgarin.auto_search'] in page.rows.items
+
+    category('Search')
+    assert not page.filter.isChecked()
+    hit(page, suggestions.ONLINE, 'edit')
+    assert not page.inactive(items[suggestions.DELAY])
+    hit(page, suggestions.ONLINE, 'reset')
+    assert page.inactive(items[suggestions.DELAY])
+    hit(page, suggestions.CLEAR, 'edit')
+    assert not page.dialog.horizontalScrollBar().maximum()
+    click(page.dialog.cancel)
+    assert page.dialog is None
+
+    category('Appearance')
+    accent = 'malgarin.accent'
+    hit(page, accent, '#ff91b3')
+    assert page.value(accent).lower() == '#ff91b3'
+    hit(page, accent, 'reset')
+    assert not page.changed_value(accent)
+    hit(page, WEBSITE_THEME, 'edit')
+    choose('Dark')
+    assert page.value(WEBSITE_THEME) == 'dark'
+    hit(page, WEBSITE_THEME, 'reset')
+    assert page.value(WEBSITE_THEME) == 'auto'
+
+    category('Tabs & windows')
+    hit(page, 'tabs.show', 'reset')
+    layout = 'malgarin.tab_bar'
+    hit(page, layout, 'top')
+    assert page.value(layout) == 'top' and page.inactive(items['tabs.position'])
+    press(key.Key_Left)
+    until(lambda: page.value(layout) == 'sidebar')
+    hit(page, 'tabs.position', 'right')
+    assert page.value('tabs.position') == 'right'
+    hit(page, 'tabs.position', 'reset')
+    assert page.value('tabs.position') == 'left'
+    hit(page, 'tabs.last_close', 'row')
+    choose('Blank page')
+    assert page.value('tabs.last_close') == 'blank'
+    hit(page, 'tabs.last_close', 'reset')
+    assert not page.changed_value('tabs.last_close')
+
+    sites = items['malgarin.sleep_sites']
+    hit(page, sites.key, 'row')
+    editor = page.dialog
+    address = 'https://docs.example.test/work'
+    QTest.keyClicks(editor.address, address)
+    click(editor.add)
+    win.resize(442, 280)
+    until(lambda: editor.verticalScrollBar().maximum() > 0)
+    assert not editor.horizontalScrollBar().maximum()
+    # Reach the actions from the input without manually scrolling the sheet.
+    press(key.Key_Backtab)
+    assert editor.submit.hasFocus() and editor.submit.visibleRegion().boundingRect() == editor.submit.rect()
+    press(key.Key_Backtab)
+    assert editor.cancel.hasFocus() and editor.cancel.visibleRegion().boundingRect() == editor.cancel.rect()
+    press(key.Key_Tab)
+    assert editor.submit.hasFocus()
+    click(editor.submit)
+    assert page.dialog is None and page.value(sites.key) == address
+    win.resize(442, 610)
+    hit(page, sites.key, 'row')
+    assert not page.dialog.horizontalScrollBar().maximum()
+    click(page.dialog.remove)
+    click(page.dialog.cancel)
+    assert page.value(sites.key) == address and page.display(sites) == '1 site'
+    print('Compact Settings: category menu, search, controls and scrolling dialogs')
+
+
 def js(site, code):
     result = []
     site.run_js_async(code, result.append)
@@ -906,7 +1022,12 @@ def exercise():
     objects.qapp.setActiveWindow(win)
     win.resize(1280, 820)
     page = surface(win)
-    restart = os.getenv('MALGARIN_STAGE') == 'restart'
+    stage = os.getenv('MALGARIN_STAGE')
+    if stage == 'compact':
+        compact_settings(page)
+        quitter.quit_()
+        return
+    restart = stage == 'restart'
     if restart:
         assert page.current().key == 'search.ignore_case'
         assert config.val.search.ignore_case.name == 'always'

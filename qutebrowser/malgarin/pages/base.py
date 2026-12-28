@@ -270,6 +270,9 @@ class Page(QWidget):
             if (area.isAncestorOf(item) and item.isVisible() and item.isEnabled() and
                     item.focusPolicy() & Qt.FocusPolicy.TabFocus):
                 item.setFocus(Qt.FocusReason.TabFocusReason if forward else Qt.FocusReason.BacktabFocusReason)
+                # Our focus chain bypasses QScrollArea.focusNextPrevChild.
+                if self.dialog:
+                    self.dialog.ensureWidgetVisible(item)
                 return
 
     def _key(self, event, focus):
