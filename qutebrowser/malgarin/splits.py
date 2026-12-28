@@ -134,7 +134,7 @@ class SplitController(QObject):
 
     """Own a window's pairs. Only the selected pair takes over stack geometry."""
 
-    paired = pyqtSignal(object, object)
+    coupling_changed = pyqtSignal(object, object)
     changed = pyqtSignal()
     ratio_changed = pyqtSignal()
 
@@ -212,6 +212,8 @@ class SplitController(QObject):
             tab.shutting_down.connect(self._closing)
             if pair.coupled:
                 tab.pinned_changed.connect(self._pin_changed)
+        if pair.coupled:
+            self.coupling_changed.emit(pair.left, pair.right)
 
     def _pin_changed(self):
         # Folder transactions update both panes before publishing their change.
@@ -273,7 +275,6 @@ class SplitController(QObject):
         self._align(pair)
         self._attach(pair)
         self._sync()
-        self.paired.emit(source, target)
         self.changed.emit()
 
     def focus_other(self):
@@ -299,6 +300,8 @@ class SplitController(QObject):
             member.shutting_down.disconnect(self._closing)
             if pair.coupled:
                 member.pinned_changed.disconnect(self._pin_changed)
+        if pair.coupled:
+            self.coupling_changed.emit(pair.left, pair.right)
         # shutting_down precedes removeTab. Pick the survivor before Qt can
         # select an unrelated neighbor, but never bring a background pair forward.
         if tab.pending_removal and tab is self.tabs.currentWidget() and not self._browser.is_shutting_down:

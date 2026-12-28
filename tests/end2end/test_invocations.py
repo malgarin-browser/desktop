@@ -362,6 +362,7 @@ def test_malgarin_tab_identity(run_malgarin):
     report = run_malgarin('about:blank', f':config-source "{probe}"')
     assert 'Metadata: titles, tooltips and addresses redacted without changing saved history' in report
     assert 'Transfer: history, focus, Space, mute, pin, zoom, copy and detach' in report
+    assert 'Private: give, take and clone keep only the credential-free current address' in report
     assert 'Parked: deferred and discarded, no loads until selection' in report
     assert 'Rollback: empty, missing, same window, close veto and private boundary' in report
     assert 'Undo: one action, original order, selected page and parked sibling' in report

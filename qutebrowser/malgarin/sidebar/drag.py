@@ -198,9 +198,10 @@ class RailDrag(QObject):
     def _place(self, source):
         strip = self.strip
         slot = self._slot_at(source, self._pos)
-        if self.previewed and (slot is not None or not strip.body_rect().contains(self._pos)):
-            # Retain the whole path through a nested spring-open folder. Keep
-            # its gutters traversable, but never turn one into a drop target.
+        if self.previewed and (slot is not None or not strip.body_rect().contains(self._pos)
+                               or strip._at(self._pos) != -1):
+            # Keep gutters traversable, but close a peek over an ordinary row
+            # even though the row is not a legal pin destination.
             group = slot.group if slot else None
             keep = self.previewed.intersection(group.ancestors()) if group else set()
             if keep != self.previewed:

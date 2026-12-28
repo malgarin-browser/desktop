@@ -82,7 +82,7 @@ class Spaces(QObject):
         self.tabs = browser.widget
         self.splits = splits
         splits.spaces = self
-        splits.paired.connect(self._paired)
+        splits.coupling_changed.connect(self._unmark)
         self._roots: list[Space] = []
         self._membership: dict[AbstractTab, Space] = {}
         self.marked: set[AbstractTab] = set()
@@ -115,11 +115,9 @@ class Spaces(QObject):
         self._membership.pop(tab, None)
         self._forget(tab)
         self._summary = None
-        if self.anchor is tab:
-            self.anchor = None
-        if tab in self.marked:
-            self.marked.remove(tab)
-            self.marks_changed.emit()
+        # Coupled panes lose their mark together when the split is released.
+        if self.splits.group_partner(tab) is None:
+            self._unmark(tab)
         # TabWidget.tab_removed triggers layout after Qt removes the page.
 
     def _pin_changed(self, pinned):
@@ -129,6 +127,7 @@ class Spaces(QObject):
         self.layout_changing.emit('pins', tab)
         if not pinned:
             self._membership.pop(tab, None)
+            self._sync_marks()
         self._forget(tab)
         self._summary = None
         self.changed.emit()
@@ -330,9 +329,16 @@ class Spaces(QObject):
                    for node in self.walk(visible=True, preview=preview))
         return pins, ordinary, visible, unpinned
 
-    def _paired(self, left, right):
-        if self.splits.group_partner(left) is right and (left in self.marked or right in self.marked):
-            self.mark_many((left, right))
+    def _unmark(self, *tabs):
+        """A mark belongs to the original filing unit, never a new partner."""
+        if not self.marked:
+            return
+        before = len(self.marked)
+        self.marked.difference_update(tabs)
+        if not self.marked or self.anchor in tabs:
+            self.anchor = None
+        if len(self.marked) != before:
+            self.marks_changed.emit()
 
     def eligible(self, tab):
         if tab is None or sip.isdeleted(tab) or tab.pending_removal or self.tabs.indexOf(tab) < 0:
@@ -341,8 +347,8 @@ class Spaces(QObject):
         return self.focus_root is None or (group is not None and self.focus_root in group.ancestors())
 
     def _sync_marks(self):
-        if self.focus_root is not None and any(not self.eligible(tab) for tab in self.marked):
-            self.clear()
+        if self.focus_root is not None and self.marked:
+            self._unmark(*(tab for tab in self.marked if not self.eligible(tab)))
 
     def _with_partners(self, tabs):
         for tab in tabs:

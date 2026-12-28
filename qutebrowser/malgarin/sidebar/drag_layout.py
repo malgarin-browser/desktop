@@ -2,6 +2,7 @@
 
 """Resolve live Sidebar slots and project reorders without moving native tabs."""
 
+from bisect import bisect_left
 from dataclasses import dataclass
 
 from qutebrowser.qt.core import QPoint, QRect
@@ -71,7 +72,9 @@ def drop_slot(strip, tab, source, pos, previewed):
     else:
         hit, marker = strip._at(pos), None
     if isinstance(hit, Space):
-        dwell = tab.data.pinned and not marked and hit.folded and hit not in previewed
+        if not tab.data.pinned:
+            return None  # Marking an ordinary tab doesn't make it a pin drag.
+        dwell = hit.folded and hit not in previewed
         return Drop(hit, hit, 'dwell' if dwell else 'folder', strip.header_rect(hit))
     if marked:
         return None  # A batch can be filed, never accidentally reordered.
@@ -185,11 +188,21 @@ def filing_seam(strip, slot):
 def commit(strip, tab, slot):
     """Commit a live heading, member gap or loose shelf slot by tab identity."""
     spaces = strip.spaces
-    if slot.mark == 'folder' and (tab in spaces.marked or not tab.data.pinned):
-        return spaces.file(spaces.marked if tab in spaces.marked else (tab,), slot.group)
     tabs = strip._tabs
     heading = slot.mark in ('folder', 'shelf')
     neighbor = None if heading else tabs.widget(slot.target)
+    if slot.mark == 'folder':
+        if not tab.data.pinned:
+            return False
+        if tab in spaces.marked:
+            return spaces.file(spaces.marked, slot.group)
+        # A heading appends after the last direct member, not a descendant.
+        # A spring-open projection has already been taken down at release.
+        for index in reversed(range(tabs.count())):
+            member = tabs.widget(index)
+            if spaces.group(member) is slot.group and not member.pending_removal:
+                neighbor = member
+                break
     if neighbor is tab and not slot.new_row:
         return False
     source = tabs.indexOf(tab)
@@ -204,7 +217,13 @@ def commit(strip, tab, slot):
             # PinRows counts visible slots, not the number of native pages moving.
             rows = strip.bands.loose.drop_rows((source,), -1 if heading else slot.target,
                                               slot.after, slot.new_row)
-        if neighbor is tab and rows is None:
-            return False
-        return spaces.drop(tab, slot.group, neighbor=neighbor, after=slot.after, rows=rows)
+        if rows is None and slot.mark == 'tile' and origin is None:
+            if neighbor is tab:
+                return False
+            if slot.after != (source < slot.target):
+                # Adjacent tiles can have ordinary tabs or filed pins between them.
+                pins = strip._pins
+                if abs(bisect_left(pins, source) - bisect_left(pins, slot.target)) == 1:
+                    return False
+        return spaces.drop(tab, slot.group, neighbor=neighbor, after=slot.after or heading, rows=rows)
     return spaces.reorder(tab, neighbor, slot.after)

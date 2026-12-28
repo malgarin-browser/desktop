@@ -111,6 +111,8 @@ GUIDES = {
         pins. In narrow windows, use the pin button or <strong>Malgarin menu → Pinned tabs</strong>.</p>
         <p>Hold <strong>Alt</strong> to see pin shortcuts. By default, <strong>Alt + 1</strong> through
         <strong>Alt + 9</strong> select the first nine pins and <strong>Alt + 0</strong> selects the tenth.
+        Shortcuts follow tab order, even when the sidebar groups pins by Space. Folded pins
+        still count, and a split counts once at its active pane.
         See <a href="qute://bindings/">Keyboard shortcuts</a> for your current assignments.</p>
         <p>Run <code>:pinned-tabs-status</code> to see each pin’s tab number, title and state without waking it.
         <strong>Not loaded</strong> means the tab is waiting to be restored.
@@ -125,7 +127,8 @@ GUIDES = {
         <p>When you fold, move or rename a Space, the sidebar keeps the first visible row in place.
         If a fold hides that row, the sidebar shows the enclosing Space instead.</p>
         <p>To move several tabs, mark each one [space-mark], then choose a Space [space-file-picker].
-        Run <code>:space-undo</code> to undo the move.</p>
+        Run <code>:space-undo</code> to undo the move. If you split or separate tabs that move together,
+        their marks clear. Other marked tabs stay selected.</p>
         <p>For pins outside Spaces, open <strong>Manage Spaces</strong> → <strong>Pin rows…</strong>.
         Enter a size from 1 to 4 for each row, separated by spaces. For example, <code>3 1 2</code>
         puts three pins in the first row, one in the second and two in the third.

@@ -2,9 +2,11 @@
 
 """Exercise the original transfer and undo journeys with real WebEngine pages."""
 
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import threading
 from time import monotonic
 
 from qutebrowser.api import cmdutils
@@ -155,6 +157,55 @@ def check_pin_status():
     window._messageview.clear_messages()
 
 
+def fresh_copy(owner, url):
+    tab = loaded(owner.tabbed_browser.widget.currentWidget(), url)
+    assert page(tab).profile().isOffTheRecord() and not page(tab).requestedUrl().userInfo()
+    assert len(tab.history) == 1 and not tab.history.can_go_back() and not tab.history.can_go_forward()
+    assert not tab.data.pinned and not tab.audio.is_muted() and tab.zoom.factor() != 1.25
+    assert not list(owner.findChild(Spaces).walk())
+    return tab
+
+
+def check_private_take(source, target):
+    take = CommandRunner(target.win_id).run
+    origin = source.tabbed_browser
+    unsafe = parked(origin, {'history': [{'url': 'data:text/html,private', 'title': 'Secret', 'active': True}]})
+    reject('tab-take ' + identity(unsafe), target)
+    origin.close_tab(unsafe, add_undo=False)
+    requests = []
+
+    class Site(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == '/map?edition=2':
+                requests.append((self.headers.get('Authorization'), self.headers.get('Referer')))
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html')
+            self.send_header('Cache-Control', 'no-store')
+            self.end_headers()
+            self.wfile.write(b'<title>Map</title>')
+
+    with ThreadingHTTPServer(('127.0.0.1', 0), Site) as server:
+        threading.Thread(target=server.serve_forever, args=(0.05,), daemon=True).start()
+        try:
+            host = f'127.0.0.1:{server.server_port}/map?edition=2#route'
+            address = 'http://reader:p%40ss@' + host
+            public = QUrl('http://' + host)
+            sleeper = parked(origin, {'history': [
+                {'url': urls[0].toString(), 'title': 'First'},
+                {'url': address, 'title': 'Private notes', 'zoom': 1.25, 'pinned': True, 'active': True},
+                {'url': urls[2].toString(), 'title': 'Last'}]})
+            take('tab-take --keep ' + identity(sleeper))
+            copy = fresh_copy(target, public)
+            assert sleeper.data.sleeping and not page(sleeper).requestedUrl().isValid()
+            assert sleeper.url() == QUrl(address) and sleeper.data.pinned
+            take('tab-take ' + identity(sleeper))
+            assert fresh_copy(target, public) is not copy
+            assert sleeper not in origin.widgets() and not origin.undo_stack and not notice(source)
+            assert requests == [(None, None), (None, None)]
+        finally:
+            server.shutdown()
+
+
 def check_transfer():
     reject('tab-give')
     run('open -w about:blank')
@@ -165,7 +216,8 @@ def check_transfer():
     reject(f'tab-give {window.win_id}')
     empty = browser.tabopen(background=True)
     reject('tab-take ' + identity(empty), peer)
-    browser.close_tab(empty, add_undo=False)
+    browser.close_tab(empty)
+    assert not browser.undo_stack
     paper = loaded(browser.tabopen(urls[0], background=False), urls[0])
     for url in urls[1:]:
         paper.load_url(url)
@@ -221,9 +273,7 @@ def check_transfer():
     other.widget.setCurrentWidget(moved)
     take('tab-give --private --keep')
     private, = [w for w in windows.values() if w.is_private]
-    secret = loaded(private.tabbed_browser.widget.currentWidget(), urls[1])
-    assert len(secret.history) == 1 and not secret.data.pinned and not secret.audio.is_muted()
-    assert secret.zoom.factor() != 1.25 and not list(private.findChild(Spaces).walk())
+    secret = fresh_copy(private, urls[1])
     reject('tab-take ' + identity(secret))
     reject('tab-take ' + identity(sleeper), private)
     reject(f'tab-give {peer.win_id}', private)
@@ -238,19 +288,39 @@ def check_transfer():
     assert hidden.data.sleeping and private.tabbed_browser.widget.currentWidget() is secret
     private.tabbed_browser.close_tab(hidden, add_undo=False)
     private._messageview.clear_messages()
+    secret.load_url(urls[2])
+    loaded(secret, urls[2])
+    secret.zoom.set_factor(1.25)
+    secret.audio.set_muted(True, override=True)
+    give = CommandRunner(private.win_id).run
+    give('space-create Private')
+    give('space-add Private')
     run('set -t tabs.tabs_are_windows true')
     reject(f'tab-give {window.win_id}', peer)
     reject('tab-take ' + identity(sleeper))
-    secret.load_url(urls[2])
-    loaded(secret, urls[2])
-    assert secret.history.can_go_back()
-    CommandRunner(private.win_id).run('tab-clone')
+    give('tab-clone')
     clone, = (w for w in windows.values() if w.is_private and w is not private)
-    fresh = loaded(clone.tabbed_browser.widget.currentWidget(), urls[2])
-    assert len(fresh.history) == 1 and not fresh.history.can_go_back()
+    fresh = fresh_copy(clone, urls[2])
+    run('set -t tabs.tabs_are_windows false')
+    give(f'tab-give --keep {clone.win_id}')
+    assert fresh_copy(clone, urls[2]) is not fresh
+    assert secret.history.can_go_back() and secret.audio.is_muted() and secret.data.pinned
+    assert private.findChild(Spaces).group(secret).path == 'Private'
+    other.widget.setCurrentWidget(sleeper)
+    take(f'tab-give --private {clone.win_id}')
+    fresh_copy(clone, urls[1])
+    assert sleeper not in other.widgets() and not other.undo_stack
+    other.widget.setCurrentWidget(moved)
+    assert verify(peer) is moved
+    check_private_take(private, clone)
     clone.close()
     until(lambda: clone not in windows.values(), 'Private clone did not close')
-    run('set -t tabs.tabs_are_windows false')
+    take('tab-clone --private')
+    clone, = (w for w in windows.values() if w.is_private and w is not private)
+    fresh_copy(clone, urls[1])
+    clone.close()
+    until(lambda: clone not in windows.values(), 'Explicit private clone did not close')
+    print('Private: give, take and clone keep only the credential-free current address')
     take('tab-give')
     detached, = (w for w in windows.values() if w not in (peer, private, window))
     verify(detached)
@@ -328,11 +398,17 @@ def check_undo(private, discarded):
     loaded(tabs.currentWidget(), urls[1])
     assert notice() == [button]
     private_browser = private.tabbed_browser
-    private_browser.close_tab(loaded(private_browser.tabopen(urls[0], background=True), urls[0]))
+    secret = loaded(private_browser.tabopen(urls[1], background=True), urls[1])
+    secret.load_url(urls[0])
+    loaded(secret, urls[0])
+    secret.audio.set_muted(True, override=True)
+    private_browser.close_tab(secret)
     private_button = offered(private)
     assert text(private) == 'Tab closed' and 'Last' in text()
     private_button.click()
-    loaded(private_browser.widget.currentWidget(), urls[0])
+    restored = loaded(private_browser.widget.currentWidget(), urls[0])
+    assert [item.url() for item in restored.history] == [urls[1], urls[0]]
+    assert restored.audio.is_muted() and not notice(private) and notice() == [button]
     run('set -t malgarin.close_notification false')
     assert not notice()
     run('undo')

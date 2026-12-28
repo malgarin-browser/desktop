@@ -37,7 +37,7 @@ def row(tab):
 
 
 def point(pos):
-    assert strip.body_rect().contains(pos), pos
+    assert strip.body_rect().contains(pos) or strip.pin_rect().contains(pos), pos
     return view.mapTo(window, pos)
 
 
@@ -75,6 +75,50 @@ def capture(name):
     if folder := os.environ.get('QUTE_PHASE2_CAPTURE'):
         frame = window.grab(QRect(view.mapTo(window, QPoint()), view.size()))
         frame.save(str(Path(folder) / f'placement-{name}.png'))
+
+
+def check_shelf(selected, left, right, loose, first, last, single):
+    # Keep a filed pin between two loose tiles in native order. A split has
+    # two native pages but consumes just one shelf slot, including on Undo.
+    spaces.file((left, first, single), None)
+    run('pin-rows 2 2')
+    initial = [selected, left, right, loose, first, last, single]
+
+    def expect(*rows):
+        previous = -1
+        for pins in rows:
+            top = row(pins[0]).top()
+            assert top > previous
+            previous = top
+            x = -1
+            for pin in pins:
+                tile = row(pin)
+                assert tile.top() == top and tile.left() > x
+                assert strip._at(tile.center()) == tabs.indexOf(pin)
+                x = tile.right()
+        assert row(right).isEmpty() and spaces.splits.partner(left) is right
+        assert tabs.currentWidget() is selected
+
+    expect((left, loose), (first, single))
+    edge = QPoint(row(loose).center().x(), row(loose).bottom() + 3)
+    drop(loose, edge)
+    expect((left,), (loose,), (first, single))
+    assert list(browser.widgets()) == initial
+    # Returning to the same visual gap must not cross 'last' or replace
+    # the receipt for the row break, even though native indices differ.
+    drop(first, QPoint(row(single).left() + 8, row(single).center().y()))
+    assert list(browser.widgets()) == initial
+    run('space-undo')
+    expect((left, loose), (first, single))
+    assert spaces.pin_rows == (2, 2) and not spaces.can_undo
+
+    drop(left, QPoint(row(single).right() - 8, row(single).center().y()))
+    expect((loose,), (first, single, left))
+    assert list(browser.widgets()) == [selected, loose, first, last, single, left, right]
+    capture('shelf')
+    run('space-undo')
+    expect((left, loose), (first, single))
+    assert list(browser.widgets()) == initial and not spaces.can_undo
 
 
 def exercise():
@@ -134,9 +178,60 @@ def exercise():
     assert atlas.folded and maps.folded and row(first).isEmpty()
     unchanged()
 
+    run('set -t malgarin.animations reduced')
+    heading = strip.header_rect(atlas).center()
+    drop(single, heading)  # Releasing before the dwell must not file.
+    unchanged()
+    assert not spaces.can_undo
+    press(single)
+    move(heading)
+    until(lambda: strip.header_rect(maps).isValid())
+    move(row(selected).center())
+    assert not strip.drag.previewed and strip.header_rect(maps).isEmpty()
+    release(row(selected).center())
+    unchanged()
+
+    # A held pin can file on an empty heading. The opened parent, not its
+    # folded child, belongs to the one-shot inverse.
+    press(single)
+    move(heading)
+    until(lambda: strip.header_rect(maps).isValid())
+    release(heading)
+    assert spaces.group(single) is atlas and not atlas.folded and maps.folded
+    committed = snapshot()
+    for marked in (False, True):
+        if marked:
+            for tab in (selected, loose):
+                QTest.mouseClick(window.windowHandle(), button, Qt.KeyboardModifier.ControlModifier,
+                                 point(row(tab).center()))
+        for dest in (strip.header_rect(maps).center(), strip.header_rect(drafts).center(),
+                     slot(left, True), row(loose).center()):
+            press(selected)
+            move(dest)
+            if not marked and dest == strip.header_rect(maps).center():
+                QTest.qWait(800)  # Past the full spring-open dwell.
+                capture('ordinary')
+            assert strip.drag.active and strip.drag.target == -1 and not gap.isVisible()
+            assert not strip.drag.previewed and maps.folded
+            release(dest)
+            assert not selected.data.pinned and spaces.group(selected) is None
+            assert spaces.marked == ({selected, loose} if marked else set())
+            assert snapshot() == committed and list(browser.widgets()) == initial
+    run('space-clear')
+    run('space-undo')
+    assert atlas.folded and maps.folded and not spaces.can_undo
+    unchanged()
+
+    # A heading appends even when the loose pin preceded the last member
+    # natively. The split is still one painted row and two native pages.
+    drop(loose, strip.header_rect(drafts).center())
+    assert spaces.group(loose) is drafts and row(left).top() < row(single).top() < row(loose).top()
+    assert list(browser.widgets()) == [selected, left, right, first, second, last, single, loose]
+    run('space-undo')
+    unchanged()
+
     run('space-toggle Atlas')
     run('space-toggle Atlas/Maps')
-    run('set -t malgarin.animations reduced')
     saved = snapshot()
     press(single)
     move(slot(first, True))
@@ -178,6 +273,8 @@ def exercise():
     release(destination)
     assert spaces.group(single) is drafts and list(browser.widgets()) == [t for t in initial if t is not second]
     assert tabs.currentWidget() is selected and not gap.isVisible()
+    check_shelf(selected, left, right, loose, first, last, single)
+    assert all(tab is selected for tab in changes)
     print('Spaces: cross-folder gaps, split placement, spring-open, cancel and undo')
     quitter.quit_()
 
