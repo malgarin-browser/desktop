@@ -8,6 +8,7 @@ from time import monotonic
 
 from qutebrowser.api import cmdutils
 from qutebrowser.commands.runners import CommandRunner
+from qutebrowser.malgarin.tabstrip import TabStrip
 from qutebrowser.misc import objects, quitter
 from qutebrowser.qt.core import Qt, QTimer, QUrl
 from qutebrowser.qt.test import QTest
@@ -97,6 +98,9 @@ def editing():
             ('set -u example.org content.javascript.enabled fa', 'false'),
             ('yank --quiet ti', 'title'),
             ('malgarin-suggestions st', 'status'),
+            ('veto-why ads.example.test sc', 'script'),
+            ('veto-why ads.example.test pr', 'procedural'),
+            ('veto-allow-once https://ads.example.test/ re', 'redirect'),
             ('tab-only --pinned ke', 'keep'),
             ('open -t @goo', '@google')):
         assert show(text).first_item().data() == expected, text
@@ -129,6 +133,50 @@ def editing():
     assert show('@google').first_item().siblingAtColumn(1).data() == 'Alias for Google'
     key(Qt.Key.Key_Escape)
     print('Commands: native focus, arguments, flags, aliases, scrolling and mode changes')
+
+
+def space_arguments():
+    strip = window.findChild(TabStrip)
+    spaces = strip.spaces
+    for name in ('Reading Room/Books', 'Reading Room 2', 'Archive/Reading Room', 'Work Notes'):
+        run('space-create ' + name)
+    folder = spaces.find('Reading Room')
+    until(lambda: strip.isVisible() and strip.transitions.isHidden() and strip.header_rect(folder).isValid(),
+          'Reading Room heading')
+    QTest.mouseClick(strip.viewport(), Qt.MouseButton.RightButton, shift,
+                     strip.header_rect(folder).center())
+    menu = objects.qapp.activePopupWidget()
+    assert QTest.qWaitForWindowExposed(menu)
+    move = next(a.menu() for a in menu.actions() if a.text() == 'Move Space to')
+    expected = {'Reading Room 2', 'Archive/Reading Room', 'Work Notes'}
+    assert {a.text() for a in move.actions()} == expected
+    nested = next(a for a in menu.actions() if a.text() == 'New nested Space…')
+    QTest.mouseClick(menu.windowHandle(), Qt.MouseButton.LeftButton, pos=menu.actionGeometry(nested).center())
+    until(cmd.hasFocus, 'nested Space')
+    QTest.keyClicks(cmd, 'Notes ;; {url}')
+    key(Qt.Key.Key_Return)
+    assert spaces.find('Reading Room/Notes ;; {url}').parent is folder
+
+    def choices(source):
+        model = show(f'space-move {source} ')
+        result = {model.index(i, 0, group).data()
+                  for row in range(model.rowCount()) for group in (model.index(row, 0),)
+                  for i in range(model.rowCount(group))}
+        key(Qt.Key.Key_Escape)
+        return result
+
+    assert not choices("'Missing Space'")
+    assert '/' not in choices("'Archive/Reading Room'")
+    assert choices('"Reading Room"') == expected
+    assert show("space-move 'Reading Room' Wo").first_item().data() == 'Work Notes'
+    key(Qt.Key.Key_Tab)
+    assert cmd.text().rstrip() == ":space-move 'Reading Room' 'Work Notes'"
+    key(Qt.Key.Key_Return)
+    assert folder.path == 'Work Notes/Reading Room'
+    assert choices("'Work Notes/Reading Room'") == (expected - {'Work Notes'}) | {'/'}
+    run("space-move 'Work Notes/Reading Room' /")
+    assert spaces.find('Reading Room/Notes ;; {url}').parent is folder
+    print('Spaces: quoted moves, valid parents and literal nested names')
 
 
 def live_tabs():
@@ -260,6 +308,7 @@ def exercise():
             link = '<a href="Child.html">Child</a>' if name == 'Root' else ''
             (root / (name + '.html')).write_text(f'<title>{name}</title>{link}', encoding='utf-8')
         editing()
+        space_arguments()
         live_tabs()
         closed()
         trails()

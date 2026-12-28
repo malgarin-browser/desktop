@@ -130,22 +130,25 @@ class Navigation(SearchView):
             self.field.setFocus(Qt.FocusReason.OtherFocusReason)
         return True
 
-    def _home_shortcut(self, event):
+    def _browser_shortcut(self, event):
         key, mods = event.key(), event.modifiers()
         if not mods:
-            return key == Qt.Key.Key_F1
-        if mods & Qt.KeyboardModifier.ControlModifier and key in (
+            return self.on_home and key == Qt.Key.Key_F1
+        if self.on_home and mods & Qt.KeyboardModifier.ControlModifier and key in (
                 Qt.Key.Key_T, Qt.Key.Key_W, Qt.Key.Key_Tab, Qt.Key.Key_Backtab,
                 Qt.Key.Key_PageUp, Qt.Key.Key_PageDown):
             return True
         if key == Qt.Key.Key_L and mods == Qt.KeyboardModifier.ControlModifier:
             return False  # Select the current text, don't recreate the editor.
+        # Settings and Keyboard shortcuts also work while editing a web address.
+        if not self.on_home and not mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.MetaModifier):
+            return False
         from qutebrowser.malgarin.pages.base import browser_shortcut
         return browser_shortcut(event, self.host.win_id)
 
     def _forward(self, event):
         # The window's ModeManager sees keys before child widgets.
-        if self.on_home and event.type() == QEvent.Type.KeyPress and self._home_shortcut(event):
+        if event.type() == QEvent.Type.KeyPress and self._browser_shortcut(event):
             # Release our handler before dispatching through the active keymap.
             self.dismiss()
             return self._modes.handle_event(event)

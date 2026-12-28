@@ -1047,9 +1047,10 @@ def test_malgarin_commands(run_malgarin):
     """Use the native editor and resolve picker actions only in the owning window."""
     probe = Path(__file__).resolve().parent / 'data' / 'commands_probe.py'
     report = run_malgarin('--set', 'statusbar.show', 'never', '--set', 'completion.delay', '0',
-                          '--set', 'malgarin.close_notification', 'false',
+                          '--set', 'tabs.show', 'always', '--set', 'malgarin.close_notification', 'false',
                           'about:blank', f':config-source "{probe}"')
     assert 'Commands: native focus, arguments, flags, aliases, scrolling and mode changes' in report
+    assert 'Spaces: quoted moves, valid parents and literal nested names' in report
     assert 'Tabs: moved, closed and deleted selections stayed bound to their pages' in report
     assert 'Closed: source window, grouped undo, stack rotation, eviction and privacy' in report
     assert 'Trails: branch badges, hidden IDs, double-click, empty and private' in report

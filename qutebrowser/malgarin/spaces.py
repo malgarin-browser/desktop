@@ -237,6 +237,13 @@ class Spaces(QObject):
             raise cmdutils.CommandError('Use a single name, not a path.')
         self._edit(space, space.parent, parts[0])
 
+    def move_destinations(self, space):
+        """Return root availability and valid parent folders in shelf order."""
+        occupied = {node.parent for node in self.walk() if node.label == space.label}
+        parents = (node for node in self.walk()
+                   if node not in occupied and space not in node.ancestors())
+        return None not in occupied, parents
+
     def move(self, space, parent):
         self._edit(space, parent, space.label)
 

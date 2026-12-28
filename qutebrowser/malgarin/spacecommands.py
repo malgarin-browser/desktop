@@ -8,24 +8,30 @@ from qutebrowser.qt.core import QObject
 
 from qutebrowser.api import cmdutils
 from qutebrowser.malgarin.spaces import Spaces
+from qutebrowser.misc import split
 from qutebrowser.utils import message, objreg, usertypes
 
 
-def _complete(*, info, parents=False):
+def _complete(source=None, *, info):
     from qutebrowser.completion.models import completionmodel, listcategory
 
-    commands = objreg.get('malgarin-spaces', scope='window', window=info.win_id)
-    spaces = commands.spaces
+    spaces = objreg.get('malgarin-spaces', scope='window', window=info.win_id).spaces
     model = completionmodel.CompletionModel(column_widths=(80, 20, 0))
-    if parents:
-        model.add_category(listcategory.ListCategory('Top level', [('/', '', '')], sort=False))
-    rows = ((node.path, str(spaces.summary(node).count)) for node in spaces.walk())
+    if source is None:
+        nodes = spaces.walk()
+    else:
+        # The native completer keeps the quotes on the preceding :space-move token.
+        path, = split.split(source)
+        try:
+            folder = spaces.find(path)
+        except cmdutils.CommandError:
+            return model
+        top_level, nodes = spaces.move_destinations(folder)
+        if top_level:
+            model.add_category(listcategory.ListCategory('Top level', [('/', '', '')], sort=False))
+    rows = ((node.path, str(spaces.summary(node).count)) for node in nodes)
     model.add_category(listcategory.ListCategory('Spaces', rows, sort=False))
     return model
-
-
-def _parents(*, info):
-    return _complete(info=info, parents=True)
 
 
 def _indices(text: str, count: int):
@@ -150,7 +156,7 @@ class SpaceCommands(QObject):
     @cmdutils.register(instance='malgarin-spaces', scope='window',
                        no_cmd_split=True, no_replace_variables=True)
     @cmdutils.argument('path', completion=_complete)
-    @cmdutils.argument('parent', completion=_parents)
+    @cmdutils.argument('parent', completion=_complete)
     def space_move(self, path: str, parent: str):
         """Move a Space with its tabs and descendants.
 

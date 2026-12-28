@@ -62,11 +62,13 @@ def request(tab, path=resource, *, allowed=False, method=None):
     assert js(tab, 'window.result') == ('sent' if allowed else 'blocked'), path
 
 
-def reject(run, command):
+def reject(run, command, expected=None):
     try:
         run(command)
     except cmdutils.CommandError as error:
-        assert 'query-canary' not in str(error)
+        assert 'query-canary' not in str(error), error
+        if expected is not None:
+            assert expected in str(error), error
     else:
         raise AssertionError('Accepted :' + command)
 
@@ -77,14 +79,15 @@ def exercise():
     protection = veto.for_window(window)
     run = CommandRunner(window.win_id).run
     notes = []
-    message.global_bridge.show_message.connect(lambda info: notes.append(info.text))
+    message.global_bridge.show_message.connect(notes.append)
 
-    def report(command):
-        run(command)
-        card, = [c for c in window._messageview.findChildren(MessageCard)
+    def report(command, owner=window):
+        CommandRunner(owner.win_id).run(command)
+        card, = [c for c in owner._messageview.findChildren(MessageCard)
                  if not c.isHidden() and c.info.replace == 'veto-command']
         text = card.info.text
-        assert 'query-canary' not in text and 'veto.txt:' not in ''.join(notes), text
+        assert 'query-canary' not in text, text
+        assert not any(info.replace == 'veto-command' for info in notes)
         return text
 
     def arm():
@@ -99,7 +102,10 @@ def exercise():
 
     assert 'Veto on' in report('veto-status')
     assert 'Automatic updates:' in report('veto-subscriptions')
-    assert 'would block' in report('veto-why ' + origin + resource + ' script')
+    assert 'would block' in report(f'veto-why "{origin}{resource};;veto-off" \'script\'')
+    # Both would be valid URLs on this page if the runner expanded variables.
+    reject(run, 'veto-why "{url}"', 'URL or hostname')
+    reject(run, "veto-allow-once '{url}' popup", 'absolute HTTP(S) URL')
     draft = Path(standarddir.config()) / 'veto-shadow.txt'
     draft.write_text('/allowed.js$script\n@@/ads.js$script\n', encoding='utf-8')
     report('veto-observe --shadow')
@@ -108,13 +114,21 @@ def exercise():
     tally = report('veto-observations')
     assert 'would lift block' in tally and 'would add block' in tally, tally
     assert 'veto.txt:4' in tally and 'query-canary' not in tally
+    assert 'Draft line 2' in report('veto-why ' + origin + resource + ' script')
     reject(run, 'veto-repair')
+    for flags in ('--shadow --stop', '-s -S'):
+        reject(run, 'veto-observe ' + flags, 'Choose --shadow or --stop.')
+    draft.write_text('||invalid.test^$query-canary\n', encoding='utf-8')
+    reject(run, 'veto-observe -s')
+    draft.unlink()
+    assert report('veto-observations') == tally
 
     private = MainWindow(private=True)
     private.show()
     secret = open_tab(private, origin + '/home')
     private_run = CommandRunner(private.win_id).run
-    for command in ('veto-observe', 'veto-observations', 'veto-auto-on', 'veto-adopt',
+    for command in ('veto-observe', 'veto-observe --shadow', 'veto-observe --stop',
+                    'veto-observations', 'veto-subscriptions', 'veto-auto-on', 'veto-adopt',
                     'veto-off', 'veto-repair', 'veto-guard-on', 'veto-update'):
         reject(private_run, command)
     request(secret)
@@ -122,12 +136,35 @@ def exercise():
     assert not veto.for_window(private).observing
     assert not any(c.isVisible() and c.info.replace == 'veto-command'
                    for c in private._messageview.findChildren(MessageCard))
-    report('veto-observe --stop')
+    status = report('veto-status', private)
+    assert 'Veto on' in status and 'Insight' not in status and 'Local:' not in status
+    assert 'Private activity is not counted' in report('veto-guard', private)
+    why = report('veto-why https://private.example.test' + resource + ' script', private)
+    assert 'would block' in why and 'Draft' not in why
+    assert all(term not in why for term in ('private.example.test', '127.0.0.1', '/ads.js', 'veto.txt'))
+    assert report('veto-why private.example.test cosmetic', private) == 'No matching filters.'
+    report('veto-pause', private)
+    assert 'site paused' in report('veto-why ' + origin + resource + ' script', private)
+    assert report('veto-observations') == tally
+    request(tab)
+    assert 'would block' in report('veto-why ' + origin + resource + ' script')
+    report('veto-resume', private)
+
+    report('veto-observe -S')
     reject(run, 'veto-observations')
-    report('veto-observe')
+    reject(run, 'veto-observe --stop')
+    assert 'Diagnostics only' in report('veto-observe -s')
     request(tab)
     assert 'veto.txt:4' in report('veto-observations')
     report('veto-observe --stop')
+    report('veto-observe')
+    assert 'veto.txt:4' not in report('veto-observations')
+    request(tab)
+    request(secret)
+    assert 'veto.txt:4 · block · script ×1' in report('veto-observations')
+    report('veto-guard-watch')
+    reject(run, 'veto-observations')
+    report('veto-guard-auto')
 
     baseline = js(tab, 'window.ran')  # The allowed shadow-only script ran earlier.
     arm()
@@ -170,7 +207,8 @@ def exercise():
     assert protection.repair is None
     reject(run, 'veto-repair')
     request(dialog)
-    assert 'query-canary' not in ''.join(notes)
+    assert not any('query-canary' in info.text or 'private.example.test' in info.text
+                   or 'veto.txt:' in info.text for info in notes)
     print('PASS: veto repair', flush=True)
     quitter.quit_()
 

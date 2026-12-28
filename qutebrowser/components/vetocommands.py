@@ -11,9 +11,16 @@ from qutebrowser.malgarin.veto.lists import RuleLists
 from qutebrowser.utils import message, objreg, standarddir, usertypes
 
 
-def _regular(win_id):
+def _protection(win_id):
     protection = veto.for_window(objreg.window_registry[win_id])
-    if protection is None or protection.private:
+    if protection is None:
+        raise cmdutils.CommandError('Veto requires a WebEngine window.')
+    return protection
+
+
+def _regular(win_id):
+    protection = _protection(win_id)
+    if protection.private:
         raise cmdutils.CommandError('Manage Veto in a regular WebEngine window.')
     return protection
 
@@ -25,7 +32,7 @@ def _run(win_id, action):
         raise cmdutils.CommandError(str(error)) from error
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('win_id', value=cmdutils.Value.win_id)
 def veto_update(win_id: int, check: bool = False) -> None:
     """Download and validate this profile's Veto lists before replacing any rules.
@@ -40,14 +47,14 @@ def veto_update(win_id: int, check: bool = False) -> None:
     _run(win_id, 'check' if check else 'update')
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('win_id', value=cmdutils.Value.win_id)
 def veto_reload(win_id: int) -> None:
     """Apply edits to veto.txt using the installed lists without downloading them."""
     _run(win_id, 'reload')
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('win_id', value=cmdutils.Value.win_id)
 def veto_rollback(win_id: int) -> None:
     """Restore this profile's previous validated Veto subscription snapshot."""
@@ -69,18 +76,22 @@ def _site(tab):
     return protection, state[0]
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_status(tab):
     """Show Veto mode, site status and loaded rule coverage by layer."""
-    from veto.diagnostics.coverage import inventory
-
-    protection = _regular(tab.win_id)
-    lists = protection.lists
-    lists.restore()
-    active = protection.active and protection.enabled(tab.url())
+    protection = _protection(tab.win_id)
+    active = protection.enabled(tab.url())
     state = protection.site_protection(tab)
     mode = 'paused here' if state and not state[1] else ('on' if active else 'off')
+    if protection.private:
+        _reply(tab, f'Veto {mode}.\nPrivate activity is not counted.')
+        return
+
+    from veto.diagnostics.coverage import inventory
+
+    lists = protection.lists
+    lists.restore()
     lines = [f'Veto {mode}.', lists.status]
     if lists.ready:
         lines.append(inventory(lists.rules).describe())
@@ -94,7 +105,7 @@ def veto_status(tab):
     _reply(tab, '\n'.join(lines))
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_subscriptions(tab):
     """Show installed filters, compatibility results and the last operation."""
@@ -108,7 +119,7 @@ def veto_subscriptions(tab):
     _reply(tab, '\n'.join(filter(None, lines)))
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_pause(tab):
     """Pause Veto for the current site in this profile."""
@@ -117,7 +128,7 @@ def veto_pause(tab):
     _reply(tab, 'Veto paused here. Reload to refresh this page.')
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_resume(tab):
     """Resume Veto for the current site in this profile."""
@@ -134,7 +145,7 @@ def _change(tab, setting, value):
         raise cmdutils.CommandError(str(error)) from error
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_adopt(tab):
     """Use the installed Veto snapshot as the default blocker."""
@@ -142,7 +153,7 @@ def veto_adopt(tab):
     _reply(tab, 'Veto is the default.')
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_stock(tab):
     """Use stock blocking now and on future launches."""
@@ -150,7 +161,7 @@ def veto_stock(tab):
     _reply(tab, 'Built-in blocker selected.')
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_on(tab):
     """Resume Veto for this session or enable it when stock blocking is off."""
@@ -158,7 +169,7 @@ def veto_on(tab):
     _reply(tab, 'Veto enabled for this session.')
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_off(tab):
     """Disable Veto for this session."""
@@ -166,7 +177,7 @@ def veto_off(tab):
     _reply(tab, 'Veto disabled for this session.')
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_auto_on(tab):
     """Check installed Veto subscriptions automatically in regular windows."""
@@ -174,7 +185,7 @@ def veto_auto_on(tab):
     _reply(tab, 'Veto automatic updates on.')
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_auto_off(tab):
     """Stop automatic Veto subscription checks."""
@@ -183,7 +194,7 @@ def veto_auto_off(tab):
 
 
 def _guard(tab, mode=None):
-    protection = _regular(tab.win_id)
+    protection = _protection(tab.win_id) if mode is None else _regular(tab.win_id)
     if not protection.active or not config.val.content.blocking.enabled:
         if mode is None:
             _reply(tab, 'Veto guard inactive.')
@@ -191,46 +202,62 @@ def _guard(tab, mode=None):
         raise cmdutils.CommandError('Enable Veto blocking before changing the guard.')
     if mode is not None:
         _change(tab, RuleLists.set_guard, mode)
-    _reply(tab, f'Veto guard: {protection.guard.mode}.\n{protection.guard.describe()}')
+    detail = 'Private activity is not counted.' if protection.private else protection.guard.describe()
+    _reply(tab, f'Veto guard: {protection.guard.mode}.\n{detail}')
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_guard(tab):
     """Show navigation guard mode and session counts."""
     _guard(tab)
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_guard_auto(tab):
     """Restore Sentinel checks for unwanted popups, diversions and ad redirects."""
     _guard(tab, 'auto')
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_guard_on(tab):
     """Block suspicious popups and redirect chains for this session."""
     _guard(tab, 'on')
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_guard_watch(tab):
     """Watch suspicious navigations without changing list enforcement."""
     _guard(tab, 'watch')
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_guard_off(tab):
     """Disable navigation heuristics without disabling Veto rules."""
     _guard(tab, 'off')
 
 
-@cmdutils.register()
+def _resource_completion(*, navigation_only=False):
+    def complete(target, *, info):
+        from veto.engine.options import NAVIGATION_TYPES, RESOURCE_TYPES
+        from qutebrowser.completion.models import completionmodel, listcategory
+
+        kinds = NAVIGATION_TYPES
+        if not navigation_only:
+            kinds = kinds | RESOURCE_TYPES | {'cosmetic', 'procedural', 'scriptlet'}
+        model = completionmodel.CompletionModel(column_widths=(100,))
+        model.add_category(listcategory.ListCategory('Request type', ((kind,) for kind in kinds)))
+        return model
+    return complete
+
+
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
+@cmdutils.argument('resource', completion=_resource_completion())
 def veto_why(tab, target: str = '', resource: str = ''):
     """Explain the Veto decision for a request, navigation or page filter.
 
@@ -240,15 +267,18 @@ def veto_why(tab, target: str = '', resource: str = ''):
     """
     from qutebrowser.malgarin.veto import reports
 
-    protection = _regular(tab.win_id)
-    protection.lists.restore()
+    protection = _protection(tab.win_id)
+    # A private query can inspect live rules, never open or repair the shared store.
+    if not protection.private:
+        protection.lists.restore()
     if not protection.lists.ready:
         raise cmdutils.CommandError('No Veto rules installed.')
     _reply(tab, reports.explain(protection, tab._widget.page(), tab.url(), target, resource))
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
+@cmdutils.argument('resource', completion=_resource_completion(navigation_only=True))
 def veto_allow_once(tab, target: str = '', resource: str = ''):
     """Allow one navigation retry in this tab for 30 seconds.
 
@@ -278,7 +308,7 @@ def _repair_choices(*, info):
     return model
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 @cmdutils.argument('choice', completion=_repair_choices)
 def veto_repair(tab, choice: str = ''):
@@ -312,7 +342,7 @@ def veto_repair(tab, choice: str = ''):
     _reply(tab, findings.arm(choice) if choice else findings.report())
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 @cmdutils.argument('stop', flag='S')
 def veto_observe(tab, shadow: bool = False, stop: bool = False) -> None:
@@ -325,8 +355,11 @@ def veto_observe(tab, shadow: bool = False, stop: bool = False) -> None:
     from qutebrowser.malgarin.veto import observations
 
     protection = _regular(tab.win_id)
-    cmdutils.check_exclusive((shadow, stop), ('--shadow', '--stop'))
+    if shadow and stop:
+        raise cmdutils.CommandError('Choose --shadow or --stop.')
     if stop:
+        if not protection.observing:
+            raise cmdutils.CommandError('No observation is active.')
         protection.shadow = None
         _reply(tab, 'Veto Insight stopped.')
         return
@@ -349,7 +382,7 @@ def veto_observe(tab, shadow: bool = False, stop: bool = False) -> None:
     _reply(tab, f'Veto Insight active.\n{note}. Blocking unchanged.\nResults: :veto-observations')
 
 
-@cmdutils.register()
+@cmdutils.register(no_cmd_split=True, no_replace_variables=True)
 @cmdutils.argument('tab', value=cmdutils.Value.cur_tab)
 def veto_observations(tab):
     """Show unmatched requests, exceptions and draft rule checks."""

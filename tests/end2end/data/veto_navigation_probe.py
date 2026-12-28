@@ -143,6 +143,11 @@ def grants():
         pass
     else:
         raise AssertionError('Stale notice armed a different denial')
+    literal = other + '/denied?campaign=one;;veto-off'
+    run(f'veto-allow-once "{literal}" \'popup\'')
+    popup(primary, exact)
+    popup(primary, literal, allowed=True)
+    popup(primary, literal)
     run('veto-allow-once ' + exact)
     popup(second, exact)
     popup(primary, exact + '-other')
@@ -260,7 +265,7 @@ def private_session(protection):
     popup(tab, other + '/allowed')
     assert not private_policy.guard.counts and protection.guard.describe() == before
     popup(tab, denied)
-    decisions.allow_once(tab)
+    CommandRunner(private.win_id).run('veto-allow-once')
     popup(primary, denied)
     popup(tab, denied, allowed=True)
     popup(tab, denied)

@@ -7,7 +7,7 @@ from time import monotonic
 from urllib.parse import parse_qs, urlsplit
 
 from qutebrowser.qt import sip
-from qutebrowser.qt.core import QPoint, Qt, QTimer, QUrl
+from qutebrowser.qt.core import QEvent, QPoint, Qt, QTimer, QUrl
 from qutebrowser.qt.network import QHostAddress, QTcpServer
 from qutebrowser.qt.test import QSignalSpy, QTest
 from qutebrowser.qt.webenginewidgets import QWebEngineView
@@ -16,6 +16,7 @@ from qutebrowser.qt.widgets import QWidget
 from qutebrowser.browser import history
 from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.config import config
+from qutebrowser.keyinput.keyutils import KeyInfo
 from qutebrowser.mainwindow.mainwindow import MainWindow
 from qutebrowser.malgarin.glance import Glance
 from qutebrowser.malgarin.notifications.cards import MessageCard
@@ -120,6 +121,16 @@ def controls(home, server):
     panel = query('@tabs test')
     assert panel.selected().tab is home
     press(key.Key_Escape)
+    run('malgarin -s')
+    assert editor().scope == 'tabs' and not host._tab_area.cove.tray.isVisible()
+    press(key.Key_Escape)
+    for chord, mods, kind in ((key.Key_Comma, ctrl, 'settings'), (key.Key_K, ctrl | shift, 'bindings')):
+        query('unfinished edit', shortcut=key.Key_L, mods=ctrl)
+        press(chord, mods)
+        until(lambda: getattr(tabs.currentWidget().focusProxy(), 'kind', None) == kind, kind)
+        browser.close_tab(tabs.currentWidget(), add_undo=False)
+        until(lambda: tabs.currentWidget() is home and tabs.count() == 1, 'Lost the edited page')
+        assert home.url() == QUrl(base)
     print('Editor: Cove, shortcuts, providers, answers and focus')
 
 
@@ -231,6 +242,45 @@ def glance_return(home):
     until(lambda: tabs.currentWidget() is tab and sip.isdeleted(panel), 'Keep revived search')
     tabs.setCurrentWidget(home)
     print('Glance: scrolled bookmark return, source bindings, cancellation and literal search')
+
+
+def literal_paste(home):
+    engines = config.val.url.searchengines
+    config.instance.set_obj('url.searchengines', {'DEFAULT': base + '?web={}', 'docs': base + '?q={}'})
+    before = list(host.status.cmd.history.history)
+    count = tabs.count()
+    for prefix, term, parameter in (
+            ('', ':malgarin-new-tab ;; tab-close', 'web'),
+            ('@docs ', 'C++ & models / 100% ;; tab-close', 'q'),
+            ('@docs ', base + '?a=1&b={clipboard}#{url}', 'q')):
+        # QTest.keyClick sends lowercase text even with Shift held.
+        shortcut = KeyInfo(key.Key_O, shift)
+        for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+            objects.qapp.sendEvent(host.windowHandle(), shortcut.to_event(kind))
+        panel = editor()
+        assert panel.destination == 'tab'
+        clip.setText(prefix + term)
+        press(key.Key_V, ctrl)
+        until(lambda: panel._pending is None, term)
+        assert panel.field.text() == term and panel.selected().kind == 'search'
+        press(key.Key_Return)
+        until(lambda: tabs.currentWidget() is not home and tabs.currentWidget().url().hasQuery(), term)
+        result = tabs.currentWidget()
+        url = urlsplit(result.url().toString(QUrl.ComponentFormattingOption.FullyEncoded))
+        assert parse_qs(url.query) == {parameter: [term]}, url
+        assert tabs.count() == count + 1 and list(host.status.cmd.history.history) == before
+        browser.close_tab(result, add_undo=False)
+        tabs.setCurrentWidget(home)
+
+    # An explicit change to Commands must start empty, not reuse pasted text.
+    press(key.Key_O)
+    editor()
+    clip.setText(':tab-close')
+    press(key.Key_V, ctrl)
+    press(key.Key_5, ctrl)
+    assert host.status.cmd.hasFocus() and host.status.cmd.text() == ':'
+    press(key.Key_Escape)
+    config.instance.set_obj('url.searchengines', engines)
 
 
 def suggestions(window, mode, expected):
@@ -408,6 +458,7 @@ def exercise():
     controls(home, server)
     actions(home)
     glance_return(home)
+    literal_paste(home)
     privacy(server)
     explicit_providers(server)
     ranking()

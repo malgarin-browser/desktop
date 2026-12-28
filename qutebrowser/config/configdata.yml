@@ -689,6 +689,7 @@ content.site_specific_quirks.skip:
       - ua-google
       - ua-googledocs
       - ua-gnome-gitlab
+      - ua-slack
       - js-whatsapp-web
       - js-discord
       - js-string-replaceall

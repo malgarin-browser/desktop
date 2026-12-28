@@ -286,9 +286,8 @@ def test_veto_interactions(profiles, name, marker):
 
     directory = Path(profiles.basedir('work')) / 'config'
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / 'veto.txt').write_text(
-        '/denied$popup\n/bounce$redirect\n/document$document\n/ads.js$script\n/track$xhr\n',
-        encoding='utf-8')
+    rules = '/denied$popup\n/bounce$redirect\n/document$document\n/ads.js$script\n/track$xhr\n'
+    (directory / 'veto.txt').write_text(rules, encoding='utf-8')
     probe = PROBE.with_name(f'veto_{name}_probe.py')
     args = [LAUNCHER, '--no-err-windows', '--backend', 'webengine', '--qt-wrapper', 'PyQt6',
             '--profile', 'work', *testutils.SOFTWARE_RENDERING_ARGS,
@@ -314,6 +313,12 @@ def test_veto_interactions(profiles, name, marker):
     if name == 'repair':
         assert hits['/ads.js'] == 1
         assert hits['/track'] == hits['POST /track'] == 0
+        # Local-only rules need no snapshot or diagnostics journal.
+        profile = directory.parent
+        owned = {path for path in profile.rglob('*') if path.is_file() and
+                 any('veto' in part.lower() for part in path.relative_to(profile).parts)}
+        assert owned == {directory / 'veto.txt'}
+        assert (directory / 'veto.txt').read_text(encoding='utf-8') == rules
 
 
 def test_workspace_import(profiles, tmp_path):

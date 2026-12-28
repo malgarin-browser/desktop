@@ -83,7 +83,8 @@ def explain(protection, page, source, target, resource):
                     break
                 continue
             applies = applies or not excepted
-            decisions.append(f'{"except" if excepted else "apply"} {label}:{line} {text}')
+            action = 'except' if excepted else 'apply'
+            decisions.append(action if protection.private else f'{action} {label}:{line} {text}')
         if not source_host or source.scheme() not in ('http', 'https'):
             override = override or 'non-web top-level page'
         state = f' (inactive: {override})' if override else ''
@@ -95,13 +96,20 @@ def explain(protection, page, source, target, resource):
             summary = 'All matches excepted.'
         else:
             summary = 'No matching filters.'
+        if protection.private:
+            return summary
         detail = f'Veto {kind} rules for {host}{state}: ' + ('; '.join(decisions) or 'no matching rule')
         if not applies:
             detail += related(protection.rules.reports, host, page=True)
         return f'{summary}\n{detail}'
     rule = protection.match_rule(url, source, source_host, kind, host)
     action = 'block' if rule and rule.block else 'allow'
-    reason = f'{rule.source}:{rule.line} {rule.text}' if rule else 'no matching rule'
+    if not rule:
+        reason = 'no matching rule'
+    elif protection.private:
+        reason = f'installed rule at line {rule.line}'
+    else:
+        reason = f'{rule.source}:{rule.line} {rule.text}'
     if rule and not rule.block:
         reason = 'explicit exception ' + reason
     if (not override and kind in NAVIGATION_TYPES
@@ -114,7 +122,7 @@ def explain(protection, page, source, target, resource):
     if live and not override:
         reason += '; the navigation guard also checks live clicks and redirects'
     # Don't echo credentials, paths, or query parameters into the browser log.
-    subject = f'{host} ({kind}, from {source_host or "unknown"})'
+    subject = kind if protection.private else f'{host} ({kind}, from {source_host or "unknown"})'
     if override:
         summary = override.partition(';')[0].capitalize() + '.'
         detail = f'Veto takes no action on {subject}: {override}. Rules alone would {action}: {reason}'
@@ -125,7 +133,7 @@ def explain(protection, page, source, target, resource):
         else:
             summary = f'Veto would {action}.'
             detail = f'Veto would {action} {subject}: {reason}'
-    if rule is None:
+    if rule is None and not protection.private:
         detail += related(protection.rules.reports, host)
         if resource:
             detail += different_type(protection.rules, url.toString(URL_FLAGS), host, source_host,
