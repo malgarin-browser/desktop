@@ -1237,6 +1237,7 @@ class TestCommand:
         commands = {
             'cmd1': stubs.FakeCommand(desc="desc 1"),
             'cmd2': stubs.FakeCommand(desc="desc 2"),
+            'Ni!': stubs.FakeCommand(name='Ni!'),
         }
         monkeypatch.setattr(objects, 'commands', commands)
 

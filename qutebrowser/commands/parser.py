@@ -123,7 +123,7 @@ class CommandParser:
         if not cmdstr:
             raise cmdexc.EmptyCommandError
 
-        if self._partial_match:
+        if self._partial_match and cmdstr not in objects.commands:
             cmdstr = self._completion_match(cmdstr)
 
         try:
@@ -131,7 +131,7 @@ class CommandParser:
         except KeyError:
             raise cmdexc.NoSuchCommandError.for_cmd(
                 cmdstr,
-                all_commands=list(objects.commands) if self._find_similar else [],
+                all_commands=[name for name, _ in objects.listed_commands()] if self._find_similar else [],
             )
 
         args = self._split_args(cmd, argstr, keep)
@@ -153,8 +153,8 @@ class CommandParser:
         Return:
             cmdstr modified to the matching completion or unmodified
         """
-        matches = [cmd for cmd in sorted(objects.commands, key=len)
-                   if cmdstr in cmd]
+        matches = [name for name, _ in objects.listed_commands() if cmdstr in name]
+        matches.sort(key=len)
         if len(matches) == 1:
             cmdstr = matches[0]
         elif len(matches) > 1 and config.val.completion.use_best_match:

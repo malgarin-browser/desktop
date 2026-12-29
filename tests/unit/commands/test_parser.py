@@ -90,7 +90,16 @@ class TestCompletions:
             'one': stubs.FakeCommand(name='one'),
             'two': stubs.FakeCommand(name='two'),
             'two-foo': stubs.FakeCommand(name='two-foo'),
+            'Ni!': stubs.FakeCommand(name='Ni!'),
         })
+
+    def test_easter_egg_requires_exact_name(self):
+        p = parser.CommandParser(partial_match=True, find_similar=True)
+        for text in ('Ni', 'Ni?'):
+            with pytest.raises(cmdexc.NoSuchCommandError) as exc:
+                p.parse(text)
+            assert ':Ni!' not in str(exc.value)
+        assert p.parse('Ni!').cmd.name == 'Ni!'
 
     def test_partial_parsing(self, config_stub):
         """Test partial parsing with a runner where it's enabled.

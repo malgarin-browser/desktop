@@ -88,6 +88,8 @@ def editing():
     assert view.currentIndex().data() != selected and cmd.hasFocus()
     key(Qt.Key.Key_Escape)
     assert not panel.isVisible() and window.focusWidget() is not cmd
+    assert show('Ni!').index(0, 0).data() == 'No matching commands'
+    key(Qt.Key.Key_Escape)
     assert show('space-fox').index(0, 0).data() == 'No matching commands'
     assert not panel.ghost and not view.currentIndex().isValid()
     key(Qt.Key.Key_Backspace)
