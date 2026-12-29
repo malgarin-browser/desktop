@@ -139,6 +139,26 @@ def check_manual():
     assert not page.reader.image.isNull() and not page.contents.count()
     if folder:
         page.grab().save(str(Path(folder) / 'help-manual-keys.png'))
+
+    # The Linux package builds the manual but supplies both references at runtime.
+    def reference(topic, path):
+        run('help ' + topic)
+        article(path)
+        if folder:
+            page.grab().save(str(Path(folder) / f'help-{topic.lstrip(":")}.png'))
+        block = page.reader.textCursor().block().next()
+        lines = []
+        while block.isValid() and not block.blockFormat().headingLevel():
+            lines.append(block.text())
+            block = block.next()
+        return ' '.join(lines)
+
+    opened = reference(':open', 'commands.html#open')
+    assert 'Syntax: :open ' in opened and '-t, --tab' in opened and 'The URL to open.' in opened
+    assert 'debug-crash' not in page.reader.toPlainText()
+    position = reference('tabs.position', 'settings.html#tabs.position')
+    assert 'Type: Position' in position and 'Default: left' in position
+    assert 'Accepted values: top, bottom, left, right' in position
     run('tab-close')
 
 

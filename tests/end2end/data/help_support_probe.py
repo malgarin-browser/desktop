@@ -73,6 +73,40 @@ def check_reference(topic, path):
     return page
 
 
+def section(page):
+    """Read only the linked entry, not matching words in neighboring topics."""
+    block = page.reader.textCursor().block().next()
+    lines = []
+    while block.isValid() and not block.blockFormat().headingLevel():
+        lines.append(block.text())
+        block = block.next()
+    return ' '.join(' '.join(lines).split())
+
+
+def check_live_reference():
+    doc = Path(qutebrowser.__file__).parent / 'html/doc'
+    if not (doc / 'commands.html').is_file():
+        opened = section(check_reference(':open', 'commands.html#open'))
+        assert 'Syntax: :open ' in opened and '[url]' in opened
+        assert 'url — The URL to open.' in opened and 'Count: The tab index' in opened
+        assert '-t, --tab — Open in a new tab.' in opened and '-p, --private' in opened
+        printed = section(check_reference(':print', 'commands.html#print'))
+        assert '[--pdf file]' in printed and '-f, --pdf file' in printed
+        only = section(check_reference(':tab-only', 'commands.html#tab-only'))
+        assert '-P, --pinned behavior' in only and '--force' not in only
+        search = section(check_reference(':malgarin', 'commands.html#malgarin'))
+        assert '-S, --spaces' in search and '-s, --switch' in search
+
+    shown = section(check_reference('tabs.show', 'settings.html#tabs.show'))
+    if not (doc / 'settings.html').is_file():
+        # The test profile overrides tabs.show to never. Help must describe the shipped default.
+        assert 'Default: switching' in shown and 'never — Always hide the tab bar.' in shown
+        layout = section(check_reference('malgarin.tab_bar', 'settings.html#malgarin.tab_bar'))
+        assert 'Default: sidebar' in layout and 'top — Show Cove' in layout
+        width = section(check_reference('tabs.width', 'settings.html#tabs.width'))
+        assert 'Type: PercOrInt' in width and '0% to 100%' in width
+
+
 def check_hidden_link(page, name):
     target = QUrl('qute://help/commands.html#' + name)
     run('open ' + target.toString())
@@ -193,7 +227,7 @@ def exercise():
         quitter.quit_()
         return
     assert check_reference(':malgarin-help', 'commands.html#malgarin-help') is page
-    check_reference('tabs.show', 'settings.html#tabs.show')
+    check_live_reference()
     check_settings()
     check_quickstart()
     try:
