@@ -169,8 +169,8 @@ def catalog():
         'Malgarin guides': _guides(),
         commands: (
             Entry(commands, 'qutebrowser', 'terminal-window', 'commands.html', 'Browse commands'),
-            *(Entry(':' + name, commands, 'terminal-window', 'commands.html#' + name, description)
-              for name, description in documents.command_topics()),
+            *(Entry(':' + name, commands, 'terminal-window', 'commands.html#' + name, command.desc)
+              for name, command in documents.command_topics()),
         ),
         settings: (
             Entry(settings, 'qutebrowser', 'sliders-horizontal', 'settings.html', 'Browse settings'),

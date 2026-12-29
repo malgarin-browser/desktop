@@ -1,5 +1,59 @@
+{% macro prose(text) -%}
+  {%- for line in text.splitlines() -%}
+    {%- for part in line.split('`') -%}
+      {%- if loop.index is even %}<code>{{ part }}</code>{% else %}{{ part }}{% endif -%}
+    {%- endfor -%}
+    {%- if not loop.last %}<br>{% endif -%}
+  {%- endfor -%}
+{%- endmacro %}
+
+{% macro rows(title, items) %}
+  {% if items %}
+    <p><strong>{{ title }}</strong></p>
+    {% for label, note in items %}
+      <p><code>{{ label }}</code>{% if note %} — {{ prose(note) }}{% endif %}</p>
+    {% endfor %}
+  {% endif %}
+{% endmacro %}
+
 <h2><a name="all"></a>{{ title }}</h2>
-{% for name, description in topics %}
-  <h3><a name="{{ name }}"></a>{{ name }}</h3>
-  <p>{% for line in description.splitlines() %}{{ line }}{% if not loop.last %}<br>{% endif %}{% endfor %}</p>
-{% endfor %}
+{% if commands is defined %}
+  {% for name, command in commands %}
+    {% set syntax, arguments, flags = details(command) %}
+    {% set docs = command.docparser %}
+    <h3><a name="{{ name }}"></a>{{ name }}</h3>
+    <p>{{ prose(docs.short_desc) }}</p>
+    <p><strong>Syntax:</strong> <code>{{ syntax }}</code></p>
+    {% if docs.long_desc %}<p>{{ prose(docs.long_desc) }}</p>{% endif %}
+    {{ rows('Arguments', arguments) }}
+    {{ rows('Flags', flags) }}
+    {% if command.takes_count() and docs.arg_descs.get('count') %}
+      <p><strong>Count:</strong> {{ prose(docs.arg_descs['count']) }}</p>
+    {% endif %}
+  {% endfor %}
+{% else %}
+  {% for option in settings %}
+    {% set typ = option.typ %}
+    {% set values = typ.get_valid_values() %}
+    {% set bounds = limits(typ) %}
+    <h3><a name="{{ option.name }}"></a>{{ option.name }}</h3>
+    <p>{{ prose(option.description) }}</p>
+    <p><strong>Type:</strong> <code>{{ typ.get_name() }}</code></p>
+    {% if values %}
+      {% set label = 'Suggested values' if values.others_permitted else 'Accepted values' %}
+      {% if values.descriptions %}
+        <p><strong>{{ label }}:</strong></p>
+        {% for value in values %}
+          {% set note = values.descriptions.get(value) %}
+          <p><code>{{ value }}</code>{% if note %} — {{ prose(note) }}{% endif %}</p>
+        {% endfor %}
+      {% else %}
+        <p><strong>{{ label }}:</strong> <code>{{ values | join(', ') }}</code></p>
+      {% endif %}
+    {% elif bounds %}
+      <p><strong>Accepted values:</strong> {{ bounds }}</p>
+    {% endif %}
+    {% set default = option.default if option.default in ([], {}) else typ.to_str(option.default) %}
+    <p><strong>Default:</strong> <code>{{ default if default != '' else 'empty' }}</code></p>
+  {% endfor %}
+{% endif %}
