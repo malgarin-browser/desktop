@@ -2,7 +2,7 @@
 
 """Place a single Sidebar or Cove beside (or over) the live browser pages."""
 
-from qutebrowser.qt.core import QRect, pyqtSignal
+from qutebrowser.qt.core import QEvent, QRect, QTimer, pyqtSignal
 from qutebrowser.qt.widgets import QFrame, QWidget
 
 from qutebrowser.config import config, stylesheet
@@ -44,6 +44,7 @@ class TabArea(QWidget):
         self._strip = TabStrip(browser, self._rail, splits)
         self._strip.setMinimumSize(1, 1)
         self.cove = None
+        self.address_open = False
         stylesheet.set_register(self._rail, self.STYLESHEET)
         self._strip.ensurePolished()
         self._strip.command.connect(self.command)
@@ -64,6 +65,13 @@ class TabArea(QWidget):
         self._strip.grip.resized.connect(self._arrange)
         profile.interface_changed.connect(self._interface_changed)
         self._veto.setParent(self._strip.stations.footer)
+        self._status = self.window().status
+        self._shield_layout = QTimer(self)
+        self._shield_layout.setSingleShot(True)
+        self._shield_layout.timeout.connect(self._place_shield)
+        self._status.url.site_display_changed.connect(self._site_display_changed)
+        self._status.url.installEventFilter(self)
+        self._status._insert_indicator.installEventFilter(self)
         self._edge = EdgeReveal(self, self._rail, profile.motion)
         self._chrome = ChromeMotion(self, self._rail, profile)
         self._configure()
@@ -89,17 +97,52 @@ class TabArea(QWidget):
             previous, self.cove = self.cove, None
             previous.dispose()
             self._rail.clearMask()
-            self._veto.setParent(strip.stations.footer)
-            self._veto.installEventFilter(strip.rail)
+        self._place_shield()
+
+    def eventFilter(self, watched, event):
+        # Qt is still walking the status row's children during Show/Hide.
+        # Move the button once the row and its configured widgets have settled.
+        if event.type() in (QEvent.Type.Show, QEvent.Type.Hide) and self._strip.sidebar and self._veto.state:
+            self._shield_layout.start(0)
+        return False
+
+    def _site_display_changed(self):
+        # Most link hovers have no effect on chrome. Never schedule a Cove
+        # layout or disturb an open footer menu just because a link changed.
+        if self._strip.sidebar and self._veto.state and self._status._insert_indicator.isVisible():
+            self._place_shield()
+
+    def set_address_open(self, opened):
+        self.address_open = opened
         self._place_shield()
 
     def _place_shield(self):
+        button = self._veto
         if self.cove is not None:
+            if self.address_open:
+                button.hide()
             self.cove.schedule()
-        elif self._strip.sidebar:
-            self._veto.setVisible(bool(self._veto.state))
-            if self._strip.isVisible():
-                self._strip.place_footer()
+            return
+
+        status = self._status
+        footer = self._strip.stations.footer
+        at_url = (button.state and status._insert_indicator.isVisible()
+                  and status.url.isVisible() and status.url.shows_site)
+        if at_url:
+            layout = status.layout()
+            index = layout.indexOf(button)
+            if index == -1 or index + 1 != layout.indexOf(status.url):
+                if index == -1:
+                    button.removeEventFilter(self._strip.rail)
+                else:
+                    layout.removeWidget(button)
+                layout.insertWidget(layout.indexOf(status.url), button)
+        elif button.parentWidget() is not footer:
+            button.setParent(footer)
+            button.installEventFilter(self._strip.rail)
+        button.setVisible(bool(button.state) and not self.address_open)
+        if self._strip.isVisible():
+            footer.place()
 
     def reveal_cove(self):
         if self.cove is None:

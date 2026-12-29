@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Exercise the live site shield in Sidebar, Cove and the address editor."""
+"""Exercise the live site shield in Sidebar, the status row, Cove and the address editor."""
 
 import os
 from pathlib import Path
@@ -136,6 +136,11 @@ def private_session(tab):
     objects.qapp.setActiveWindow(win)
 
 
+def only_shield(button):
+    visible = [w for w in win.findChildren(QWidget, 'veto-shield') if w.isVisible()]
+    assert visible == ([] if button is None else [button]), visible
+
+
 def address(tab):
     QTest.keyClick(win.windowHandle(), key.Key_L, Qt.KeyboardModifier.ControlModifier)
     panel = until(lambda: next((p for p in win.findChildren(QWidget, 'malgarin-navigation')
@@ -144,7 +149,90 @@ def address(tab):
     assert panel.field.selectedText() == tab.url().toDisplayString()
     assert panel.field.geometry().right() < panel.shield_button.x() < panel.scope_button.x()
     assert 'Alt+P' in panel.shield_button.toolTip()
+    only_shield(panel.shield_button)
     return panel
+
+
+def adaptive_shield(tab, button, protection):
+    status = win.status
+    footer = win._tab_area._strip.stations.footer
+    targets = footer.library.geometry(), footer.downloads.geometry()
+
+    def in_footer():
+        until(lambda: button.isVisible() and button.parentWidget() is footer, 'Missing footer shield')
+        only_shield(button)
+        delta = button.geometry().center() - footer.rect().center()
+        assert abs(delta.x()) <= 1 and abs(delta.y()) <= 1
+        assert targets == (footer.library.geometry(), footer.downloads.geometry())
+
+    def before_url():
+        until(lambda: button.isVisible() and button.parentWidget() is status
+              and button.geometry().right() + status.layout().spacing() + 1 == status.url.x(),
+              'Shield not immediately before URL')
+        only_shield(button)
+        assert status.url.isVisible() and status.url.text() == tab.url().authority()
+        assert status.rect().contains(button.geometry())
+        assert targets == (footer.library.geometry(), footer.downloads.geometry())
+
+    in_footer()
+    run('mode-enter insert')
+    before_url()
+    capture(status, 'insert-shield')
+    menu = open_shield(win, button, site, True)
+    choose(menu, protect)
+    check(menu, site, False)
+    request(tab, blocked=False)
+    stale = action(menu, protect)
+    win.tabbed_browser.cur_link_hovered.emit(other + '/link')
+    assert not popup() and status.url.text() == other + '/link'
+    stale.trigger()
+    assert protection.paused(site), 'A relocated shield acted on the old menu'
+    in_footer()
+    win.tabbed_browser.cur_link_hovered.emit('')
+    before_url()
+    protection.set_paused(site, False)
+
+    run('set -t statusbar.show never')
+    in_footer()
+    run('set -t statusbar.show always')
+    before_url()
+    widgets = config.val.statusbar.widgets
+    config.instance.set_obj('statusbar.widgets', ['scroll'])
+    in_footer()
+    config.instance.set_obj('statusbar.widgets', ['scroll', 'url', 'tabs'])
+    before_url()
+    config.instance.set_obj('statusbar.widgets', ['tabs', 'scroll', 'url'])
+    until(lambda: status.percentage.geometry().right() < button.x() and status.tabindex.x() < status.percentage.x(),
+          'Reordering status widgets displaced the shield')
+    before_url()
+    config.instance.set_obj('statusbar.widgets', widgets)
+    run('set -t tabs.show never')
+    run('set -t statusbar.position bottom')
+    until(lambda: status.y() > win.height() // 2 and not footer.isVisible(), 'Missing bottom status row')
+    before_url()
+    capture(status, 'insert-shield-bottom')
+    menu = open_shield(win, button, site, True)
+    QTest.keyClick(menu.windowHandle(), key.Key_Escape)
+    closed()
+    run('set -t tabs.show always')
+    run('set -t statusbar.position top')
+    run('malgarin-layout top')
+    until(lambda: button.isVisible() and button.parentWidget() is win._tab_area.cove, 'Missing Cove shield')
+    only_shield(button)
+    panel = address(tab)
+    QTest.keyClick(panel.field, key.Key_Escape)
+    until(button.isVisible, 'Cove shield did not return')
+    only_shield(button)
+    run('malgarin-layout sidebar')
+    before_url()
+    panel = address(tab)
+    QTest.keyClicks(panel.field, 'new-address')
+    only_shield(None)
+    QTest.keyClick(panel.field, key.Key_Escape)
+    before_url()
+    run('mode-leave')
+    in_footer()
+    run('set -t statusbar.show in-mode')
 
 
 def exercise():
@@ -161,6 +249,7 @@ def exercise():
     run(f'set -t -u {origin}/* content.blocking.enabled false')
     assert not button.isVisible(), 'Shield ignored a site override'
     run(f'config-unset -t -u {origin}/* content.blocking.enabled')
+    adaptive_shield(tab, button, protection)
     menu = open_shield(win, button, site, True)
     action(menu, manage)
     for mode, label, redirects in [('on', 'Strict', 'On'), ('watch', 'Off', 'Off'),
@@ -271,6 +360,8 @@ def exercise():
     capture(view, 'shield-manage')
     run('set -t tabs.show always')
     assert not button.isVisible(), 'Shield appeared on Settings'
+    run('mode-enter insert')
+    only_shield(None)
     print('PASS: shield', flush=True)
     quitter.quit_()
 

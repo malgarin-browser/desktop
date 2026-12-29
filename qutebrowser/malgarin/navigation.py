@@ -115,6 +115,16 @@ class Navigation(SearchView):
         self.results.viewport().installEventFilter(self)
         self._modes.overlay_handler = self._forward
 
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.shield_button is not None:
+            self.host._tab_area.set_address_open(True)
+
+    def hideEvent(self, event):
+        if self.shield_button is not None:
+            self.host._tab_area.set_address_open(False)
+        super().hideEvent(event)
+
     def mount_home(self, page):
         """Join the existing editor to its newly mounted (or reloaded) Home."""
         if not self.active or self._source_tab is not page.tab:

@@ -4,7 +4,7 @@
 
 from qutebrowser.qt.core import QPoint, QRect, Qt, QUrl, pyqtSignal
 from qutebrowser.qt.gui import QColor, QPainter
-from qutebrowser.qt.widgets import QToolButton
+from qutebrowser.qt.widgets import QSizePolicy, QToolButton
 
 from qutebrowser.malgarin import icons, veto
 from qutebrowser.malgarin.cove.popup import PopupMenu
@@ -147,7 +147,7 @@ class _ShieldMenu(PopupMenu):
 
 class Shield(QToolButton):
 
-    """The shared Sidebar/Cove control, or an untouched Ctrl+L address."""
+    """One control for the Sidebar, status row and Cove, or an untouched Ctrl+L address."""
 
     visibility_changed = pyqtSignal()
 
@@ -171,7 +171,8 @@ class Shield(QToolButton):
             browser.cur_url_changed.connect(self._invalidate)
             browser.cur_load_started.connect(self._invalidate)
         else:
-            self.setFixedSize(28, 28)
+            self.setFixedWidth(28)
+            self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Ignored)
             browser.widget.currentChanged.connect(self.refresh)
             browser.cur_url_changed.connect(self.refresh)
         # loadingChanged distinguishes an aborted navigation from an error
@@ -223,8 +224,10 @@ class Shield(QToolButton):
         size = menu.sizeHint()
         x, y = self.width() - size.width(), self.height() + 5
         if not self.panel and self.host._tab_area.cove is None:
-            y = -size.height() - 5
-            if self.mapTo(self.host, QPoint()).x() < self.host.width() // 2:
+            anchor = self.mapTo(self.host, QPoint())
+            if anchor.y() > self.host.height() // 2:
+                y = -size.height() - 5
+            if anchor.x() < self.host.width() // 2:
                 x = 0
         menu.open_at(self.mapToGlobal(QPoint(x, y)))
 
@@ -255,5 +258,5 @@ class Shield(QToolButton):
                 wash.setAlpha(32)
                 p.setBrush(wash)
                 p.drawRoundedRect(self.rect(), 6, 6)
-            size = 22 if self.panel else 18
+            size = 22 if self.panel else min(18, self.height())
             icon.paint(p, QRect((self.width() - size) // 2, (self.height() - size) // 2, size, size))

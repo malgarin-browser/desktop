@@ -205,7 +205,10 @@ class _RailFooter(_ControlBand):
             self.hide()
             return
         self.setGeometry(rect)
-        gap = 0 if strip.veto.isHidden() else 28
+        # Keep the other targets stationary while the shield moves to the URL.
+        gap = strip.veto.width() if strip.veto.state else 0
+        if gap and strip.veto.parentWidget() is self:
+            strip.veto.setGeometry((self.width() - gap) // 2, (self.height() - gap) // 2, gap, gap)
         width = min(36, (self.width() - 16 - gap) // 2)
         self.library.setGeometry(8, 0, width, self.height())
         self.downloads.setGeometry(self.width() - 8 - width, 0, width, self.height())

@@ -370,7 +370,10 @@ GUIDES = {
         or <code>:veto-rollback</code> to restore the previous lists.</p>
         <p>Start with <strong>Standard</strong>. Strict blocks more but can interrupt sign-ins.
         Changing individual checks selects Custom.</p>
-        <p>Open the address bar and press <strong>Alt+P</strong> to pause protection on the current host.
+        <p>Look for the Veto shield at the bottom of the Sidebar. In Insert mode it moves beside
+        the current page address when that address is visible. In Cove it stays in the active tab.
+        You can also open the address bar and press <strong>Alt+P</strong> before editing the address.</p>
+        <p>Use <strong>Protect this website</strong> to pause or resume protection on the current host.
         New requests change immediately. Choose <strong>Reload page</strong> to refresh existing content.
         Private windows keep separate pauses and no counts.</p>
         <p>For a trusted blocked pop-up, open <strong>Details → Allow once</strong> and repeat the action

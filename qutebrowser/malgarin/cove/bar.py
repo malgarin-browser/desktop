@@ -144,7 +144,7 @@ class TopBar(Strip):
 
     @property
     def shield_available(self):
-        return bool(self.shield.accessibleName())
+        return bool(self.shield.state) and not self.area.address_open
 
     @property
     def icons_only(self):
