@@ -13,6 +13,15 @@ from qutebrowser.qt.core import QUrl, QObject, pyqtSignal
 from qutebrowser.api import downloads, message, config
 
 
+FILTER_SETUP = (
+    "Set up ad blocking\n"
+    "The built-in blocker needs filter lists. In Normal mode, type "
+    ":adblock-update and press Enter to download them.\n\n"
+    "Veto uses separate lists. In a regular window, open Settings → "
+    "Privacy & security → Veto lists."
+)
+
+
 class FakeDownload(downloads.TempDownload):
 
     """A download stub to use on_download_finished with local files."""

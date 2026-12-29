@@ -58,7 +58,10 @@ class RuleLists(QObject):
             if config.val.content.blocking.method == 'veto':
                 self.restore()
                 if not self.ready:
-                    message.warning('Veto has no working rules. Check :veto-subscriptions in a regular window.')
+                    message.warning(
+                        'Veto needs filters\n'
+                        'In a regular window, open Settings → Privacy & security → '
+                        'Veto lists and choose Install lists.')
             else:
                 self._stock_method = config.val.content.blocking.method
             self._activate()

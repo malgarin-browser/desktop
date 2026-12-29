@@ -274,6 +274,25 @@ def test_disabled_blocking_per_url(config_stub, host_blocker_factory):
     assert not host_blocker._is_blocked(url, first_party_url=QUrl(example_com))
 
 
+@pytest.mark.parametrize("method, enabled, show_setup", [
+    ("hosts", True, True),
+    ("hosts", False, False),
+    ("veto", True, False),
+])
+def test_missing_hosts(config_stub, host_blocker_factory, message_mock, download_stub,
+                       method, enabled, show_setup):
+    config_stub.val.content.blocking.method = method
+    config_stub.val.content.blocking.enabled = enabled
+    host_blocker_factory().read_hosts()
+
+    assert not download_stub.downloads
+    if show_setup:
+        notice = message_mock.getmsg()
+        assert "built-in" in notice.text and ":adblock-update" in notice.text
+    else:
+        assert not message_mock.messages
+
+
 def test_no_blocklist_update(config_stub, download_stub, host_blocker_factory):
     """Ensure no URL is blocked when no block list exists."""
     config_stub.val.content.blocking.hosts.lists = None

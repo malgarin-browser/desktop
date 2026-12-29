@@ -213,7 +213,7 @@ class HostBlocker:
                 and config.val.content.blocking.enabled
                 and self.enabled
             ):
-                message.info("Run :adblock-update to get adblock lists.")
+                message.info(blockutils.FILTER_SETUP)
 
     def adblock_update(self) -> blockutils.BlocklistDownloads:
         """Update the adblock block lists."""
