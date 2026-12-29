@@ -2,6 +2,7 @@
 
 """Private notices and native Help fragments for builds without generated references."""
 
+from collections.abc import Iterator
 from typing import Any, NamedTuple
 
 from qutebrowser.config import config, configdata
@@ -28,6 +29,13 @@ class _Action(NamedTuple):
     keys: list[str]
 
 
+def command_topics() -> Iterator[tuple[str, str]]:
+    """Share one list across Help search and the reader, including non-normal modes."""
+    for name, command in sorted(objects.commands.items()):
+        if not command.deprecated and (not command.debug or objects.args.debug):
+            yield name, command.desc
+
+
 def reference(path: str, *, bindings: bool = True) -> str:
     """Render only for the Qt reader. Never include personal key assignments in search."""
     if path == 'quickstart.html':
@@ -42,8 +50,7 @@ def reference(path: str, *, bindings: bool = True) -> str:
         return jinja.render(path, actions=actions.values())
     if path == 'commands.html':
         title = 'Commands'
-        topics = ((name, cmd.desc) for name, cmd in sorted(objects.commands.items())
-                  if not cmd.deprecated)
+        topics = command_topics()
     else:
         title = 'Settings reference'
         topics = ((name, opt.description) for name, opt in sorted(configdata.DATA.items()))
