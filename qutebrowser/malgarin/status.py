@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from qutebrowser.qt.core import (
     QAbstractAnimation, QEasingCurve, QRectF, QSize, Qt, QTimer, QUrl,
-    QVariantAnimation, pyqtSlot,
+    QVariantAnimation, pyqtSignal, pyqtSlot,
 )
 from qutebrowser.qt.gui import QBrush, QColor, QHideEvent, QPainter, QPainterPath, QPaintEvent, QPen
 from qutebrowser.qt.widgets import QLabel, QProgressBar, QSizePolicy, QWidget
@@ -89,6 +89,8 @@ class CompactUrl(url.UrlText):
 
     """Leave URL sanitization, hover state and security colors to UrlText."""
 
+    site_display_changed = pyqtSignal()
+
     def __init__(self) -> None:
         super().__init__()
         self.setObjectName('UrlText')  # Native security QSS selectors use this ID.
@@ -96,17 +98,24 @@ class CompactUrl(url.UrlText):
         self._full = ''
         self._hovering = False
 
+    @property
+    def shows_site(self) -> bool:
+        return bool(self._full) and not self._hovering
+
     def setText(self, text: str) -> None:
         # UrlText also calls setText on security-only changes. Don't parse or
         # elide a large document URL again just to recolor the same label.
         hovering = self._hover_url is not None
         if self._full == text and self._hovering == hovering:
             return
+        was_site = self.shows_site
         self._full = text
         self._hovering = hovering
         super().setText(text if hovering or not text else _compact_address(text))
         self.setToolTip(f'<qt>{html.escape(text)}</qt>' if text else '')
         self.setAccessibleDescription(text)
+        if self.shows_site != was_site:
+            self.site_display_changed.emit()
 
 
 _RESULTS = {

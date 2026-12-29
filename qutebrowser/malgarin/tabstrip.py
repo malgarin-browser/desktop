@@ -161,11 +161,6 @@ class TabStrip(QAbstractScrollArea):
         self.follow_current = False
         self.rail.glide(self._headers[space].top() - self.body_rect().top() if space else 0)
 
-    def place_footer(self):
-        self.stations.place()
-        footer = self.stations.footer
-        self.veto.move((footer.width() - self.veto.width()) // 2, (footer.height() - self.veto.height()) // 2)
-
     def tab_rect(self, index: int) -> QRect:
         """Return the viewport hit target of a native tab."""
         if self.bands and index in self.bands.tiles:
@@ -242,7 +237,7 @@ class TabStrip(QAbstractScrollArea):
         self.page, self.pages = bands.page, bands.pages
         self.capacity, self.columns = bands.capacity, bands.columns
         self.rail.place(bands, anchor)
-        self.place_footer()
+        self.stations.place()
         self.grip.place()
         if self.follow_current:
             self._reveal_body()
