@@ -73,10 +73,22 @@ def check_reference(topic, path):
     return page
 
 
+def check_hidden_link(page, name):
+    target = QUrl('qute://help/commands.html#' + name)
+    run('open ' + target.toString())
+    until(lambda: page.tab.url() == target and page.fragment == name, 'Hidden topic link')
+    assert page.reader.visible_anchor != name and name not in page.reader.toPlainText()
+
+
 def check_command_visibility(page):
     debug = objects.args.debug
     text = page.reader.toPlainText()
     assert 'mode-leave' in text  # Non-normal modes are still part of user Help.
+    assert 'Ni!' not in text and 'Knights Who Say' not in text
+    for query in (':Ni!', ':help :Ni!', 'Knights Who Say'):
+        page.find(query)
+        assert not any(item.path == 'commands.html#Ni!' for item in page.rows.items)
+    capture(page, 'unlisted-command')
     for name in ('debug-crash', 'debug-console', 'debug-all-objects'):
         assert (name in text) == debug, name
         page.find(':help :' + name)
@@ -91,14 +103,12 @@ def check_command_visibility(page):
     page.field.setText(':help :mode-leave')
     assert page.rows.items[0].path == 'commands.html#mode-leave'
     QTest.keyClick(host.windowHandle(), Qt.Key.Key_Escape)
+    check_hidden_link(page, 'Ni!')
     if debug:
         assert check_reference(':debug-crash', 'commands.html#debug-crash') is page
         capture(page, 'debug-command')
     else:
-        target = QUrl('qute://help/commands.html#debug-crash')
-        run('open ' + target.toString())
-        until(lambda: page.tab.url() == target and page.fragment == target.fragment(), 'Hidden topic link')
-        assert page.reader.visible_anchor != target.fragment() and 'debug-crash' not in page.reader.toPlainText()
+        check_hidden_link(page, 'debug-crash')
 
 
 def check_settings():

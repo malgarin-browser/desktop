@@ -27,14 +27,13 @@ def get_cmd_completions(info, include_hidden, include_aliases, prefix=''):
     assert objects.commands
     cmdlist = []
     cmd_to_keys = info.keyconf.get_reverse_bindings_for('normal')
-    for obj in set(objects.commands.values()):
+    for name, obj in objects.listed_commands():
         hide_debug = obj.debug and not objects.args.debug
         hide_mode = (usertypes.KeyMode.normal not in obj.modes and
                      not include_hidden)
-        hide_ni = obj.name == 'Ni!'
-        if not (hide_debug or hide_mode or obj.deprecated or hide_ni):
-            bindings = ', '.join(cmd_to_keys.get(obj.name, []))
-            cmdlist.append((prefix + obj.name, obj.desc, bindings))
+        if not (hide_debug or hide_mode or obj.deprecated):
+            bindings = ', '.join(cmd_to_keys.get(name, []))
+            cmdlist.append((prefix + name, obj.desc, bindings))
 
     if include_aliases:
         for name, cmd in info.config.get('aliases').items():

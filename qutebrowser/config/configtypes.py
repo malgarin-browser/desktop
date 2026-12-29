@@ -1044,10 +1044,7 @@ class Command(BaseType):
         if self._completions is not None:
             return self._completions
 
-        out = []
-        for cmdname, obj in objects.commands.items():
-            out.append((cmdname, obj.desc))
-        return out
+        return [(name, cmd.desc) for name, cmd in objects.listed_commands()]
 
     def to_py(self, value: str) -> str:
         self._basic_py_validation(value, str)

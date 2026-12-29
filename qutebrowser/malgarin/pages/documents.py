@@ -31,7 +31,7 @@ class _Action(NamedTuple):
 
 def command_topics() -> Iterator[tuple[str, str]]:
     """Share one list across Help search and the reader, including non-normal modes."""
-    for name, command in sorted(objects.commands.items()):
+    for name, command in sorted(objects.listed_commands()):
         if not command.deprecated and (not command.debug or objects.args.debug):
             yield name, command.desc
 

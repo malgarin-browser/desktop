@@ -8,6 +8,7 @@
 # earlyinit.
 
 import argparse
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any, Union, cast
 
 if TYPE_CHECKING:
@@ -33,3 +34,8 @@ commands: dict[str, 'command.Command'] = {}
 debug_flags: set[str] = set()
 args = cast(argparse.Namespace, None)
 qapp = cast('app.Application', None)
+
+
+def listed_commands() -> Iterator[tuple[str, 'command.Command']]:
+    """Keep the upstream Easter egg available by exact name, never as a suggestion."""
+    return (item for item in commands.items() if item[0] != 'Ni!')
