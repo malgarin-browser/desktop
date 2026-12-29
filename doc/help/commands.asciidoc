@@ -1019,7 +1019,7 @@ Syntax: +:malgarin-layout ['position']+
 Switch between Sidebar and Cove without reloading pages.
 
 ==== positional arguments
-* +'position'+: `sidebar` or `top`. Omit to toggle the layout.
+* +'position'+: `sidebar` for Sidebar or `top` for Cove. Omit to toggle the layout.
 
 [[malgarin-new-tab]]
 === malgarin-new-tab

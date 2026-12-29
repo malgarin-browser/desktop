@@ -106,7 +106,7 @@ GUIDES = {
         <p>Pin the current tab [tab-pin] to keep it before your other tabs. Use the same shortcut to unpin it.
         The sidebar’s <strong>Clear</strong> action keeps your pins and the current tab.
         In split view, it closes the other pane unless that tab is pinned.</p>
-        <p>On Cove, the top bar, pins outside Spaces appear beside the navigation buttons. Hover over an
+        <p>In Cove, pins outside Spaces appear beside the navigation buttons. Hover over an
         icon to see its title and address. Click the count beside the icons to search the remaining
         pins. In narrow windows, use the pin button or <strong>Malgarin menu → Pinned tabs</strong>.</p>
         <p>Hold <strong>Alt</strong> to see pin shortcuts. By default, <strong>Alt + 1</strong> through
@@ -149,17 +149,18 @@ GUIDES = {
         history of closes. Zero disables recovery. Turn off
         <a href="qute://settings/#input-malgarin.close_notification">Show Undo after closing</a>
         to hide only the notification.</p>
-        <h2><a name="sidebar"></a>Sidebar or top bar</h2>
-        <p>In <strong>Settings → Tabs &amp; windows</strong>, choose a
-        <a href="qute://settings/#input-malgarin.tab_bar">Tab bar layout</a> for this profile.
-        Run <code>:malgarin-layout</code> to switch, or choose <code>:malgarin-layout top</code>
-        or <code>:malgarin-layout sidebar</code> directly.</p>
+        <h2><a name="sidebar"></a>Sidebar or Cove</h2>
+        <p>In <strong>Settings → Tabs &amp; windows</strong>, open
+        <a href="qute://settings/#input-malgarin.tab_bar">Tab bar layout</a>.
+        Choose <strong>Sidebar</strong> for vertical tabs or <strong>Cove</strong> for tabs across the top.</p>
+        <p>Run <code>:malgarin-layout</code> to switch layouts, <code>:malgarin-layout top</code>
+        for Cove or <code>:malgarin-layout sidebar</code> for Sidebar.</p>
         <p>Sidebar and Cove share <a href="qute://settings/#input-tabs.show">Tab bar visibility</a>,
         tab appearance and hover delays. With <strong>Auto-hide</strong>, move to the top edge for Cove
         or to the chosen side for the sidebar. Press [malgarin-toggle-compact] to toggle compact tabs
         without changing your saved preference. With the sidebar this also toggles the status bar.
         With Cove the status bar stays independent.</p>
-        <p>On <strong>Cove</strong>, click the active tab or press [malgarin --edit] to edit the current address.
+        <p>In <strong>Cove</strong>, click the active tab or press [malgarin --edit] to edit the current address.
         When the strip fills up, scroll over the tabs or use the arrows without switching pages.
         Hover over an unpinned tab to close it. Open <strong>Downloads</strong> from the Malgarin menu.</p>
         <p>Hold <strong>Alt</strong> to see tab numbers without moving focus. A label such as
@@ -180,7 +181,7 @@ GUIDES = {
         <p>In the sidebar, drag a pin to another Space. Drop it on the heading to file it, or on
         the upper or lower half of a pin to place it before or after that pin. Pause over a folded
         heading to open it. Use <code>:space-undo</code> to undo the move.</p>
-        <p>With the top bar set to <strong>Always visible</strong>, scroll down to let the page pass under the controls.
+        <p>With Cove set to <strong>Always visible</strong>, scroll down to let the page pass under the controls.
         To reach a fixed website header, scroll up a little or choose <strong>Show page header</strong> in the
         Malgarin menu. Tab and link hints also make room for the page.</p>
         <p>With <strong>Sidebar</strong>, choose a <a href="qute://settings/#input-tabs.position">side</a>
@@ -191,7 +192,7 @@ GUIDES = {
         To use icons on unpinned tabs, set <strong>Show favicons</strong> to <strong>All tabs</strong>.</p>
         <p>Loading progress shows which pages are still opening. In either layout, turn on
         <a href="qute://settings/#input-tabs.tooltips">Tab previews on hover</a> to see the title and site.
-        The top bar can also show a recent snapshot of a background tab. Private windows and sleeping
+        Cove can also show a recent snapshot of a background tab. Private windows and sleeping
         tabs show no snapshot. Increase <strong>Preview delay</strong> if previews appear too soon.
         <a href="troubleshooting.html#missing-sidebar">Missing tab bar?</a></p>
         <h2><a name="opening-tabs"></a>Open and close tabs</h2>
@@ -422,8 +423,9 @@ GUIDES = {
         handlers already registered.</p>'''),
 
     TROUBLESHOOTING: ('Troubleshooting', 'question', f'''
-        <h2><a name="missing-sidebar"></a>Missing sidebar or top bar</h2>
-        <p>Check <a href="qute://settings/#input-malgarin.tab_bar">Tab bar layout</a> to see which edge to use.
+        <h2><a name="missing-sidebar"></a>Missing Sidebar or Cove</h2>
+        <p>Check <a href="qute://settings/#input-malgarin.tab_bar">Tab bar layout</a>.
+        Move the pointer to the top edge for Cove or to the selected side for Sidebar.
         If the bar is hidden, press [malgarin-toggle-compact] to show it temporarily or set
         <a href="qute://settings/#input-tabs.show">Tab bar visibility</a> to <strong>Always visible</strong>.</p>
         <p>For temporary access choose <strong>Auto-hide</strong> and turn on

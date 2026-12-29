@@ -140,12 +140,12 @@ class MalgarinWindow(QObject):
         """Switch between Sidebar and Cove without reloading pages.
 
         Args:
-            position: `sidebar` or `top`. Omit to toggle the layout.
+            position: `sidebar` for Sidebar or `top` for Cove. Omit to toggle the layout.
         """
         if not position:
             position = 'top' if self.profile.settings.malgarin.tab_bar == 'sidebar' else 'sidebar'
         if position not in ('sidebar', 'top'):
-            raise cmdutils.CommandError('Choose sidebar or top.')
+            raise cmdutils.CommandError('Use "sidebar" for Sidebar or "top" for Cove.')
         config.instance.set_obj('malgarin.tab_bar', position, save_yaml=True)
 
     @cmdutils.register(instance='malgarin-window', scope='window')

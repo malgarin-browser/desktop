@@ -10,9 +10,9 @@ WINDOW_GROUP = 'Window behavior'
 
 def register(group):
     add = group('Tab bar & layout', 'sidebar')
-    add('malgarin.tab_bar', 'Tab bar layout', 'Show tabs in the vertical Sidebar or in Cove, the horizontal top bar.')
+    add('malgarin.tab_bar', 'Tab bar layout', 'Sidebar stacks tabs vertically. Cove runs horizontally across the top.')
     add('tabs.position', 'Sidebar position', 'Choose which side of the window holds your tabs.')
-    add('tabs.show', 'Tab bar visibility', 'Keep the sidebar or top bar visible, show it temporarily or hide it.',
+    add('tabs.show', 'Tab bar visibility', 'Keep Sidebar or Cove visible, show it briefly or hide it.',
         topic='missing-sidebar')
     add('tabs.width', 'Sidebar width', 'Drag to resize or select the number to enter a width.', kind='width')
     add('malgarin.tab_layout', 'Tab appearance', 'Choose what to show on each unpinned tab.')

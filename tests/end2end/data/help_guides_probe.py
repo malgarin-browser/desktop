@@ -128,6 +128,8 @@ def search(page):
     assert page.field.hasFocus() and page.rows.items[0].path.endswith('#reopen-tabs')
     for query, target in (
             ('How do I get my tabs back?', '#reopen-tabs'), ('missing sidbar', '#missing-sidebar'),
+            ('Cove', '#sidebar'), ('top bar', '#sidebar'),
+            ('missing Cove', '#missing-sidebar'), ('missing top bar', '#missing-sidebar'),
             ('Open a page', 'getting-started.html#open-a-page'), (':help undo', 'commands.html#undo'),
             ('sign-in loop', '#site-not-working'), ('using too much RAM', '#high-memory'),
             ('Veto', '#ad-blocking'), ('Orbit', '#profiles'), ('Glance', '#glance'),

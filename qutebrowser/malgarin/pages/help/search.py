@@ -19,7 +19,7 @@ _TERMS = {
     'find-a-tab': 'search switch @tabs open tabs select duplicates close extras',
     'pin-tabs': 'unpin pinned tabs',
     'spaces': 'tab groups folders organize pinned tabs create move',
-    'sidebar': 'vertical horizontal tabs cove switch layout malgarin-layout malgarin.tab_bar',
+    'sidebar': 'vertical horizontal tabs top bar switch layout malgarin-layout malgarin.tab_bar',
     'split-view': 'split screen view side by side tabs panes tile',
     'reopen-tabs': 'restore recover undo recently closed tabs windows back',
     'search-engines': 'change default search engine provider duckduckgo google bing brave',
