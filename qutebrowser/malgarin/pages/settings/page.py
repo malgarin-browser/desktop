@@ -133,7 +133,7 @@ class SettingsPage(SettingsFrame, OptionState):
 
     def reload(self, *, preserve=False):
         old = self.current() if preserve else None
-        items = [self.linked] if self.linked else matches(self.section, self.query)
+        items = [self.linked] if self.linked else matches(self.section, self.query, private=self.site_data.private)
         self.hidden_veto = blocking.hidden_options(self)
         if self.hidden_veto and self.section in ('Privacy & security', None):
             items = [item for item in items if item.key not in self.hidden_veto]

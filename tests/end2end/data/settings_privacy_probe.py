@@ -174,12 +174,32 @@ def individual(page):
     sheet.cancel.click()
 
 
+def clear_guidance(page, *, private):
+    page.choose('Privacy & security')
+    row, = (i for i, item in enumerate(page.rows.items) if item.key == data.CLEAR)
+    index = page.rows.index(row)
+    for role in (Qt.ItemDataRole.AccessibleTextRole, Qt.ItemDataRole.ToolTipRole):
+        text = index.data(role).casefold()
+        assert 'cookies' in text and 'cached files' in text
+        if private:
+            assert 'private windows' in text and 'regular browsing data' in text
+            assert 'history' not in text and 'searches' not in text
+        else:
+            assert 'history' in text and 'recent searches' in text
+    for query in ('history', 'recent searches', 'cookies', 'cached files'):
+        page.field.setText(query)
+        shown = any(item.key == data.CLEAR for item in page.rows.items)
+        assert shown == (not private or query in ('cookies', 'cached files')), query
+    page.field.clear()
+
+
 def private_data(page):
     window = MainWindow(private=True)
     window.show()
     window.tabbed_browser.tabopen(QUrl('qute://settings/'), background=False)
     private = settings(window)
     assert private.site_data.private and not private.value(cookies.RULES)
+    clear_guidance(private, private=True)
     for key in (cookies.RULES, data.ON_EXIT):
         assert private.inactive(options()[key])
     seed(private, child)
@@ -196,9 +216,11 @@ def private_data(page):
     seed(private, child)
     sheet = edit(private, data.CLEAR)
     assert set(sheet.checks) == {'cookies', 'cache'}
+    assert any('regular browsing data' in label.text().casefold() for label in sheet.findChildren(QLabel))
     sheet.checks['cookies'].click()
+    sheet.checks['cache'].click()
     sheet.submit.click()
-    until(lambda: not private.site_data.busy and not private.site_data.domains(), 'Private cookies')
+    until(lambda: not private.site_data.busy and not private.site_data.domains(), 'Private cookies and cache')
     assert page.site_data.count(parent) == 1 and visit in history.web_history
     window.close()
 
@@ -224,16 +246,19 @@ def exercise():
     individual(page)
     history.web_history.add_url(QUrl(visit), 'Disposable visit')
     marks.add(QUrl(visit), 'Keep this bookmark')
+    commands = host.status.cmd.history
+    commands.append(':tab-next')
+    commands.append(':open winter trails')
     private_data(page)
+    assert ':open winter trails' in commands.history and visit in marks.marks
     objects.qapp.setActiveWindow(host)
+    clear_guidance(page, private=False)
     sheet = edit(page, data.CLEAR)
+    assert set(sheet.checks) == {'history', 'searches', 'cookies', 'cache'}
     assert not sheet.submit.isEnabled()
     sheet.checks['history'].click()
     sheet.cancel.click()
     assert visit in history.web_history
-    commands = host.status.cmd.history
-    commands.append(':tab-next')
-    commands.append(':open winter trails')
     sheet = edit(page, data.CLEAR)
     sheet.checks['searches'].click()
     sheet.submit.click()
