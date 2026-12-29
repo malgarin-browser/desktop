@@ -214,19 +214,18 @@ def test_blocking_enabled(
     assert_urls(ad_blocker, OKAY_URLS, False)
 
 
-def test_adblock_cache(config_stub, easylist_easyprivacy, caplog, ad_blocker):
+def test_adblock_cache(config_stub, easylist_easyprivacy, caplog, message_mock, ad_blocker):
     config_stub.val.content.blocking.adblock.lists = easylist_easyprivacy
     config_stub.val.content.blocking.enabled = True
 
     for i in range(3):
-        print("At cache test iteration {}".format(i))
-        # Trying to read the cache before calling the update command should return
-        # a log message.
-        with caplog.at_level(logging.INFO):
-            ad_blocker.read_cache()
-        caplog.messages[-1].startswith(
-            "Run :brave-adblock-update to get adblock lists."
-        )
+        message_mock.messages.clear()
+        ad_blocker.read_cache()
+        notice = message_mock.getmsg(usertypes.MessageLevel.info)
+        headline, details = notice.text.split("\n", 1)
+        assert ":" not in headline
+        assert "built-in" in details and ":adblock-update" in details
+        assert "Veto lists" in details and "Settings" in details
 
         if i == 0:
             # We haven't initialized the ad blocker yet, so we shouldn't be blocking
@@ -246,8 +245,10 @@ def test_adblock_cache(config_stub, easylist_easyprivacy, caplog, ad_blocker):
         assert_urls(ad_blocker, NOT_OKAY_URLS, True)
         assert_urls(ad_blocker, OKAY_URLS, False)
 
-        # After reading the cache, we should still be seeing ads blocked.
+        # A valid cache should block ads without asking for another download.
+        message_mock.messages.clear()
         ad_blocker.read_cache()
+        assert not message_mock.messages
         assert_urls(ad_blocker, NOT_OKAY_URLS, True)
         assert_urls(ad_blocker, OKAY_URLS, False)
 
@@ -285,7 +286,7 @@ def test_config_changed(ad_blocker, config_stub, easylist_easyprivacy, caplog):
         assert_urls(ad_blocker, OKAY_URLS, False)
 
         # After setting the ad blocking lists to None, the ads should still be
-        # blocked, since we haven't run `:brave-adblock-update`.
+        # blocked, since we haven't run `:adblock-update`.
         config_stub.val.content.blocking.adblock.lists = None
         assert_urls(ad_blocker, NOT_OKAY_URLS, True)
         assert_urls(ad_blocker, OKAY_URLS, False)
