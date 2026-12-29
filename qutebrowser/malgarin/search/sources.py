@@ -6,10 +6,9 @@ from qutebrowser.qt import sip
 from qutebrowser.qt.core import QObject, Qt, QTimer, QUrl
 
 from qutebrowser.browser import history
-from qutebrowser.malgarin.closed import tab_title
 from qutebrowser.malgarin.pages.library.collections import Collections
-from qutebrowser.malgarin.sidebar.labels import tab_url
 from qutebrowser.malgarin.spaces import Spaces
+from qutebrowser.malgarin.tabs import tab_title, tab_url
 from qutebrowser.utils import objreg
 
 from .history import ENCODED, History

@@ -374,9 +374,8 @@ class AboutPage(Page):
     def _advance(self, forward, focus):
         super()._advance(forward, focus)
         target = QApplication.focusWidget()
-        area = self.dialog or self.scroll
-        if target and area.isAncestorOf(target):
-            area.ensureWidgetVisible(target)
+        if target and self.scroll.isAncestorOf(target):
+            self.scroll.ensureWidgetVisible(target)
 
     def handle_key(self, event):
         key = event.key()

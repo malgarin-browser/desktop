@@ -31,6 +31,53 @@ def click(name):
     QTest.mouseClick(button, Qt.MouseButton.LeftButton)
 
 
+def split_marks(first, second, replacement, loose):
+    tabs.setCurrentWidget(first)
+    run('space-add Archive')
+    tabs.setCurrentWidget(loose)
+    run('tab-pin')
+    objects.qapp.processEvents()
+    # The loose pin paints first but Alt counts native pins, including
+    # folded ones. Only the active pane of the split gets a number.
+    assert strip.tab_rect(tabs.indexOf(loose)).top() < strip.tab_rect(tabs.indexOf(first)).top()
+    run('space-toggle Archive')
+    QTest.keyClick(window.windowHandle(), Qt.Key.Key_1, Qt.KeyboardModifier.AltModifier)
+    assert tabs.currentWidget() is first
+    run('space-mark')
+    run(f'space-mark {tabs.indexOf(loose) + 1}')
+    run('split-focus')
+    assert tabs.currentWidget() is second and spaces.marked == {first, second, loose}
+    QTest.keyClick(window.windowHandle(), Qt.Key.Key_2, Qt.KeyboardModifier.AltModifier)
+    assert tabs.currentWidget() is loose
+    run('pinned-tab-focus 1')
+    assert tabs.currentWidget() is second
+
+    run('split-separate')
+    assert spaces.marked == {loose} and batch.count.text() == '1 marked'
+    run('space-mark')
+    run(f'tab-split {tabs.indexOf(replacement) + 1}')
+    # A visual-only split does not change the filing unit.
+    assert spaces.marked == {second, loose} and spaces.splits.partner(second) is replacement
+    run('split-separate')
+    run(f'tab-split {tabs.indexOf(first) + 1}')
+    assert spaces.marked == {loose}
+    run('space-mark')
+    browser.close_tab(first, add_undo=False)
+    assert spaces.marked == {loose} and tabs.currentWidget() is second
+    run('space-clear')
+
+    run('space-create Archive/Child')
+    run('space-add Archive/Child')
+    tabs.setCurrentWidget(loose)
+    run('space-add Archive')
+    run('space-focus Archive')
+    run(f'space-mark {tabs.indexOf(second) + 1},{tabs.indexOf(loose) + 1}')
+    run('space-move Archive/Child /')
+    assert spaces.marked == {loose} and batch.count.text() == '1 marked'
+    run('space-undo')
+    assert spaces.marked == {loose} and spaces.group(second).path == 'Archive/Child'
+
+
 def exercise():
     objects.qapp.setActiveWindow(window)
     window.resize(1240, 700)
@@ -81,6 +128,7 @@ def exercise():
     click('Unpin')
     print('Batch unpin:', all(not t.data.pinned for t in copies), batch.isHidden(),
           spaces.splits.partner(first) is second, tabs.currentWidget() is current)
+    split_marks(first, second, a, existing)
     quitter.quit_()
 
 

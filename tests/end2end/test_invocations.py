@@ -360,7 +360,9 @@ def test_malgarin_tab_identity(run_malgarin):
     """Move genuine WebEngine histories, then undo mixed groups via the visible notice."""
     probe = Path(__file__).resolve().parent / 'data' / 'tab_identity_probe.py'
     report = run_malgarin('about:blank', f':config-source "{probe}"')
+    assert 'Metadata: titles, tooltips and addresses redacted without changing saved history' in report
     assert 'Transfer: history, focus, Space, mute, pin, zoom, copy and detach' in report
+    assert 'Private: give, take and clone keep only the credential-free current address' in report
     assert 'Parked: deferred and discarded, no loads until selection' in report
     assert 'Rollback: empty, missing, same window, close veto and private boundary' in report
     assert 'Undo: one action, original order, selected page and parked sibling' in report
@@ -564,6 +566,26 @@ def test_malgarin_private_recovery(short_tmpdir, run_malgarin, args):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_window_behavior(run_malgarin, server):
+    """Route desktop and IPC links, then reopen the profile without session replay."""
+    probe = Path(__file__).resolve().parent / 'data' / 'window_behavior_probe.py'
+    args = ('--override-restore', 'about:blank', f':config-source "{probe}"')
+    env = {'MALGARIN_TEST_ORIGIN': f'http://localhost:{server.port}'}
+    report = run_malgarin(*args, extra_env=env)
+    assert 'External links: current, batch, locked and unlocked pins, explicit target' in report
+    assert 'Windows: four receivers, background and silent links, private isolation' in report
+    assert 'Separate windows: commands, focus and grouped replay' in report
+    assert 'Recovery: regular placement and activation saved without navigating' in report
+    report = run_malgarin(*args, extra_env={'MALGARIN_STAGE': 'restart'})
+    assert 'Restart: size and position restored' in report
+    report = run_malgarin('-s', 'content.private_browsing', 'true', *args, extra_env=env)
+    assert 'Private-only profile: reused its own window' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_window_lifecycle(short_tmpdir, run_malgarin):
     """A new-tab command must stay local to its window across config reloads."""
     home = Path(str(short_tmpdir))
@@ -664,6 +686,16 @@ def test_malgarin_site_theme(run_malgarin):
             thread.join()
 
 
+# Qt accepts the request before Chromium sets document.fullscreenElement.
+# Expose the renderer's transitions to the split and motion probes.
+_FULLSCREEN_BUTTON = (
+    '<button onclick="document.body.requestFullscreen()">Fullscreen</button>'
+    '<script>const originalTitle = document.title;'
+    'document.onfullscreenchange = () => {'
+    'document.title = document.fullscreenElement ? "Full" : originalTitle; };</script>'
+)
+
+
 @pytest.mark.linux
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
@@ -688,7 +720,7 @@ def test_malgarin_motion(short_tmpdir, run_malgarin):
             self.end_headers()
             if self.path == '/editor':
                 self.wfile.write(b'<!doctype html><title>Editor</title><link rel="icon" href="data:,">'
-                                 b'<button onclick="document.body.requestFullscreen()">Fullscreen</button>')
+                                 + _FULLSCREEN_BUTTON.encode('ascii'))
 
     with ThreadingHTTPServer(('127.0.0.1', 0), Page) as server:
         thread = threading.Thread(target=server.serve_forever, args=(0.05,))
@@ -724,6 +756,33 @@ def test_malgarin_sidebar(run_malgarin, scale):
                           extra_env={'QT_SCALE_FACTOR': scale})
     assert 'Sidebar: paged pins, gaps, cancel, scrolling and folded Spaces' in report
     assert 'Sidebar: edit, sound, split, sleeping and private captions' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_sidebar_scroll(run_malgarin):
+    """Keep the same painted Space or tab under the fixed title across real edits."""
+    probe = Path(__file__).resolve().parent / 'data' / 'sidebar_scroll_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', '--set', 'tabs.width', '265',
+                          '--set', 'malgarin.animations', 'enabled', 'about:blank', f':config-source "{probe}"')
+    assert 'Sidebar: anchored edits, folds, focus, filing and undo' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+@pytest.mark.parametrize('scale,side', [('1', 'left'), ('2', 'right')])
+def test_malgarin_sidebar_transitions(run_malgarin, scale, side):
+    """Track rendered icons independently of the live tab targets."""
+    probe = Path(__file__).resolve().parent / 'data' / 'sidebar_transitions_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', '--set', 'tabs.position', side,
+                          '--set', 'tabs.width', '134', '--set', 'tabs.favicons.show', 'always',
+                          '--set', 'malgarin.animations', 'reduced', 'about:blank',
+                          f':config-source "{probe}"', extra_env={'QT_SCALE_FACTOR': scale})
+    assert 'Sidebar motion: wrap, reversal, fold, pin, undo, close and interruption' in report
 
 
 @pytest.mark.linux
@@ -790,6 +849,20 @@ def test_malgarin_cove(run_malgarin):
     assert 'Cove: scoped count, Space hierarchy, mute, duplicate and close' in report
     assert 'Cove: reorder, drag cancellation, preview dismissal and private isolation' in report
     assert 'Cove: scroll clearance, fullscreen, compact Alt and top edge' in report
+    assert 'Website fullscreen: entire screen, window only, exit, expiry and Off' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_clear_tabs(run_malgarin):
+    """Clear counts native tabs, including split partners without their own row."""
+    probe = Path(__file__).resolve().parent / 'data' / 'clear_tabs_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', '--set', 'tabs.width', '220',
+                          '--set', 'malgarin.animations', 'reduced', '--set', 'malgarin.protect_pinned', 'false',
+                          'about:blank', f':config-source "{probe}"')
+    assert 'Clear: active, mixed and background splits, cancellation and protected pins' in report
 
 
 @pytest.mark.linux
@@ -801,7 +874,7 @@ def test_malgarin_split(short_tmpdir, run_malgarin):
     home = Path(str(short_tmpdir))
     for name in 'ABC':
         (home / f'{name}.html').write_text(
-            f'<title>{name}</title><button onclick="document.body.requestFullscreen()">Fullscreen</button>'
+            f'<title>{name}</title>{_FULLSCREEN_BUTTON}'
             '<input style="position:fixed;inset:0;width:100%;height:100%" '
             f'oninput="document.title = \'{name}\' + this.value">', encoding='utf-8')
     probe = Path(__file__).resolve().parent / 'data' / 'split_probe.py'
@@ -887,6 +960,18 @@ def test_malgarin_space_controls(run_malgarin):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
+def test_malgarin_space_placement(run_malgarin):
+    """Move pins between Spaces by row, preserving the active tab and coupled splits."""
+    probe = Path(__file__).resolve().parent / 'data' / 'space_placement_probe.py'
+    report = run_malgarin('--set', 'tabs.show', 'always', '--set', 'tabs.width', '265',
+                          '--set', 'malgarin.animations', 'enabled', 'about:blank', f':config-source "{probe}"')
+    assert 'Spaces: cross-folder gaps, split placement, spring-open, cancel and undo' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
 def test_malgarin_space_batch(run_malgarin):
     """Keep split marks and inverse slots across native reorders of duplicate URLs."""
     probe = Path(__file__).resolve().parent / 'data' / 'space_batch_probe.py'
@@ -962,9 +1047,10 @@ def test_malgarin_commands(run_malgarin):
     """Use the native editor and resolve picker actions only in the owning window."""
     probe = Path(__file__).resolve().parent / 'data' / 'commands_probe.py'
     report = run_malgarin('--set', 'statusbar.show', 'never', '--set', 'completion.delay', '0',
-                          '--set', 'malgarin.close_notification', 'false',
+                          '--set', 'tabs.show', 'always', '--set', 'malgarin.close_notification', 'false',
                           'about:blank', f':config-source "{probe}"')
     assert 'Commands: native focus, arguments, flags, aliases, scrolling and mode changes' in report
+    assert 'Spaces: quoted moves, valid parents and literal nested names' in report
     assert 'Tabs: moved, closed and deleted selections stayed bound to their pages' in report
     assert 'Closed: source window, grouped undo, stack rotation, eviction and privacy' in report
     assert 'Trails: branch badges, hidden IDs, double-click, empty and private' in report
@@ -1152,16 +1238,49 @@ def test_malgarin_library(server, run_malgarin, probe, marker):
 @pytest.mark.not_frozen
 @pytest.mark.qt6_only
 @pytest.mark.qtwebkit_skip
-def test_malgarin_settings(run_malgarin):
+def test_malgarin_settings(run_malgarin, server, server2):
     """Exercise the native editor, then reload the same profile in a fresh process."""
     probe = Path(__file__).resolve().parent / 'data' / 'settings_probe.py'
     source = f':config-source "{probe}"'
-    first = run_malgarin('qute://settings/', source)
+    env = {'MALGARIN_TEST_ORIGINS': f'http://localhost:{server.port} http://localhost:{server2.port}'}
+    first = run_malgarin('qute://settings/', source, extra_env=env)
     assert 'Settings: nine sections, keyboard and contextual help' in first
     assert 'Settings: live changes, stale drafts, validation and reset' in first
+    assert 'Window title: validation, reset and per-window fields' in first
+    assert 'Window behavior: destinations, dependent controls, close prompts and reset' in first
+    assert 'Window appearance: frame, new-window transparency, fullscreen and hint duration' in first
+    assert 'Shortcut assistance: presets, duration validation and timing conflicts' in first
+    assert 'Link hints: presets, custom keys, number filters, words and confirmation' in first
     second = run_malgarin('qute://settings/#input-search.ignore_case', source,
-                          extra_env={'MALGARIN_STAGE': 'restart'})
+                          extra_env=env | {'MALGARIN_STAGE': 'restart'})
     assert 'Settings: persisted native preferences' in second
+    assert 'Window title: persisted fields, live navigation and literal braces' in second
+    assert 'Keyboard: Tab and Shift+Tab, individual resets and site overrides' in second
+    assert 'Shortcut assistance: persisted timings, independent resets and live hints' in second
+    assert 'Link hints: retained keys, manual confirmation, remapped shortcuts and resets' in second
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_compact_settings(run_malgarin):
+    probe = Path(__file__).resolve().parent / 'data' / 'settings_probe.py'
+    report = run_malgarin('qute://settings/', f':config-source "{probe}"', extra_env={'MALGARIN_STAGE': 'compact'})
+    assert 'Compact Settings: category menu, search, controls and scrolling dialogs' in report
+
+
+@pytest.mark.linux
+@pytest.mark.not_frozen
+@pytest.mark.qt6_only
+@pytest.mark.qtwebkit_skip
+def test_malgarin_settings_interface(run_malgarin):
+    """Change the interface, reset each saved control, then reopen a clean Modified view."""
+    probe = Path(__file__).resolve().parent / 'data' / 'settings_probe.py'
+    for stage in ('interface', 'interface-restart', 'interface-reset'):
+        report = run_malgarin('--override-restore', 'qute://settings/', f':config-source "{probe}"',
+                              start_pages='qute://start/', extra_env={'MALGARIN_STAGE': stage})
+        assert f'Settings: {stage}' in report
 
 
 @pytest.mark.linux

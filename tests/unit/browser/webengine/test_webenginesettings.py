@@ -11,7 +11,8 @@ QWebEngineProfile = QtWebEngineCore.QWebEngineProfile
 QWebEngineSettings = QtWebEngineCore.QWebEngineSettings
 
 from qutebrowser.browser.webengine import webenginesettings
-from qutebrowser.utils import usertypes
+from qutebrowser.qt.core import QUrl
+from qutebrowser.utils import usertypes, version
 from qutebrowser.config import configdata
 
 
@@ -156,6 +157,40 @@ def test_parsed_user_agent(qapp):
     assert parsed.qt_key == 'QtWebEngine'
     assert not parsed.upstream_browser_version.endswith(".0.0.0")
     assert parsed.upstream_browser_version_short.endswith(".0.0.0")
+
+
+@pytest.mark.parametrize('chromium, override, needed', [
+    (140, None, True),
+    (142, None, True),
+    (143, None, False),
+    (152, None, False),
+    (140, 'skip', False),
+    (140, 'disabled', False),
+    (140, 'custom', False),
+])
+def test_slack_user_agent(config_stub, monkeypatch, chromium, override, needed):
+    versions = version.WebEngineVersions.from_api('6.11.0', f'{chromium}.0.0.0')
+    monkeypatch.setattr(version, 'qtwebengine_versions', lambda: versions)
+    if override == 'skip':
+        config_stub.val.content.site_specific_quirks.skip = ['ua-slack']
+    elif override == 'disabled':
+        config_stub.val.content.site_specific_quirks.enabled = False
+    elif override == 'custom':
+        config_stub.val.content.headers.user_agent = 'My browser'
+
+    setting = 'content.headers.user_agent'
+    original = config_stub.get(setting)
+    webenginesettings._init_site_specific_quirks()
+    for url in ('https://slack.com/', 'https://app.slack.com/client', 'https://team.slack.com/path'):
+        identity = config_stub.get(setting, url=QUrl(url))
+        if needed:
+            assert 'Chrome/152.0.0.0' in identity
+        else:
+            assert identity == original
+    assert config_stub.get(setting) == original
+    for url in ('http://slack.com/', 'http://app.slack.com/', 'https://notslack.com/',
+                'https://slack.com.example.org/', 'https://example.org/'):
+        assert config_stub.get(setting, url=QUrl(url)) == original
 
 
 def test_profile_setter_settings(private_profile, configdata_init):

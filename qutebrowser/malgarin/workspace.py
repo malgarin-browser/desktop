@@ -37,8 +37,14 @@ def watch(window, manager):
     """Layout changes also need crash checkpoints, even if no page navigates."""
     if window.is_private:
         return
+
+    def watch_tab(tab):
+        # History API updates can change either pane without a loadFinished.
+        tab.url_changed.connect(manager.save_autosave)
+
     spaces = window.findChild(Spaces)
     browser = window.tabbed_browser
+    browser.new_tab.connect(watch_tab)
     for signal in (spaces.changed, spaces.splits.changed, spaces.splits.ratio_changed,
                    browser.current_tab_changed, browser.widget.tab_removed,
                    browser.widget.tab_bar().tabMoved):

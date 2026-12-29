@@ -290,10 +290,27 @@ def open_url(url, target=None, no_raise=False, via_ipc=True):
     tab = browser.widget.currentWidget() if via_ipc and target == 'current' else None
     if (tab is not None and not tab.navigation_blocked()
             and url.scheme() in ('http', 'https', 'file', 'about', 'qute')):
+        objreg.get('malgarin-window', scope='window', window=window.win_id).dismiss_navigation()
         tab.load_url(url)
     else:
-        browser.tabopen(url, background=background, related=False)
-    window.show()
+        if via_ipc and config.val.tabs.tabs_are_windows and browser.widget.count():
+            # Resolve the destination before tabopen so focus and any following
+            # IPC commands go to the new window, not the original one.
+            no_raise = not window.should_raise
+            window.should_raise = False
+            window = mainwindow.get_window(via_ipc=True, target='window', no_raise=no_raise)
+        window.tabbed_browser.tabopen(url, background=background, related=False)
+    if via_ipc and not window.should_raise and not window.isVisible():
+        # Some Qt platforms activate a new window even with this hint. Keep
+        # focus within Malgarin only if it already owned the foreground.
+        active = QApplication.activeWindow()
+        window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+        window.show()
+        window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, False)
+        if active is not None:
+            active.activateWindow()
+    else:
+        window.show()
     window.maybe_raise()
     return window
 
@@ -336,7 +353,7 @@ def _open_special_pages(args):
         # state, condition, URL
         ('quickstart-done',
          True,
-         'qute://help/index.html'),
+         'qute://help/'),
 
         ('config-migration-shown',
          os.path.exists(os.path.join(standarddir.config(),

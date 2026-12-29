@@ -78,7 +78,7 @@ class Navigation(SearchView):
         for marks in library.marks:
             marks.manager.changed.connect(self._marks_changed)
         self._warming = None
-        self.online = Suggestions(window, self)
+        self.online = Suggestions(self, private=window.is_private, preferences=self.profile.preferences)
         self.online.ready.connect(self._suggested)
         self._input_privacy()
         self.engine_button.clicked.connect(self._choose_engine)
@@ -130,22 +130,25 @@ class Navigation(SearchView):
             self.field.setFocus(Qt.FocusReason.OtherFocusReason)
         return True
 
-    def _home_shortcut(self, event):
+    def _browser_shortcut(self, event):
         key, mods = event.key(), event.modifiers()
         if not mods:
-            return key == Qt.Key.Key_F1
-        if mods & Qt.KeyboardModifier.ControlModifier and key in (
+            return self.on_home and key == Qt.Key.Key_F1
+        if self.on_home and mods & Qt.KeyboardModifier.ControlModifier and key in (
                 Qt.Key.Key_T, Qt.Key.Key_W, Qt.Key.Key_Tab, Qt.Key.Key_Backtab,
                 Qt.Key.Key_PageUp, Qt.Key.Key_PageDown):
             return True
         if key == Qt.Key.Key_L and mods == Qt.KeyboardModifier.ControlModifier:
             return False  # Select the current text, don't recreate the editor.
+        # Settings and Keyboard shortcuts also work while editing a web address.
+        if not self.on_home and not mods & (Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.MetaModifier):
+            return False
         from qutebrowser.malgarin.pages.base import browser_shortcut
         return browser_shortcut(event, self.host.win_id)
 
     def _forward(self, event):
         # The window's ModeManager sees keys before child widgets.
-        if self.on_home and event.type() == QEvent.Type.KeyPress and self._home_shortcut(event):
+        if event.type() == QEvent.Type.KeyPress and self._browser_shortcut(event):
             # Release our handler before dispatching through the active keymap.
             self.dismiss()
             return self._modes.handle_event(event)
@@ -180,7 +183,7 @@ class Navigation(SearchView):
             if not self._follow_destination:
                 return
             self.destination = self._default_destination()
-        elif name in ('url.searchengines', 'malgarin.search_engines', 'malgarin.site_search'):
+        elif name in ('url.searchengines', 'malgarin.search_engines', 'malgarin.site_search', 'aliases'):
             if self.menu:
                 self.menu.close()
             self._show_engine(self.engine if self.engine in config.val.url.searchengines else 'DEFAULT')
@@ -421,9 +424,8 @@ class Navigation(SearchView):
                 self.actions.append(actions.Action('search', f'{prefix}“{self.query}”', prefix))
                 if not private:
                     self._include_recent = config.val.malgarin.suggest_recent
-                    if (edited and self.engine == 'DEFAULT' and not answer and
-                            not self.query.lower().startswith((':', 'about:'))):
-                        self.online.request(self.query)
+                    if edited and not answer and not self.query.lower().startswith((':', 'about:')):
+                        self.online.request(self.query, self.engine)
         self._pending = self.catalog.pages(self.query, self.scope, use_history=history_ready, receive=self._publish)
         if self._pending is not None:
             if clear or not self.isVisible():

@@ -7,17 +7,19 @@ from time import monotonic
 from urllib.parse import parse_qs, urlsplit
 
 from qutebrowser.qt import sip
-from qutebrowser.qt.core import QPoint, Qt, QTimer, QUrl
+from qutebrowser.qt.core import QEvent, QPoint, Qt, QTimer, QUrl
 from qutebrowser.qt.network import QHostAddress, QTcpServer
-from qutebrowser.qt.test import QTest
+from qutebrowser.qt.test import QSignalSpy, QTest
 from qutebrowser.qt.webenginewidgets import QWebEngineView
 from qutebrowser.qt.widgets import QWidget
 
 from qutebrowser.browser import history
 from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.config import config
+from qutebrowser.keyinput.keyutils import KeyInfo
 from qutebrowser.mainwindow.mainwindow import MainWindow
 from qutebrowser.malgarin.glance import Glance
+from qutebrowser.malgarin.notifications.cards import MessageCard
 from qutebrowser.malgarin.splits import SplitController
 from qutebrowser.misc import objects, quitter
 from qutebrowser.utils import objreg
@@ -119,6 +121,16 @@ def controls(home, server):
     panel = query('@tabs test')
     assert panel.selected().tab is home
     press(key.Key_Escape)
+    run('malgarin -s')
+    assert editor().scope == 'tabs' and not host._tab_area.cove.tray.isVisible()
+    press(key.Key_Escape)
+    for chord, mods, kind in ((key.Key_Comma, ctrl, 'settings'), (key.Key_K, ctrl | shift, 'bindings')):
+        query('unfinished edit', shortcut=key.Key_L, mods=ctrl)
+        press(chord, mods)
+        until(lambda: getattr(tabs.currentWidget().focusProxy(), 'kind', None) == kind, kind)
+        browser.close_tab(tabs.currentWidget(), add_undo=False)
+        until(lambda: tabs.currentWidget() is home and tabs.count() == 1, 'Lost the edited page')
+        assert home.url() == QUrl(base)
     print('Editor: Cove, shortcuts, providers, answers and focus')
 
 
@@ -232,9 +244,60 @@ def glance_return(home):
     print('Glance: scrolled bookmark return, source bindings, cancellation and literal search')
 
 
+def literal_paste(home):
+    engines = config.val.url.searchengines
+    config.instance.set_obj('url.searchengines', {'DEFAULT': base + '?web={}', 'docs': base + '?q={}'})
+    before = list(host.status.cmd.history.history)
+    count = tabs.count()
+    for prefix, term, parameter in (
+            ('', ':malgarin-new-tab ;; tab-close', 'web'),
+            ('@docs ', 'C++ & models / 100% ;; tab-close', 'q'),
+            ('@docs ', base + '?a=1&b={clipboard}#{url}', 'q')):
+        # QTest.keyClick sends lowercase text even with Shift held.
+        shortcut = KeyInfo(key.Key_O, shift)
+        for kind in (QEvent.Type.KeyPress, QEvent.Type.KeyRelease):
+            objects.qapp.sendEvent(host.windowHandle(), shortcut.to_event(kind))
+        panel = editor()
+        assert panel.destination == 'tab'
+        clip.setText(prefix + term)
+        press(key.Key_V, ctrl)
+        until(lambda: panel._pending is None, term)
+        assert panel.field.text() == term and panel.selected().kind == 'search'
+        press(key.Key_Return)
+        until(lambda: tabs.currentWidget() is not home and tabs.currentWidget().url().hasQuery(), term)
+        result = tabs.currentWidget()
+        url = urlsplit(result.url().toString(QUrl.ComponentFormattingOption.FullyEncoded))
+        assert parse_qs(url.query) == {parameter: [term]}, url
+        assert tabs.count() == count + 1 and list(host.status.cmd.history.history) == before
+        browser.close_tab(result, add_undo=False)
+        tabs.setCurrentWidget(home)
+
+    # An explicit change to Commands must start empty, not reuse pasted text.
+    press(key.Key_O)
+    editor()
+    clip.setText(':tab-close')
+    press(key.Key_V, ctrl)
+    press(key.Key_5, ctrl)
+    assert host.status.cmd.hasFocus() and host.status.cmd.text() == ':'
+    press(key.Key_Escape)
+    config.instance.set_obj('url.searchengines', engines)
+
+
+def suggestions(window, mode, expected):
+    view = window._messageview
+    view.clear_messages()
+    CommandRunner(window.win_id).run(('malgarin-suggestions ' + mode).strip())
+    objects.qapp.processEvents()
+    card, = (c for c in view.findChildren(MessageCard) if c.isVisible())
+    assert card.info.text == expected, card.info.text
+
+
 def privacy(server):
+    suggestions(host, '', 'Malgarin suggestions off')
     panel = query('garden plants')
-    config.instance.set_obj('malgarin.online_suggestions', True)
+    suggestions(host, 'on', 'Malgarin suggestions on\nTyped searches may be sent to Google or DuckDuckGo.')
+    QTest.qWait(400)
+    assert not server.hasPendingConnections(), 'Opt-in sent an earlier edit'
     press(key.Key_E, alt)
     QTest.qWait(400)
     assert not server.hasPendingConnections(), 'Opening a picker disclosed the existing input'
@@ -251,24 +314,95 @@ def privacy(server):
     private = MainWindow(private=True)
     private.tabbed_browser.tabopen(QUrl('about:blank'))
     private.show()
+    objects.qapp.setActiveWindow(host)
+    for mode in ('status', 'off'):
+        suggestions(private, mode, 'Private suggestions always off')
+        assert config.val.malgarin.online_suggestions
+    assert not any('Private suggestions' in c.info.text for c in host._messageview.findChildren(MessageCard))
     objects.qapp.setActiveWindow(private)
     CommandRunner(private.win_id).run('malgarin')
     other = editor(private)
-    QTest.keyClicks(other.field, 'autumn leaves')
-    QTest.qWait(400)
-    assert not server.hasPendingConnections()
+    for text in ('autumn leaves', '@google autumn leaves'):
+        other.field.selectAll()
+        QTest.keyClicks(other.field, text)
+        QTest.qWait(400)
+        assert not server.hasPendingConnections()
     press(key.Key_4, ctrl, private)
     assert not other.selected() and 'private' in other.model.items[0].title
+    suggestions(host, 'off', 'Malgarin suggestions off')
+    suggestions(private, 'on', 'Private suggestions always off')
+    assert not config.val.malgarin.online_suggestions
     private.close()
     until(lambda: sip.isdeleted(private), 'Private shutdown')
     objects.qapp.setActiveWindow(host)
+    run('malgarin-suggestions on')
     query('garden tools')
     until(server.hasPendingConnections, 'Opted-in public edit did not reach loopback')
     peer = server.nextPendingConnection()
     until(lambda: peer.bytesAvailable() > 0, 'Missing public request')
-    assert bytes(peer.readAll()).startswith(b'GET /?q=garden%20tools ')
+    assert bytes(peer.readAll()).startswith(b'GET /duckduckgo.com?q=garden%20tools ')
+    disconnected = QSignalSpy(peer.disconnected)
+    suggestions(host, 'off', 'Malgarin suggestions off')
+    until(lambda: disconnected, 'Opt-out left the suggestion request running')
     press(key.Key_Escape)
-    config.instance.set_obj('malgarin.online_suggestions', False)
+
+
+def explicit_providers(server):
+    def offered():
+        return [row for row in panel.model.items if row.kind == 'suggestion']
+
+    def received(path):
+        until(server.hasPendingConnections, 'No request for ' + path)
+        peer = server.nextPendingConnection()
+        until(peer.canReadLine, 'Missing request line')
+        assert bytes(peer.readLine()).startswith(f'GET /{path} HTTP/'.encode())
+        return peer
+
+    def respond(path, body):
+        peer = received(path)
+        peer.write(b'HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n' + body)
+        peer.disconnectFromHost()
+        until(offered, 'No inline suggestion for ' + path)
+        row, = offered()
+        url = urlsplit(panel._target_url(row).toString())
+        assert url.hostname == path.partition('?')[0] and parse_qs(url.query)['q'] == [row.title]
+        if folder := os.getenv('QUTE_PHASE2_CAPTURE'):
+            host.grab().save(os.path.join(folder, f'suggestions-{url.hostname}.png'))
+
+    panel = query('@google alpine')
+    run('malgarin-suggestions on')
+    QTest.qWait(400)
+    assert not server.hasPendingConnections(), 'Enabling suggestions replayed a query'
+    QTest.keyClicks(panel.field, ' walks')
+    respond('www.google.com?q=alpine%20walks', b'["alpine walks", ["alpine walks nearby"]]')
+    press(key.Key_E, alt)
+    choose('DuckDuckGo')
+    QTest.qWait(400)
+    assert not offered() and not server.hasPendingConnections(), 'Switching providers replayed a query'
+    press(key.Key_Escape)
+
+    panel = query('@duckduckgo garden paths')
+    respond('duckduckgo.com?q=garden%20paths', b'[{"phrase":"garden paths in spring"}]')
+    press(key.Key_D, alt)
+    choose('Private window')
+    QTest.keyClicks(panel.field, ' nearby')
+    QTest.qWait(400)
+    assert not offered() and not server.hasPendingConnections()
+    press(key.Key_Escape)
+
+    panel = query('@maps forest paths')
+    QTest.qWait(400)
+    assert not offered() and not server.hasPendingConnections()
+    press(key.Key_E, alt)
+    choose('Google')
+    QTest.keyClicks(panel.field, ' nearby')
+    peer = received('www.google.com?q=forest%20paths%20nearby')
+    disconnected = QSignalSpy(peer.disconnected)
+    press(key.Key_E, alt)
+    choose('DuckDuckGo')
+    until(lambda: disconnected, 'Provider switch left the Google request running')
+    press(key.Key_Escape)
+    run('malgarin-suggestions off')
 
 
 def ranking():
@@ -320,11 +454,13 @@ def exercise():
     # loopback endpoints on the same lazy module that the running editor sees.
     from qutebrowser.malgarin.suggestions import _ENDPOINTS
     for template in _ENDPOINTS:
-        _ENDPOINTS[template] = f'http://127.0.0.1:{server.serverPort()}/?q='
+        _ENDPOINTS[template] = f'http://127.0.0.1:{server.serverPort()}/{QUrl(template).host()}?q='
     controls(home, server)
     actions(home)
     glance_return(home)
+    literal_paste(home)
     privacy(server)
+    explicit_providers(server)
     ranking()
     quitter.quit_()
 

@@ -226,15 +226,8 @@ class TabEventFilter(QObject):
                 log.mouse.debug("Element vanished!")
                 return
 
-            if elem.is_editable():
-                log.mouse.debug("Clicked editable element (delayed)!")
-                modeman.enter(self._tab.win_id, usertypes.KeyMode.insert,
-                              'click-delayed', only_if_normal=True)
-            else:
-                log.mouse.debug("Clicked non-editable element (delayed)!")
-                if config.val.input.insert_mode.auto_leave:
-                    modeman.leave(self._tab.win_id, usertypes.KeyMode.insert,
-                                  'click-delayed', maybe=True)
+            # A late hit follows the same click preferences as a direct hit.
+            self._mousepress_insertmode_cb(elem)
 
         self._tab.elements.find_focused(mouserelease_insertmode_cb)
 

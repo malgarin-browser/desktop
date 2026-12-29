@@ -5,12 +5,13 @@
 from collections import OrderedDict
 from functools import lru_cache
 
-from qutebrowser.qt.core import QPointF, QRect, QRectF, QSize, Qt, QUrl
+from qutebrowser.qt.core import QPointF, QRect, QRectF, QSize, Qt
 from qutebrowser.qt.gui import (
     QColor, QGuiApplication, QIcon, QImage, QPainter, QPainterPath, QPen, QPixmap, QPixmapCache,
 )
 from qutebrowser.config import config
 from qutebrowser.keyinput import keyutils
+from qutebrowser.malgarin.tabs import tab_title, tab_url
 from qutebrowser.utils import usertypes
 
 TAB_NUMBER_PX = 10
@@ -133,20 +134,6 @@ def neutral_mark(local_file, ink):
     return QIcon(pixmap)
 
 
-def tab_url(tab):
-    if tab.data.pending_session is not None:
-        return tab.data.pending_session.url
-    url = tab.url()
-    return tab.url(requested=True) if url.isEmpty() else url
-
-
-def tab_address(tab):
-    url = tab_url(tab)
-    if url.scheme() in ('data', 'javascript'):
-        return url.scheme() + ':…'
-    return url.toDisplayString(QUrl.UrlFormattingOption.RemoveUserInfo)
-
-
 _marks = OrderedDict()
 
 
@@ -217,7 +204,6 @@ def title(strip, index):
             text = text.removeprefix(tabs.AUDIBLE_STRING)
     text = text.strip() or tabs.page_title(index).strip()
     if not text or '@' in text or text.startswith(('data:', 'javascript:')):
-        from qutebrowser.malgarin.closed import tab_title
         text = tab_title(text, tab_url(tab))
     return text
 

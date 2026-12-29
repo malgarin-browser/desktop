@@ -75,8 +75,8 @@ def exercise():
     key, mod = Qt.Key, Qt.KeyboardModifier
     left, right = Qt.MouseButton.LeftButton, Qt.MouseButton.RightButton
     origin = os.environ['MALGARIN_TEST_ORIGIN']
-    page = origin + '/data/darkmode/blank.html'
-    target = origin + '/data/hello.txt?q=menu'
+    page = origin + '/data/darkmode/blank.html?ref=guide'
+    target = origin + '/data/hello.txt?q=menu&ref=chapter'
     image = origin + '/data/javascript/img/rgb.png'
     tracker = '&utm_source=secret'
     text = 'A & B ;; tab-close {url}'
@@ -87,8 +87,27 @@ def exercise():
         until(lambda: result, code)
         return result[0]
 
-    tab.load_url(QUrl(page + '?utm_source=secret'))
+    tab.load_url(QUrl(page + tracker))
     until(lambda: tab.title() == 'Blank page' and js('document.readyState') == 'complete', 'Local page')
+    tab.setFocus()
+    press(win, key.Key_Y)
+    press(win, key.Key_Y)
+    until(lambda: clipboard.text() == page, 'Keyboard copy dropped the reference or kept a tracker')
+    run('malgarin-copy-original')
+    assert clipboard.text() == page + tracker
+    run('malgarin-clean-links off')
+    clipboard.clear()
+    run('yank')
+    assert clipboard.text() == page + tracker
+    run('malgarin-clean-links on')
+    run('yank inline {url:yank}')
+    assert clipboard.text() == page
+    run('malgarin-clean-links reset')
+    run('set -t hints.auto_follow always')
+    js(f'''document.body.innerHTML = '<a id="single" href="{target + tracker}">Chapter</a>' ''')
+    run('hint links yank')
+    until(lambda: clipboard.text() == target, 'Hint copy did not match the link menu')
+    assert js('single.href') == target + tracker and tab.url() == QUrl(page + tracker)
     # A silent WAV gives Chromium a seekable local media element with a loop toggle.
     js(f'''document.body.innerHTML = `
         <style>body>* {{display:block;width:260px;height:42px;margin:8px}}</style>

@@ -9,12 +9,13 @@ from qutebrowser.qt.core import QObject, QUrl
 from qutebrowser.api import cmdutils
 from qutebrowser.config import config
 from qutebrowser.keyinput import modeman
-from qutebrowser.malgarin import appearance
+from qutebrowser.malgarin import appearance, links
 from qutebrowser.malgarin.orbit import launcher
 from qutebrowser.malgarin.pages.addresses import HOME_URL, native_kind
-from qutebrowser.malgarin.sidebar.labels import tab_url
-from qutebrowser.utils import message, objreg
-from qutebrowser.utils.usertypes import Backend, KeyMode
+from qutebrowser.malgarin.pages.settings import suggestions, tracking
+from qutebrowser.malgarin.tabs import tab_url
+from qutebrowser.utils import message, objreg, qtutils
+from qutebrowser.utils.usertypes import Backend, KeyMode, MessageLevel
 
 if TYPE_CHECKING:
     from qutebrowser.mainwindow import mainwindow
@@ -43,6 +44,85 @@ class MalgarinWindow(QObject):
         self._window = window
         self._tabs = window.tabbed_browser
         self._modes = modeman.instance(window.win_id)
+
+    @cmdutils.register(instance='malgarin-window', scope='window')
+    def malgarin_copy_original(self) -> None:
+        """Copy the current URL with its original query, without web credentials."""
+        try:
+            url = self._tabs.current_url()
+        except qtutils.QtValueError as exc:
+            raise cmdutils.CommandError('Current URL is invalid!') from exc
+        links.copy(url, original=True)
+        message.info('Original link copied')
+
+    def _privacy_command(self, key, label, mode):
+        settings = self.profile.preferences
+        try:
+            if mode == 'reset':
+                settings.reset(key)
+            elif mode != 'status':
+                settings.set(key, 'true' if mode == 'on' else 'false')
+        except ValueError as exc:
+            raise cmdutils.CommandError(str(exc)) from exc
+        override = settings.signal_override(key)
+        enabled = settings.native_value(key) if override is None else override == 'true'
+        reload_note = ' Reload open pages to apply it.' if key == tracking.GPC and mode != 'status' else ''
+        message.info(f'{label}: {"on" if enabled else "off"}.{reload_note}')
+
+    @cmdutils.register(instance='malgarin-window', scope='window',
+                       no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('mode', choices=['on', 'off', 'reset', 'status'])
+    def malgarin_clean_links(self, mode: str = 'status') -> None:
+        """Remove tracking parameters from copied links, not from pages you open.
+
+        Args:
+            mode: Turn link cleaning on or off, reset it or show its status.
+        """
+        self._privacy_command(tracking.CLEAN, 'Clean copied links', mode)
+
+    @cmdutils.register(instance='malgarin-window', scope='window',
+                       no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('mode', choices=['on', 'off', 'reset', 'status'])
+    def malgarin_gpc(self, mode: str = 'status') -> None:
+        """Ask websites not to sell or share personal data on future page loads.
+
+        Args:
+            mode: Turn Global Privacy Control on or off, reset it or show its status.
+        """
+        self._privacy_command(tracking.GPC, 'Global Privacy Control', mode)
+
+    @cmdutils.register(instance='malgarin-window', scope='window',
+                       no_cmd_split=True, no_replace_variables=True)
+    @cmdutils.argument('mode', choices=['on', 'off', 'status'])
+    def malgarin_suggestions(self, mode: str = 'status') -> None:
+        """Control online search suggestions from Google or DuckDuckGo.
+
+        Private windows always keep suggestions off and cannot change the
+        profile preference.
+
+        Args:
+            mode: Turn suggestions on or off, or show their status (default).
+        """
+        if self._window.is_private:
+            text = 'Private suggestions always off'
+        else:
+            settings = self.profile.preferences
+            if mode != 'status':
+                try:
+                    settings.set(suggestions.ONLINE, 'true' if mode == 'on' else 'false')
+                    objreg.get('save-manager').save('yaml-config', explicit=True)
+                except ValueError as exc:
+                    raise cmdutils.CommandError(str(exc)) from exc
+                except OSError as exc:
+                    # Never send searches on unsaved consent or undo an opt-out.
+                    if mode == 'on':
+                        settings.reset(suggestions.ONLINE)
+                    raise cmdutils.CommandError('Could not save Malgarin suggestions preference. '
+                                                'Suggestions are off for this session.') from exc
+            text = ('Malgarin suggestions on\nTyped searches may be sent to Google or DuckDuckGo.'
+                    if settings.native_value(suggestions.ONLINE) else 'Malgarin suggestions off')
+        self._window._messageview.show_message(message.MessageInfo(
+            MessageLevel.info, text, replace='malgarin-suggestions'))
 
     @cmdutils.register(instance='malgarin-window', scope='window', backend=Backend.QtWebEngine)
     def tab_unload(self, number: int = None) -> None:
@@ -121,6 +201,24 @@ class MalgarinWindow(QObject):
         else:
             reader.toggle(host)
 
+    @cmdutils.register(instance='malgarin-window', scope='window', backend=Backend.QtWebEngine,
+                       modes=[KeyMode.normal, KeyMode.insert, KeyMode.command],
+                       maxsplit=0, no_cmd_split=True, no_replace_variables=True)
+    def malgarin_help(self, query: str = '') -> None:
+        """Search Malgarin Help for a topic, command or setting.
+
+        Args:
+            query: Words to search for. Omit to focus Help search or open the
+                guide for the selected setting.
+        """
+        from qutebrowser.malgarin.pages.router import search_help
+
+        if self._tabs.is_shutting_down:
+            raise cmdutils.CommandError('This window is closing.')
+        if self._modes.mode != KeyMode.normal:
+            self._modes.mode_leave()
+        search_help(self._tabs, query.strip())
+
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
     def malgarin_new_tab(self) -> None:
@@ -166,7 +264,7 @@ class MalgarinWindow(QObject):
 
     @cmdutils.register(instance='malgarin-window', scope='window',
                        modes=[KeyMode.normal, KeyMode.insert, KeyMode.command])
-    @cmdutils.argument('switch', flag='w')
+    @cmdutils.argument('spaces', flag='S')
     def malgarin(self, edit: bool = False, tab: bool = False,
                  spaces: bool = False, commands: bool = False, quickmarks: bool = False,
                  switch: bool = False) -> None:
@@ -184,8 +282,8 @@ class MalgarinWindow(QObject):
             quickmarks: Find a quickmark by name or address.
             switch: Find an open tab without opening Cove's tray.
         """
-        cmdutils.check_exclusive((edit, spaces, commands, quickmarks, switch), 'escqw')
-        cmdutils.check_exclusive((tab, spaces, commands, switch), 'tscw')
+        cmdutils.check_exclusive((edit, spaces, commands, quickmarks, switch), 'eScqs')
+        cmdutils.check_exclusive((tab, spaces, commands, switch), 'tScs')
         scope = ('commands' if commands else 'spaces' if spaces else 'tabs' if switch
                  else 'quickmarks' if quickmarks else 'all')
         self.navigate(scope, edit=edit, tab=tab)
@@ -213,10 +311,16 @@ class MalgarinWindow(QObject):
             self._prepare_overlay()
         view.toggle()
 
+    def dismiss_navigation(self) -> None:
+        """Release the address editor even when navigation reuses its source tab."""
+        if self._modes.overlay_handler is not None:
+            from qutebrowser.malgarin.navigation import Navigation
+            for panel in self._window.findChildren(Navigation):
+                panel.dismiss()
+
     def _prepare_overlay(self) -> None:
         """Release the window's previous keyboard handler before opening another overlay."""
         from qutebrowser.malgarin.glance import Glance
-        from qutebrowser.malgarin.navigation import Navigation
 
         if self._tabs.is_shutting_down:
             raise cmdutils.CommandError('This window is closing.')
@@ -228,8 +332,7 @@ class MalgarinWindow(QObject):
         for menu in self._window.findChildren(appearance.AppearanceMenu):
             menu.close()
         self._window.findChild(Glance).cancel()
-        for previous in self._window.findChildren(Navigation):
-            previous.dismiss()
+        self.dismiss_navigation()
 
     def navigate(self, scope: str, *, edit: bool = False, tab: bool = False, home: bool = False) -> None:
         from qutebrowser.malgarin.navigation import Navigation

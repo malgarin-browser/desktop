@@ -69,6 +69,8 @@ class Spaces(QObject):
 
     """Store only assignments, marks and the last inverse, never a second tab list."""
 
+    layout_changing = pyqtSignal(str, object)
+    edit_started = pyqtSignal()  # User edits only, before native indices can change.
     changed = pyqtSignal()
     marks_changed = pyqtSignal()
     audio_changed = pyqtSignal()
@@ -80,7 +82,7 @@ class Spaces(QObject):
         self.tabs = browser.widget
         self.splits = splits
         splits.spaces = self
-        splits.paired.connect(self._paired)
+        splits.coupling_changed.connect(self._unmark)
         self._roots: list[Space] = []
         self._membership: dict[AbstractTab, Space] = {}
         self.marked: set[AbstractTab] = set()
@@ -109,22 +111,23 @@ class Spaces(QObject):
 
     def _closing(self):
         tab = self.sender()
+        self.layout_changing.emit('close', tab)
         self._membership.pop(tab, None)
         self._forget(tab)
         self._summary = None
-        if self.anchor is tab:
-            self.anchor = None
-        if tab in self.marked:
-            self.marked.remove(tab)
-            self.marks_changed.emit()
+        # Coupled panes lose their mark together when the split is released.
+        if self.splits.group_partner(tab) is None:
+            self._unmark(tab)
         # TabWidget.tab_removed triggers layout after Qt removes the page.
 
     def _pin_changed(self, pinned):
         if self._filing:
             return
         tab = self.sender()
+        self.layout_changing.emit('pins', tab)
         if not pinned:
             self._membership.pop(tab, None)
+            self._sync_marks()
         self._forget(tab)
         self._summary = None
         self.changed.emit()
@@ -196,11 +199,13 @@ class Spaces(QObject):
         if self.pin_rows != rows:
             if isinstance(self._last, filing.Filing) and self._last.old_rows is not None:
                 self._receipt(None)
+            self.layout_changing.emit('pins', None)
             self.pin_rows = rows
             self.changed.emit()
 
     def style_folder(self, space, icon, color):
         if (space.icon, space.color) != (icon, color) and space in self.walk():
+            self.edit_started.emit()
             space.icon, space.color = icon, color
             self.changed.emit()
 
@@ -217,7 +222,9 @@ class Spaces(QObject):
             self._apply({tab: (True, space)})
 
     def create(self, path):
-        self.find(path, create=True)
+        parts = self._parts(path)
+        self.edit_started.emit()
+        self._find(parts, create=True)
         self._summary = None
         self.changed.emit()
 
@@ -229,6 +236,13 @@ class Spaces(QObject):
         if len(parts) != 1:
             raise cmdutils.CommandError('Use a single name, not a path.')
         self._edit(space, space.parent, parts[0])
+
+    def move_destinations(self, space):
+        """Return root availability and valid parent folders in shelf order."""
+        occupied = {node.parent for node in self.walk() if node.label == space.label}
+        parents = (node for node in self.walk()
+                   if node not in occupied and space not in node.ancestors())
+        return None not in occupied, parents
 
     def move(self, space, parent):
         self._edit(space, parent, space.label)
@@ -249,6 +263,7 @@ class Spaces(QObject):
             self._receipt(None)
         if space is self.focus_root:
             self.leave_focus()
+        self.edit_started.emit()
         self._siblings(space).remove(space)
         if not self._roots:
             self.section_collapsed = False
@@ -278,6 +293,9 @@ class Spaces(QObject):
 
     def toggle_section(self):
         if self._roots:
+            self.layout_changing.emit('folder', None)
+            if self.focus_root is None:
+                self.edit_started.emit()
             self.section_collapsed = self.focus_root is not None or not self.section_collapsed
             self.leave_focus()
             self.changed.emit()
@@ -285,6 +303,8 @@ class Spaces(QObject):
     def toggle(self, space):
         if space is self.focus_root:
             return
+        self.layout_changing.emit('folder', space)
+        self.edit_started.emit()
         temporary = self.focus_root is not None
         if temporary:
             space.focus_fold = not space.folded
@@ -295,29 +315,37 @@ class Spaces(QObject):
         self.changed.emit()
 
     def projection(self, *, preview=()):
-        """Bucket native indices for one layout pass; folds never affect membership."""
+        """Return the visible rows and the native unpinned count in one pass."""
         pins, ordinary = [], []
         groups = defaultdict(list)
+        unpinned = 0
         for i in range(self.tabs.count()):
             tab = self.tabs.widget(i)
-            if not self.splits.rail_visible(tab):
-                continue
-            space = self.group(tab)
-            if space is not None:
-                groups[space].append(i)
-            elif self.focus_root is not None:
-                continue
-            elif tab.data.pinned:
-                pins.append(i)
-            else:
-                ordinary.append(i)
+            if not tab.data.pinned:
+                # Clear acts on both native panes even when they share a row.
+                unpinned += 1
+                if self.focus_root is None and self.splits.rail_visible(tab):
+                    ordinary.append(i)
+            elif self.splits.rail_visible(tab):
+                space = self.group(tab)
+                if space is not None:
+                    groups[space].append(i)
+                elif self.focus_root is None:
+                    pins.append(i)
         visible = ((node, () if node.folded and node not in preview else groups.get(node, ()))
                    for node in self.walk(visible=True, preview=preview))
-        return pins, ordinary, visible
+        return pins, ordinary, visible, unpinned
 
-    def _paired(self, left, right):
-        if self.splits.group_partner(left) is right and (left in self.marked or right in self.marked):
-            self.mark_many((left, right))
+    def _unmark(self, *tabs):
+        """A mark belongs to the original filing unit, never a new partner."""
+        if not self.marked:
+            return
+        before = len(self.marked)
+        self.marked.difference_update(tabs)
+        if not self.marked or self.anchor in tabs:
+            self.anchor = None
+        if len(self.marked) != before:
+            self.marks_changed.emit()
 
     def eligible(self, tab):
         if tab is None or sip.isdeleted(tab) or tab.pending_removal or self.tabs.indexOf(tab) < 0:
@@ -326,8 +354,8 @@ class Spaces(QObject):
         return self.focus_root is None or (group is not None and self.focus_root in group.ancestors())
 
     def _sync_marks(self):
-        if self.focus_root is not None and any(not self.eligible(tab) for tab in self.marked):
-            self.clear()
+        if self.focus_root is not None and self.marked:
+            self._unmark(*(tab for tab in self.marked if not self.eligible(tab)))
 
     def _with_partners(self, tabs):
         for tab in tabs:
@@ -434,6 +462,8 @@ class Spaces(QObject):
             return False
         from qutebrowser.malgarin.batch import Positions
 
+        self.layout_changing.emit('pins', pages[0] if len(pages) == 1 else None)
+        self.edit_started.emit()
         before = {tab: (tab.data.pinned, self.group(tab)) for tab in pages}
         inverse = filing.Filing(before, {tab: self.splits.group_partner(tab) for tab in before})
         if neighbor is not None:
@@ -451,6 +481,7 @@ class Spaces(QObject):
 
     def accept_preview(self, opened):
         """Only a committed drop may make a drag preview persistent."""
+        self.edit_started.emit()
         receipt = self._last
         receipt.temporary = self.focus_root is not None
         receipt.opened.update(opened)

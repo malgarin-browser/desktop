@@ -47,7 +47,7 @@ class RailViewport(QObject):
         self.compass.hide()
         self._wheel_angle = 0
 
-    def place(self, layout):
+    def place(self, layout, anchor):
         if self.strip.alt:
             self.strip.rail_keys.refresh()
         body = layout.body
@@ -57,7 +57,10 @@ class RailViewport(QObject):
             self.bar.setRange(0, self._limit)
             self.bar.setPageStep(body.height())
             self.bar.setSingleStep(layout.pitch)
-        self.spring.jump(self.bar.value())
+        if anchor is None:
+            self.spring.jump(self.bar.value())
+        else:
+            anchor.realign(self.strip)
         if self._limit and body.height() > 8:
             self.handle.place(body.top(), body.height(), self._limit)
         else:

@@ -11,12 +11,11 @@ from qutebrowser.malgarin.sidebar.section_widgets import _SpaceMenu
 
 def _move_menu(menu, spaces, folder):
     destinations = menu.addMenu('Move Space to')
-    occupied = {node.parent for node in spaces.walk() if node.label == folder.label}
-    if None not in occupied:
+    top_level, parents = spaces.move_destinations(folder)
+    if top_level:
         destinations.addAction('Top level', functools.partial(spaces.move, folder, None))
-    for node in spaces.walk():
-        if node not in occupied and folder not in node.ancestors():
-            destinations.addAction(node.path.replace('&', '&&'), functools.partial(spaces.move, folder, node))
+    for node in parents:
+        destinations.addAction(node.path.replace('&', '&&'), functools.partial(spaces.move, folder, node))
     destinations.setEnabled(not destinations.isEmpty())
 
 
@@ -53,8 +52,7 @@ def show(window, spaces, pos, *, folder=None):
         title = 'Move marked tabs here' if spaces.marked else f'File current {subject} here'
         menu.addAction(title, functools.partial(spaces.file, tabs, folder))
         _move_menu(menu, spaces, folder)
-        path = shlex.quote(folder.path + '/')
-        menu.addAction('New nested Space…', functools.partial(edit, f':space-create {path}'))
+        menu.addAction('New nested Space…', functools.partial(edit, f':space-create {folder.path}/'))
         menu.addAction('Rename…', functools.partial(edit, f':space-rename {shlex.quote(folder.path)} '))
         delete = menu.addAction('Delete Space and keep pins', functools.partial(spaces.delete, folder))
         delete.setEnabled(not folder.children)

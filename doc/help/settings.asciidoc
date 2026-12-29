@@ -294,7 +294,7 @@
 |<<malgarin.density,malgarin.density>>|Spacing in the tab strip, search results and appearance menu. Text size and website zoom are independent.
 |<<malgarin.duplicate_tabs,malgarin.duplicate_tabs>>|How to open an HTTP or HTTPS address already open in this window. Background requests leave the current tab selected. Selecting a saved page from Home or the Library switches to its open tab.
 |<<malgarin.hide_delay,malgarin.hide_delay>>|Milliseconds to keep Sidebar or Cove open after the pointer leaves.
-|<<malgarin.online_suggestions,malgarin.online_suggestions>>|Send typed searches from the Malgarin address editor to DuckDuckGo or Google for suggestions when it is the default search engine. Requests start after three characters and a short pause. Private windows, tab searches, Spaces and commands never request suggestions.
+|<<malgarin.online_suggestions,malgarin.online_suggestions>>|Send typed searches to Google or DuckDuckGo for suggestions when you use either built-in engine as the default or select it explicitly. By default, requests start after three characters and a short pause. Private searches, custom engines, site searches and local searches never request suggestions.
 |<<malgarin.preview_delay,malgarin.preview_delay>>|Milliseconds to hover before showing a Sidebar preview. Set `tabs.tooltips` to false to disable previews.
 |<<malgarin.protect_pinned,malgarin.protect_pinned>>|Ask before closing a pinned tab. Use `:tab-close --force` to skip the question once. Link navigation is controlled by `tabs.pinned.frozen`.
 |<<malgarin.remember_window_geometry,malgarin.remember_window_geometry>>|Remember window size and position across launches and session restores. Turning this off clears the last saved window placement.
@@ -308,7 +308,7 @@
 |<<malgarin.sleep_sites,malgarin.sleep_sites>>|URL patterns to keep awake. Use `*.example.org` for a domain and its subdomains.
 |<<malgarin.sleep_tabs,malgarin.sleep_tabs>>|Free memory by putting idle background tabs to sleep after `malgarin.sleep_minutes`. Select a sleeping tab to reload its page.
 |<<malgarin.tab_bar,malgarin.tab_bar>>|Tab layout for this profile. Use `:malgarin-layout` to switch between Sidebar and Cove. Drag within each group to reorder. Numbers refer to native tab positions, even when pins are displayed together.
-|<<malgarin.tab_layout,malgarin.tab_layout>>|Contents of ordinary Sidebar rows. Click the selected tab to edit its address.
+|<<malgarin.tab_layout,malgarin.tab_layout>>|What unpinned tabs show in the sidebar and Cove, the top bar. Click the selected tab to edit its address.
 |<<messages.timeout,messages.timeout>>|Duration (in milliseconds) to show messages in the statusbar for.
 |<<new_instance_open_target,new_instance_open_target>>|How to open links in an existing instance if a new one is launched.
 |<<new_instance_open_target_window,new_instance_open_target_window>>|Which window to choose when opening links as new tabs.
@@ -382,7 +382,7 @@
 |<<url.start_pages,url.start_pages>>|Page(s) to open at the start.
 |<<url.yank_ignored_parameters,url.yank_ignored_parameters>>|URL parameters to strip when yanking a URL.
 |<<window.hide_decoration,window.hide_decoration>>|Hide the window decoration.
-|<<window.title_format,window.title_format>>|Format to use for the window title. The same placeholders like for
+|<<window.title_format,window.title_format>>|Format to use for the window title.
 |<<window.transparent,window.transparent>>|Set the main window background to transparent.
 |<<zoom.default,zoom.default>>|Default zoom level.
 |<<zoom.levels,zoom.levels>>|Available zoom levels.
@@ -678,7 +678,7 @@ Default:
 * +pass:[&lt;Ctrl-s&gt;]+: +pass:[stop]+
 * +pass:[&lt;Escape&gt;]+: +pass:[clear-keychain ;; search ;; fullscreen --leave]+
 * +pass:[&lt;F11&gt;]+: +pass:[fullscreen]+
-* +pass:[&lt;F1&gt;]+: +pass:[help -t]+
+* +pass:[&lt;F1&gt;]+: +pass:[malgarin-help]+
 * +pass:[&lt;F5&gt;]+: +pass:[reload]+
 * +pass:[&lt;Return&gt;]+: +pass:[selection-follow]+
 * +pass:[&lt;back&gt;]+: +pass:[back]+
@@ -2838,6 +2838,7 @@ Valid values:
  * +ua-google+
  * +ua-googledocs+
  * +ua-gnome-gitlab+
+ * +ua-slack+
  * +js-whatsapp-web+
  * +js-discord+
  * +js-string-replaceall+
@@ -3917,7 +3918,7 @@ Default: +pass:[140]+
 
 [[malgarin.online_suggestions]]
 === malgarin.online_suggestions
-Send typed searches from the Malgarin address editor to DuckDuckGo or Google for suggestions when it is the default search engine. Requests start after three characters and a short pause. Private windows, tab searches, Spaces and commands never request suggestions.
+Send typed searches to Google or DuckDuckGo for suggestions when you use either built-in engine as the default or select it explicitly. By default, requests start after three characters and a short pause. Private searches, custom engines, site searches and local searches never request suggestions.
 
 Type: <<types,Bool>>
 
@@ -4036,7 +4037,7 @@ Default: +pass:[sidebar]+
 
 [[malgarin.tab_layout]]
 === malgarin.tab_layout
-Contents of ordinary Sidebar rows. Click the selected tab to edit its address.
+What unpinned tabs show in the sidebar and Cove, the top bar. Click the selected tab to edit its address.
 
 Type: <<types,String>>
 
@@ -5047,8 +5048,10 @@ Default: +pass:[false]+
 
 [[window.title_format]]
 === window.title_format
-Format to use for the window title. The same placeholders like for
-`tabs.title.format` are defined.
+Format to use for the window title.
+The placeholders match `tabs.title.format`, except `{id}` is the window ID,
+not the tab ID. `{backend}` names the browser backend. Tab numbers and
+relative positions are not available in the window title.
 
 
 Type: <<types,FormatString>>

@@ -7,7 +7,7 @@ from urllib.parse import unquote
 
 from qutebrowser.qt.core import QUrl
 
-from qutebrowser.malgarin.sidebar.labels import tab_url
+from qutebrowser.malgarin.tabs import tab_url
 
 
 _ENCODED = QUrl.ComponentFormattingOption.FullyEncoded | QUrl.UrlFormattingOption.RemoveUserInfo

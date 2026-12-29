@@ -318,12 +318,11 @@ class TabbedBrowser(QWidget):
         """Change the window title to match the current tab.
 
         Args:
-            idx: The tab index to update.
             field: A field name which was updated. If given, the title
                    is only set if the given field is in the template.
         """
         title_format = config.cache['window.title_format']
-        if field is not None and ('{' + field + '}') not in title_format:
+        if field is not None and '{' + field not in title_format:
             return
 
         idx = self.widget.currentIndex()
@@ -892,9 +891,8 @@ class TabbedBrowser(QWidget):
         except TabDeletedError:
             # We can get signals for tabs we already deleted...
             return
-        log.webview.debug("Changing title for idx {} to '{}'".format(
-            idx, text))
         self.widget.set_page_title(idx, text)
+        log.webview.debug("Changing title for idx %s to '%s'", idx, self.widget.page_title(idx))
         if idx == self.widget.currentIndex():
             self._update_window_title()
 
@@ -914,6 +912,11 @@ class TabbedBrowser(QWidget):
 
         if not self.widget.page_title(idx):
             self.widget.set_page_title(idx, url.toDisplayString())
+        else:
+            # History API navigation can change the address without a title or load signal.
+            self.widget.update_tab_title(idx, 'current_url')
+        if idx == self.widget.currentIndex():
+            self._update_window_title('current_url')
 
     def _mode_override(self, url: QUrl) -> None:
         """Override mode if url matches pattern.

@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 from queue import Queue
 import shlex
+import shutil
 import signal
 import subprocess
 import sys
@@ -18,11 +19,12 @@ import yaml
 
 
 BUNDLE = Path(sys.argv[1]).resolve()
+PROFILE_PROBE = Path(__file__).resolve().parents[2] / 'tests/end2end/data/parity_profiles_probe.py'
 DESKTOP_ID = 'io.github.malgarin_browser.Malgarin'
 
 
-def run(*args):
-    return subprocess.run(args, check=True, timeout=15, text=True, stdout=subprocess.PIPE).stdout
+def run(*args, env=None):
+    return subprocess.run(args, check=True, timeout=15, text=True, stdout=subprocess.PIPE, env=env).stdout
 
 
 def check_artwork(app: Path):
@@ -106,6 +108,24 @@ def exercise(desktop: Path, session: Path):
     assert [url for url in urls if url.startswith(origin)] == [origin + link, origin + '/cli'], urls
 
 
+def check_profiles(home: Path, app: Path):
+    """Launch the installed browser twice, never importing a driver from the checkout."""
+    profile = home / 'profiles'
+    probe = home / 'parity_profiles_probe.py'
+    shutil.copyfile(PROFILE_PROBE, probe)
+    for stage in ('fresh', 'reopen'):
+        result = run('malgarin', '--no-err-windows', '--basedir', profile,
+                     '-s', 'qt.force_software_rendering', 'chromium',
+                     '--override-restore', 'about:blank', f':config-source "{probe}"',
+                     env={**os.environ, 'MALGARIN_STAGE': stage, 'MALGARIN_APP': str(app)})
+        assert f'PASS: parity {stage}' in result, result
+        print(result.strip())
+        # Check persistent state after shutdown too, including auto-saved sessions.
+        for path in profile.rglob('*'):
+            if path.is_file() and path.suffix in ('.yml', '.sqlite', '.json'):
+                assert b'parity68-private' not in path.read_bytes(), path
+
+
 def check(home: Path):
     prefix = home / '.local'
     app = prefix / 'lib/malgarin'
@@ -113,6 +133,10 @@ def check(home: Path):
     desktop = share / f'applications/{DESKTOP_ID}.desktop'
     icon = share / f'icons/hicolor/512x512/apps/{DESKTOP_ID}.png'
     session = share / 'malgarin/sessions/installed.yml'
+    # Keep the compositor reachable when isolating the browser's runtime files.
+    if display := os.environ.get('WAYLAND_DISPLAY'):
+        if not os.path.isabs(display):
+            os.environ['WAYLAND_DISPLAY'] = os.path.join(os.environ['XDG_RUNTIME_DIR'], display)
     os.chdir(home)
     os.environ.update(HOME=str(home), PATH=f'{prefix}/bin:/usr/bin', XDG_RUNTIME_DIR=str(home),
                       XDG_DATA_HOME=str(share), XDG_CONFIG_HOME=str(home / '.config'),
@@ -148,6 +172,7 @@ def check(home: Path):
     assert 'Backend: QtWebEngine 6.' in info
     check_artwork(app)
     exercise(desktop, session)
+    check_profiles(home, app)
     saved = session.read_bytes()
     assert defaults.read_text(encoding='utf-8') == policy
     run('/usr/bin/python3', '-I', app / 'install_linux.py', 'uninstall')

@@ -3,7 +3,7 @@
 """Review copies from the current Bookmarks results, never the quickmark manager."""
 from html import escape
 
-from qutebrowser.malgarin.cove import links
+from qutebrowser.malgarin import links
 from qutebrowser.malgarin.typography import font
 from qutebrowser.qt.core import QEvent, QSize, Qt, QUrl
 from qutebrowser.qt.gui import QFontMetrics

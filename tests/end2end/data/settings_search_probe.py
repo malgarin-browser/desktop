@@ -11,14 +11,16 @@ from qutebrowser.qt.webenginewidgets import QWebEngineView
 from qutebrowser.qt.widgets import QWidget
 
 from qutebrowser.browser import history
+from qutebrowser.commands import cmdexc
 from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.config import config
+from qutebrowser.malgarin.notifications.cards import MessageCard
 from qutebrowser.malgarin.pages.settings import suggestions
 from qutebrowser.malgarin.pages.settings.index import options
 from qutebrowser.malgarin.pages.settings.providers import ENGINE, ENGINES, LOCAL_SHORTCUTS, SITES, SearchEntry
 from qutebrowser.malgarin.search.catalog import Catalog
 from qutebrowser.malgarin.search.selectors import engine_details, hidden_engines
-from qutebrowser.malgarin.suggestions import _parse, suggestion_provider
+from qutebrowser.malgarin.suggestions import _parse
 from qutebrowser.misc import objects, quitter
 from qutebrowser.utils import objreg
 
@@ -74,7 +76,7 @@ def providers(page):
     reject(store.save_search, ENGINES, before, before=before)
     store.set(ENGINE, entry.key)
     assert engine_details('DEFAULT')[0] == entry.name and config.val.url.searchengines['DEFAULT'] == entry.template
-    assert not suggestion_provider('DEFAULT')
+    assert 'No suggestions for Research.' in page.note(options()[suggestions.ONLINE])
     rows = store.search_entries(ENGINES)
     reject(store.save_search, ENGINES, before, before=rows)
     draft = [replace(row, enabled=False) if row.key == 'DEFAULT' else row for row in rows]
@@ -84,7 +86,7 @@ def providers(page):
     assert engine_details('DEFAULT')[0] == 'Research index'
     assert config.val.url.searchengines['DEFAULT'] == draft[-1].template
     store.reset(ENGINE)
-    assert suggestion_provider('DEFAULT') == 'duckduckgo.com'
+    assert 'Current default: DuckDuckGo.' in page.note(options()[suggestions.ONLINE])
     assert config.val.aliases['@duckduckgo'] == 'open @duckduckgo'
     store.reset(ENGINES)
     assert '@find-2' not in config.val.aliases and config.val.url.searchengines['docs'] == profile
@@ -114,6 +116,26 @@ def recent(page):
     assert not catalog.recent('malgarin', '@google')
     assert ':tab-next' in commands.history and ':@google malgarin trip' not in commands.history
     assert any('malgarin+map' in row.url for row in catalog.pages('malgarin', 'history'))
+
+
+def consent(page):
+    switch = options()[suggestions.ONLINE]
+    page.apply(switch, 'true')
+    run('malgarin-suggestions status')
+    assert any(card.isVisible() and card.body.text() == 'Malgarin suggestions on'
+               for card in host._messageview.findChildren(MessageCard))
+    run('malgarin-suggestions off')
+    assert page.display(switch) == 'Off' and page.inactive(options()[suggestions.DELAY])
+    try:
+        run('malgarin-suggestions enable')
+    except cmdexc.ArgumentTypeError:
+        assert page.display(switch) == 'Off'
+    else:
+        raise AssertionError('Invalid suggestion mode accepted')
+    run('malgarin-suggestions on')
+    assert page.display(switch) == 'On' and not page.inactive(options()[suggestions.DELAY])
+    page.apply(switch, None)
+    host._messageview.clear_messages()
 
 
 def find_on_page(store):
@@ -174,14 +196,17 @@ def online(store):
 
 def exercise():
     objects.qapp.setActiveWindow(host)
-    page = browser.widget.currentWidget().focusProxy()
-    assert page.isVisible() and page.objectName() == 'malgarin-settings'
+    tab = browser.widget.currentWidget()
+    until(lambda: (page := tab.focusProxy()) is not None and page.objectName() == 'malgarin-settings'
+          and page.isVisible(), 'Search settings did not open')
+    page = tab.focusProxy()
     providers(page)
     recent(page)
+    consent(page)
     find_on_page(page.store)
     online(page.store)
     print('Settings: search providers and suggestions')
     quitter.quit_()
 
 
-QTimer.singleShot(350, exercise)
+QTimer.singleShot(0, exercise)

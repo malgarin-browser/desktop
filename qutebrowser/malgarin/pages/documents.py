@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Retained WebEngine documents."""
+"""Private notices and native Help fragments for builds without generated references."""
 
 from typing import Any, NamedTuple
 
@@ -28,16 +28,18 @@ class _Action(NamedTuple):
     keys: list[str]
 
 
-def reference(path: str) -> str:
-    """Keep :help links and topic anchors usable without generated AsciiDoc HTML."""
+def reference(path: str, *, bindings: bool = True) -> str:
+    """Render only for the Qt reader. Never include personal key assignments in search."""
     if path == 'quickstart.html':
+        if not bindings:
+            return jinja.render(path, actions=())
         commands = ('malgarin', 'malgarin --edit', 'malgarin-new-tab', 'malgarin --spaces',
                     'cmd-set-text -s :tab-split', 'split-focus')
         actions = {cmd: _Action(cmd, action_title(cmd), []) for cmd in commands}
         for seq, command in config.key_instance.get_bindings_for('normal').items():
             if command in actions:
                 actions[command].keys.append(str(seq))
-        return render('quickstart.html', 'Getting started', 'Help', actions=actions.values())
+        return jinja.render(path, actions=actions.values())
     if path == 'commands.html':
         title = 'Commands'
         topics = ((name, cmd.desc) for name, cmd in sorted(objects.commands.items())
@@ -45,4 +47,4 @@ def reference(path: str) -> str:
     else:
         title = 'Settings reference'
         topics = ((name, opt.description) for name, opt in sorted(configdata.DATA.items()))
-    return render('reference.html', title, 'Help', topics=topics)
+    return jinja.render('reference.html', title=title, topics=topics)

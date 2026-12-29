@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""A tab-local reader for Malgarin Help. Manual topics use the browser’s help handler."""
+"""A tab-local reader for Malgarin Help and the installed qutebrowser manual."""
 from dataclasses import dataclass
 from functools import partial
 
 from qutebrowser.config import config
 from qutebrowser.qt.core import QEvent, Qt, QUrl
 from qutebrowser.qt.gui import QColor, QFontMetrics, QPainter
-from qutebrowser.qt.widgets import QApplication, QListWidget
+from qutebrowser.qt.widgets import QApplication, QLabel, QListWidget
 from qutebrowser.utils import message
 
 from qutebrowser.malgarin.typography import font, spacing
 
-from ..addresses import HELP_TITLE, HOME_TITLE
+from ..addresses import HELP_IMAGES, HELP_TITLE, HOME_TITLE
 from ..shared.controls import footer
 from ..shared.drawing import glyph, text
 from ..shared.frames import FrameButton, SidebarFrame
@@ -20,7 +20,7 @@ from ..shared.lists import Hint
 from ..shared.scrollbar import scrollbar
 from ..shared.support import ReportSheet
 from . import guides
-from .articles import GETTING_STARTED, GUIDES, ISSUES, NEW_ISSUE, TROUBLESHOOTING
+from .articles import GETTING_STARTED, GUIDES, ISSUES, NEW_ISSUE, REFERENCE, TROUBLESHOOTING
 from .guides import DOCS, SHORTCUTS
 from .reader import CopyExample, Reader
 from .results import Results, Rows
@@ -45,14 +45,14 @@ class HelpPage(SidebarFrame):
     kind = 'help'
 
     def __init__(self, tab, window):
-        super().__init__(tab, window, HELP_TITLE, _CATEGORIES, 'Search guides, commands and settings')
+        super().__init__(tab, window, HELP_TITLE, _CATEGORIES, 'Search guides, commands, settings and the manual')
         self.setAccessibleName(HELP_TITLE)
         self.path, self.fragment, self.title = None, '', ''
         self.pending_jump = self.pending_render = False
         self.size_px, self.toc_open, self.searching = 17, False, False
         self.query = None
         self._url = None
-        # The reader unmounts when a result opens a reference or Keyboard shortcuts.
+        # The reader unmounts when a result opens Keyboard shortcuts.
         # Keep only native view state on the tab, never in a URL or session.
         if not hasattr(tab, '_malgarin_help_searches'):
             tab._malgarin_help_searches = {}
@@ -69,6 +69,13 @@ class HelpPage(SidebarFrame):
                                    role='guide')
         self.rows = Rows(self)
         self.results = Results(self)
+        self.notice = QLabel(self)
+        self.notice.setTextFormat(Qt.TextFormat.RichText)
+        self.notice.setWordWrap(True)
+        self.notice.setTextInteractionFlags(Qt.TextInteractionFlag.LinksAccessibleByMouse |
+                                            Qt.TextInteractionFlag.LinksAccessibleByKeyboard)
+        self.notice.linkActivated.connect(self._open_malgarin)
+        self.notice.hide()
         self.reader = Reader(self)
         self.example = CopyExample(self)
         self.contents = QListWidget(self)
@@ -95,11 +102,21 @@ class HelpPage(SidebarFrame):
         self.go(_TOPICS[category])
 
     def _bindings_changed(self, key):
-        if key in ('bindings.commands', 'bindings.default') and self.path in GUIDES:
+        if key in ('bindings.commands', 'bindings.default') and (
+                self.path in GUIDES or self.path == 'quickstart.html' and guides.LIVE_QUICKSTART):
             self.render()
 
     def go(self, path):
         self.follow(QUrl(path))
+
+    def _open_malgarin(self):
+        _, _, target = self.reader.manual_info
+        if self.path == 'settings.html':
+            from ..settings.index import options
+            item = options().get(self.reader.visible_anchor)
+            if item and item.linkable:
+                target += '#input-' + item.key
+        self.go(target)
 
     def follow(self, link):
         # Only the bundled guide can offer this local action. Opening a URL
@@ -107,14 +124,16 @@ class HelpPage(SidebarFrame):
         if self.path == TROUBLESHOOTING and link == QUrl('#review-report'):
             ReportSheet(self)
             return
-        url = QUrl(_ROOT + self.path).resolved(link)
+        url = QUrl(_ROOT + (self.path if self.path in DOCS else '')).resolved(link)
         if not url.isValid() or url.userInfo():
             return
         if self.path == TROUBLESHOOTING and url.toString() in (ISSUES, NEW_ISSUE):
             self.navigate(url, new=True)
+        elif self.reader.manual_info and url.scheme() in ('http', 'https') and url.host():
+            self.navigate(url)
         elif url.scheme() == 'qute' and not url.hasQuery():
             path = url.path().removeprefix('/')
-            if url.authority() == 'help' and (path in ('', 'index.html') or path in DOCS):
+            if url.authority() == 'help' and (path in ('', 'index.html') or path in DOCS or path in HELP_IMAGES):
                 if url == self.tab.url():
                     self.set_url(url, revisit=True)
                 else:
@@ -125,7 +144,11 @@ class HelpPage(SidebarFrame):
 
     def set_url(self, url, *, revisit=False):
         path = url.path().removeprefix('/')
-        if path in ('', 'index.html'):
+        if not path or path == 'index.html' and path not in DOCS:
+            path = GETTING_STARTED
+        # Bookmarks from before the guide moved out of Quick Start.
+        if path == 'quickstart.html' and (url.fragment() in ('work-with-tabs', 'run-a-command', 'find-text')
+                                         or url.fragment() == 'open-a-page' and not guides.LIVE_QUICKSTART):
             path = GETTING_STARTED
         # A command can mount the reader before Chromium announces the URL.
         # Don't clear a query already typed into that same page.
@@ -140,7 +163,7 @@ class HelpPage(SidebarFrame):
         self.toc_open = False
         if changed:
             self.title = self.reader.set_topic(path)
-        self.category = DOCS[path]
+        self.category = DOCS[REFERENCE] if self.reader.manual_info else DOCS[path]
         self._select_category()
         self.pending_jump = True
         if self.isVisible():
@@ -259,7 +282,7 @@ class HelpPage(SidebarFrame):
             found, headers = guides.suggestions() if suggest else [], {}
         self.rows.replace(found, headers)
         self.results.setVisible(self.searching or suggest)
-        # A reference or the shortcuts page unmounts Help. On Back the router
+        # The shortcuts page unmounts Help. On Back the router
         # focuses the newly mounted page after its saved search has been restored.
         self.setFocusProxy(self.field if self.searching or suggest else None)
         self.results.setAccessibleName('Suggested topics' if suggest else 'Search results')
@@ -294,7 +317,10 @@ class HelpPage(SidebarFrame):
         self.reader.restore_position(old)
 
     def _advance(self, forward, focus):
-        if not self.dialog and not self.reader.isHidden() and focus in (self, self.reader):
+        if not self.dialog and not self.notice.isHidden() and not forward and (
+                focus is self or (focus is self.reader and not self.reader.textCursor().hasSelection())):
+            self.notice.setFocus(Qt.FocusReason.BacktabFocusReason)
+        elif not self.dialog and not self.reader.isHidden() and focus in (self, self.reader, self.notice):
             self.reader.next_link(forward)
         else:
             super()._advance(forward, focus)
@@ -323,6 +349,8 @@ class HelpPage(SidebarFrame):
                 self.results.setCurrentIndex(self.rows.index(row))
         elif not self.results.isHidden() and not mods and key in (_KEY.Key_Return, _KEY.Key_Enter):
             self.open_result(self.results.currentIndex())
+        elif self.notice.hasFocus() and not mods and key in (_KEY.Key_Return, _KEY.Key_Enter):
+            self._open_malgarin()
         elif self.field.hasFocus():
             return False
         elif not mods and key == _KEY.Key_Right and self.reader.isVisible() and self.anchors:
@@ -366,6 +394,12 @@ class HelpPage(SidebarFrame):
                           selection-background-color:{c.selectededge}; selection-color:{c.strong}}}
         ''')
         face = font(14)
+        self.notice.setFont(face)
+        self.notice.setStyleSheet(f'''
+            QLabel {{color:{c.label}; background:transparent; padding:2px 0 2px 10px;
+                    border:1px solid transparent; border-left:2px solid {c.accent}}}
+            QLabel:focus {{border-color:{c.accent}}}
+        ''')
         self.contents.setStyleSheet(scrollbar(c) + f'''
             QListWidget {{background:transparent; border:1px solid transparent; border-radius:8px;
                          outline:none; color:{c.label};
@@ -432,6 +466,7 @@ class HelpPage(SidebarFrame):
         width = self.content_width
         end = x + width
         reading = self.results.isHidden() and not self.toc_open
+        self.notice.setVisible(reading and self.reader.manual_info is not None)
         self.reader.setVisible(reading)
         self.contents.setVisible(self.results.isHidden() and (self.side or self.toc_open))
         self.support.setVisible(not self.contents.isHidden())
@@ -447,14 +482,21 @@ class HelpPage(SidebarFrame):
         if not self.results.isHidden():
             return
         top += 23 if self.rail else 15
+        if not self.notice.isHidden():
+            height = self.notice.heightForWidth(width)
+            self.notice.setGeometry(x, top, width, height)
+            top += height + 16
         margin = min(250, max(198, width // 4)) if self.side else 0
         reader_width = width - (margin + 35 if self.side else 0)
+        old_width = self.reader.width()
         self.reader.setGeometry(x, top, max(1, reader_width), max(1, self.foot - top - 8))
         if not self.contents.isHidden():
             side_x = end - margin if self.side else x
             side_top = top + 37 if self.side else top
             self.contents.setGeometry(side_x, side_top, end - side_x, max(1, self.foot - side_top - 68))
             self.support.setGeometry(side_x, self.foot - 55, min(158, end - side_x), 40)
+        if old_width != self.reader.width() and not self.reader.image.isNull():
+            self.render()
         self.reader.track()
 
     def paintEvent(self, event):

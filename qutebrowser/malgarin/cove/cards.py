@@ -12,7 +12,7 @@ from qutebrowser.qt.widgets import QListView, QStyle, QStyledItemDelegate, QTool
 
 from qutebrowser.config import config
 from qutebrowser.malgarin import icons
-from qutebrowser.malgarin.sidebar.labels import tab_address, tab_url
+from qutebrowser.malgarin.tabs import tab_address, tab_url
 
 from .model import is_sleeping, live
 
@@ -142,7 +142,7 @@ class _Painter(QStyledItemDelegate):
                 p.fillRect(picture, QColor(ink.field))
                 url = tab_url(tab)
                 if url.scheme() in ('data', 'javascript'):
-                    host = tab_address(tab)
+                    host = tab_address(url)
                 else:
                     host = url.host() or url.fileName() or url.scheme() or control.tab_title(tab)
                 cx, mid = picture.center().x(), picture.center().y()

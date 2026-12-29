@@ -12,11 +12,10 @@ from qutebrowser.qt.core import QEvent, QPoint, QRect, Qt, QTimer
 from qutebrowser.qt.widgets import QToolTip, QWidget
 from qutebrowser.utils import log, message, resources, usertypes
 
-from qutebrowser.malgarin import closed, icons, splitcommands, typography
+from qutebrowser.malgarin import icons, links, splitcommands, typography
 from qutebrowser.malgarin.pages.addresses import HOME_TITLE, HOME_URL, native_kind
-from qutebrowser.malgarin.sidebar.labels import tab_logo, tab_url
-
-from . import links
+from qutebrowser.malgarin.sidebar.labels import tab_logo
+from qutebrowser.malgarin.tabs import tab_title, tab_url
 from .addresses import TabAddresses
 from .buttons import HTTP_NOTE, MUTED, PLAYING, Speaker, TabButton
 from .controls import CloseButton, Control, MorePins, Overview
@@ -272,7 +271,7 @@ class TopBar(Strip):
     def tab_title(self, tab):
         title = self.tabs.page_title(self.tabs.indexOf(tab))
         url = tab_url(tab)
-        return 'New tab' if not title and url.isEmpty() else closed.tab_title(title, url)
+        return 'New tab' if not title and url.isEmpty() else tab_title(title, url)
 
     def _address_label(self, tab, url):
         if url.scheme() in ('http', 'https'):
@@ -590,8 +589,8 @@ class TopBar(Strip):
         self._menu(anchor.mapTo(self.host, QPoint(0, anchor.height() + 4)), 'Spaces', 'folder-open', rows)
 
     def show_menu(self, anchor):
-        def destination(kind):
-            return (*_PAGES[kind], f'open -t qute://{kind}/')
+        def destination(kind, command=None):
+            return (*_PAGES[kind], command or f'open -t qute://{kind}/')
 
         def split():
             self.tray.dismiss()
@@ -611,7 +610,8 @@ class TopBar(Strip):
                 glyph = 'house' if button is self.home else 'planet' if button is self.orbit else button.glyph
                 rows.append((button.accessibleName(), glyph, button.click))
         rows.extend([None, ('Switch to Sidebar', 'sidebar-simple', 'malgarin-layout sidebar'),
-                     destination('settings'), destination('bindings'), destination('help'), destination('version')])
+                     destination('settings'), destination('bindings'), destination('help', 'malgarin-help'),
+                     destination('version')])
         self._menu(anchor, 'Malgarin', 'squares-four-fill', rows)
 
     def set_searching(self, on):

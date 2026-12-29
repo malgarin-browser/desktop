@@ -198,7 +198,7 @@ _ACTIONS = {
     'rl-backward-delete-char': (PAGE, 'Delete the previous character'),
 
     'malgarin-theme': (ADVANCED, 'Choose Malgarin theme'),
-    'help -t': (ADVANCED, 'Search Malgarin Help'),
+    'malgarin-help': (ADVANCED, 'Search Malgarin Help'),
     'malgarin --commands': (SEARCH, 'Find a command'),
     'malgarin --spaces': (SPACES, 'Switch Spaces'),
     'malgarin-layout': (TABS, 'Switch between Sidebar and Cove'),

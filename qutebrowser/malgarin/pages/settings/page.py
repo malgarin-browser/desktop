@@ -6,7 +6,6 @@ import math
 import os
 
 from qutebrowser.config import config, configdata
-from qutebrowser.keyinput import keyutils
 from qutebrowser.malgarin.shortcuts import shortcut_label
 from qutebrowser.malgarin.sitedata import SiteData
 from qutebrowser.qt.webenginewidgets import QWebEngineView
@@ -225,7 +224,7 @@ class SettingsPage(SettingsFrame, OptionState):
     @staticmethod
     def guide_label(item):
         title = guide_topics()[item.topic].title
-        key = shortcut_label('normal', 'help -t')
+        key = shortcut_label('normal', 'malgarin-help')
         return f'Help: {title} ({key})' if key else f'Help: {title}'
 
     def open_guide(self, item):
@@ -451,23 +450,13 @@ class SettingsPage(SettingsFrame, OptionState):
     def help_sheet(self):
         rows = [('/', 'Search settings'), ('↑  ↓', 'Navigate settings'), ('Enter', 'Edit or view setting'),
                 ('Space', 'Show details and default'), ('Ctrl + C', 'Copy option name')]
-        if key := shortcut_label('normal', 'help -t'):
+        if key := shortcut_label('normal', 'malgarin-help'):
             rows.append((key, 'Help for the selected setting'))
         rows.extend([('Tab', 'Move between controls'), ('Esc', 'Clear search or close dialog'), ('?', 'Shortcuts')])
         self.shortcuts(rows)
 
     def handle_key(self, event):
         key, mods = event.key(), event.modifiers() & ~_MOD.KeypadModifier
-        if self.current() and (mods or not event.text() or not self.field.hasFocus()):
-            try:
-                sequence = keyutils.KeySequence().append_event(event)
-            except (keyutils.KeyParseError, keyutils.InvalidKeyError):
-                pass
-            else:
-                if config.key_instance.get_command(sequence, 'normal') == 'help -t':
-                    if not event.isAutoRepeat():
-                        self.open_guide(self.current())
-                    return True
         if key == _KEY.Key_Escape and self.results.cancel_width():
             return True
         if key == _KEY.Key_Escape and (self.field.hasFocus() or self.field.text()):

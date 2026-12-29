@@ -54,19 +54,24 @@ def format_chords(chords):
     return ' then '.join(' + '.join(chord) for chord in chords)
 
 
-def chords(mode: str, command: str) -> tuple[str, ...]:
+def _active_key(mode: str, command: str) -> keyutils.KeySequence | None:
     """Prefer a still-active default, then a user shortcut for the same action."""
     custom = config.val.bindings.commands[mode]
     for seq, action in config.val.bindings.default[mode].items():
         if action == command and seq not in custom:
-            break
-    else:
-        seq = next((key for key, action in custom.items() if action == command), None)
+            return seq
+    return next((key for key, action in custom.items() if action == command), None)
+
+
+def chords(mode: str, command: str) -> tuple[str, ...]:
+    """Compact keycaps for Home and Help."""
+    seq = _active_key(mode, command)
     return tuple('+'.join(_chord(info)) for info in seq) if seq else ()
 
 
 def shortcut_label(mode: str, command: str) -> str:
-    return ' then '.join(chords(mode, command))
+    seq = _active_key(mode, command)
+    return key_label(seq) if seq else ''
 
 
 @dataclass(frozen=True)

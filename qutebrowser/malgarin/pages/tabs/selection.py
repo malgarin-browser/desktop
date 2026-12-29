@@ -6,10 +6,9 @@ from functools import partial
 
 from qutebrowser.api import cmdutils
 from qutebrowser.config import config
-from qutebrowser.malgarin.commands.models import tab_address
 from qutebrowser.malgarin.cove.model import breadcrumb, live
-from qutebrowser.malgarin.sidebar.labels import tab_url
 from qutebrowser.malgarin.spaces import Spaces
+from qutebrowser.malgarin.tabs import tab_address, tab_url
 from qutebrowser.malgarin.typography import font
 from qutebrowser.qt.core import Qt
 from qutebrowser.qt.gui import QFontMetrics, QPainter

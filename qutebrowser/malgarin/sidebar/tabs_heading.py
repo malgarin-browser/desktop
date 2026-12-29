@@ -82,12 +82,9 @@ class _TabsHeading(_ControlBand):
         self.offset = row.top() - visible.top()
         self.setGeometry(visible.adjusted(4, 0, -4, 0))
         content = self.contentsRect()
-        current = strip._tabs.currentWidget()
-        others = strip.ordinary_count - int(current is not None and not current.data.pinned)
         width = self.clear.width()
         compact = first_space and width + 32 <= content.width() < width + 56
         self.clear.move(self.width() - width if compact else content.right() - width - 3, self.offset)
-        self.clear.setEnabled(others > 0)
         self.clear.setVisible(content.width() >= width + (32 if first_space else 8))
         # With no fixed Spaces heading yet, retain first-folder and management access.
         left, pitch = (0, 20) if compact else (content.left() + 4, 24)

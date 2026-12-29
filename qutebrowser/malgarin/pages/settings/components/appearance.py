@@ -41,7 +41,7 @@ def layout(page, extra):
             height = (54 if short else 57) + extra
             if web:
                 height = height * 5 // 3
-            if stacked(room, web):
+            if stacked(room, item):
                 height = 116 + extra if web else 90 + extra
             if row in page.rows.headers:
                 height += heading(page)
@@ -58,8 +58,11 @@ def heading(page):
     return 62 if page.results.height() < 635 else 83
 
 
-def stacked(width, web):
-    return width < (306 if web else 378)
+def stacked(width, item):
+    if item.kind == 'accent':
+        # Keep the title, Help and Reset clear of the seven swatches.
+        return width < 430
+    return width < (306 if item.group == 'Web pages' else 378)
 
 
 def _wide_width():

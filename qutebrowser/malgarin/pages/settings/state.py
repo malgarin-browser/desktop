@@ -4,9 +4,8 @@
 import json
 
 from qutebrowser.config import config, configdata
-from qutebrowser.malgarin.search.providers import NAMES_BY_HOST
 from qutebrowser.malgarin.shortcuts import shortcut_label
-from qutebrowser.malgarin.suggestions import suggestion_provider
+from qutebrowser.malgarin.suggestions import supports_suggestions
 from qutebrowser.utils import qtutils, standarddir
 
 from ..backgrounds.catalog import BACKGROUNDS
@@ -98,8 +97,7 @@ class OptionState:
         return ''
 
     def _sidebar_disabled(self, item):
-        return (item.key in ('tabs.position', 'tabs.width', 'malgarin.tab_layout')
-                and self.value('malgarin.tab_bar') != 'sidebar')
+        return item.key in ('tabs.position', 'tabs.width') and self.value('malgarin.tab_bar') != 'sidebar'
 
     def can_reset(self, item):
         if item.kind in ('manage', 'clear', 'local_shortcuts') or self.lock(item):
@@ -111,6 +109,8 @@ class OptionState:
         if item.key in ('downloads.location.remember', link_hints.KEYS) or item.key in suggestions.ONLINE_CHOICES or (
                 item.key == suggestions.ONLINE and self.host.is_private):
             return not self.inactive(item)
+        if item.key == 'malgarin.tab_layout':
+            return self.value('malgarin.tab_bar') != 'native'
         return not self._sidebar_disabled(item)
 
     def _has_pdf_viewer(self):
@@ -163,7 +163,8 @@ class OptionState:
         if self._sidebar_disabled(item):
             return 'Choose Sidebar under Tab bar layout to change this setting.'
         if self.value('malgarin.tab_bar') == 'native' and item.key in (
-                'malgarin.reveal_on_hover', 'malgarin.reveal_delay', 'malgarin.hide_delay', 'malgarin.preview_delay'):
+                'malgarin.tab_layout', 'malgarin.reveal_on_hover', 'malgarin.reveal_delay',
+                'malgarin.hide_delay', 'malgarin.preview_delay'):
             return 'Choose Sidebar or Top bar to use this setting.'
         if item.key == 'tabs.show':
             return ''
@@ -294,10 +295,9 @@ class OptionState:
         if item.key == suggestions.DESTINATION and self.value(item.key) != 'here' and config.val.tabs.tabs_are_windows:
             return 'Use windows instead of tabs is on, so new tabs open in separate windows.'
         if item.key == suggestions.ONLINE:
-            provider = suggestion_provider('DEFAULT')
-            if name := NAMES_BY_HOST.get(provider):
-                return f'Current default: {name}. {item.note}'
             entry = self.store.provider_for('DEFAULT')
+            if entry and supports_suggestions(entry):
+                return f'Current default: {entry.name}. {item.note}'
             name = entry.name if entry else 'the current default'
             return f'No suggestions for {name}. {item.note}'
         if self.host.is_private and item.key in (suggestions.HISTORY, suggestions.RECENT):

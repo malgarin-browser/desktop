@@ -4,7 +4,7 @@
 from functools import partial
 
 from qutebrowser.config import config
-from qutebrowser.malgarin.cove import links
+from qutebrowser.malgarin import links
 from qutebrowser.malgarin.typography import font
 from qutebrowser.qt.core import Qt, QUrl
 from qutebrowser.qt.gui import QFontMetrics, QPainter

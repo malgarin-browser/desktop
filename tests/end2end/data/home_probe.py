@@ -170,6 +170,11 @@ def fresh(win, tabs, run):
     assert not editor(win).text() and not page.clock.isVisible() and tabs.count() == 1
     # The Undo toast occupies the same corner as Customize.
     run('set -t malgarin.close_notification false')
+    press(win, key.Key_F1)
+    until(lambda: getattr(tabs.currentWidget().focusProxy(), 'kind', None) == 'help', 'Help from Home')
+    assert tabs.currentWidget().focusProxy().field.hasFocus() and tabs.count() == 2
+    run('tab-close')
+    assert home(win) is page
     # The first letter must not execute a normal-mode command, even before loadFinished.
     QTest.keyClick(win.windowHandle(), key.Key_T, ctrl)
     QTest.keyClick(win.windowHandle(), key.Key_D)
@@ -188,6 +193,12 @@ def fresh(win, tabs, run):
     run('set -t tabs.show always')
     run('malgarin-layout top')
     until(lambda: win._tab_area.cove.isVisible() and not page.home.isVisible(), 'Home in Cove')
+    click(win._tab_area.cove.more)
+    choose('Malgarin Help')
+    until(lambda: getattr(tabs.currentWidget().focusProxy(), 'kind', None) == 'help', 'Help from Cove')
+    assert tabs.currentWidget().focusProxy().field.hasFocus() and tabs.count() == 2
+    run('tab-close')
+    assert home(win) is page
     for mode in ('light', 'dark'):
         run('malgarin-theme ' + mode)
         assert page.light == (mode == 'light')
@@ -198,6 +209,7 @@ def fresh(win, tabs, run):
     run('malgarin-layout sidebar')
     until(page.home.isVisible, 'Missing Home menu')
     click(page.home)
+    assert QApplication.activePopupWidget().shortcuts['F1'].text() == 'Malgarin Help'
     choose('Search')
     assert not editor(win).text()
     press(win, key.Key_Escape)

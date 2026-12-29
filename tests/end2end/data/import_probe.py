@@ -87,10 +87,11 @@ def exercise():
         assert config.val.malgarin.tab_bar == 'top'
         assert config.val.malgarin.appearance == 'light'
         assert config.val.zoom.default == 125
+        assert config.val.content.fullscreen.window and config.val.content.fullscreen.overlay_timeout == 1750
         if phase == 'copy':
             assert config.val.malgarin.find_keep_open
             assert config.key_instance.get_command(KeySequence.parse('<Ctrl+Alt+y>'), 'normal') == 'malgarin-layout'
-            assert config.key_instance.get_command(KeySequence.parse('<Ctrl+Alt+h>'), 'normal') == 'help -t'
+            assert config.key_instance.get_command(KeySequence.parse('<Ctrl+Alt+h>'), 'normal') == 'malgarin-help'
             assert config.val.malgarin.sleep_minutes == 60
             click('import-open')
             config.instance.set_obj('malgarin.sleep_minutes', 15, save_yaml=True)

@@ -289,8 +289,8 @@ def _asciidoc_fallback_path(html_path: str) -> Optional[str]:
 def qute_help(url: QUrl) -> _HandlerRet:
     """Handler for qute://help."""
     urlpath = url.path().lstrip('/')
-    if urlpath in ('', 'index.html'):
-        raise RequestDeniedError('Use the root of the Help page.')
+    if url.hasQuery() or url.authority() != 'help' or urlpath in ('', 'index.html'):
+        raise RequestDeniedError('Invalid Help address.')
     if not docutils.docs_up_to_date(urlpath):
         message.error("Your documentation is outdated! Please re-run "
                       "scripts/asciidoc2html.py.")
@@ -307,8 +307,6 @@ def qute_help(url: QUrl) -> _HandlerRet:
     try:
         data = resources.read_file(path)
     except OSError:
-        if urlpath in ('quickstart.html', 'commands.html', 'settings.html'):
-            return 'text/html', documents.reference(urlpath)
         asciidoc = _asciidoc_fallback_path(path)
 
         if asciidoc is None:

@@ -9,11 +9,11 @@ from qutebrowser.api import cmdutils
 from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.config import config
 from qutebrowser.mainwindow import mainwindow
+from qutebrowser.malgarin import links
 from qutebrowser.malgarin.commands.tabs import compatible_browser
-from qutebrowser.malgarin.cove import links
 from qutebrowser.malgarin.cove.model import live
-from qutebrowser.malgarin.sidebar.labels import tab_url
 from qutebrowser.malgarin.spaces import Spaces
+from qutebrowser.malgarin.tabs import tab_url
 from qutebrowser.malgarin.typography import font
 from qutebrowser.misc import objects
 from qutebrowser.qt.core import QObject, QRect, Qt, QTimer

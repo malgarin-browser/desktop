@@ -2,11 +2,12 @@
 
 """Follow offline reference anchors and review a support draft without submitting it."""
 
+import os
 from pathlib import Path
 from time import monotonic
 
 from qutebrowser.qt.core import Qt, QTimer, QUrl
-from qutebrowser.qt.test import QSignalSpy, QTest
+from qutebrowser.qt.test import QTest
 
 import qutebrowser
 from qutebrowser import malgarin
@@ -35,21 +36,123 @@ def js(tab, code):
     return results[0]
 
 
+def manual(tab, path):
+    target = QUrl('qute://help/' + path)
+    name, _, anchor = path.partition('#')
+
+    def reading():
+        page = tab.focusProxy()
+        return (tab.url() == target and tab.load_status() == usertypes.LoadStatus.success and
+                getattr(page, 'path', None) == name and page.reader.isVisible() and
+                (not anchor or page.reader.visible_anchor == anchor))
+
+    until(reading, path)
+    page = tab.focusProxy()
+    reader = page.reader
+    assert page.nav['Advanced reference'].isChecked() and 'qutebrowser manual' in reader.accessibleName()
+    assert page.notice.isVisible() and page.notice.geometry().bottom() < reader.y()
+    assert not reader.horizontalScrollBar().maximum()
+    assert not js(tab, 'document.body.innerText')
+    if anchor:
+        assert reader.cursorRect().intersects(reader.viewport().rect())
+        page.copy_link()
+        assert objects.qapp.clipboard().text() == target.toString()
+    return page
+
+
+def capture(page, name):
+    if folder := os.getenv('QUTE_PHASE2_CAPTURE'):
+        page.grab().save(str(Path(folder) / ('reader-' + name + '.png')))
+
+
 def check_reference(topic, path):
     tab = tabs.currentWidget()
-    finished = QSignalSpy(tab.load_finished)
     run('help ' + topic)
-    assert finished.wait(5000) and finished[0][0], topic
-    assert tab.url() == QUrl('qute://help/' + path)
-    assert js(tab, 'document.getElementById(location.hash.slice(1)) !== null'), topic
-    assert topic.lstrip(':') in js(tab, 'document.body.innerText')
+    page = manual(tab, path)
+    assert page.reader.textCursor().block().text().strip() == topic.lstrip(':')
+    return page
+
+
+def check_settings():
+    for topic, target in (('tabs.position', 'qute://settings/#input-tabs.position'),
+                          ('content.headers.custom', 'qute://settings/')):
+        page = check_reference(topic, 'settings.html#' + topic)
+        tab = page.tab
+        if topic == 'tabs.position':
+            page.set_size(21)
+            assert manual(tab, 'settings.html#tabs.position') is page
+            capture(page, 'settings')
+            page.set_size(17)
+        QTest.keyClick(host.windowHandle(), Qt.Key.Key_Backtab, Qt.KeyboardModifier.ShiftModifier)
+        assert page.notice.hasFocus()
+        QTest.keyClick(host.windowHandle(), Qt.Key.Key_Return)
+        until(lambda: tab.url() == QUrl(target) and getattr(tab.focusProxy(), 'kind', None) == 'settings', target)
+        settings = tab.focusProxy()
+        assert not settings.dialog
+        if topic == 'tabs.position':
+            assert settings.current().key == topic
+        else:
+            assert not settings.linked
+        run('back')
+        manual(tab, 'settings.html#' + topic)
+
+
+def check_quickstart():
+    # Both the source checkout and the optional full upstream manual are usable.
+    generated = (Path(qutebrowser.__file__).parent / 'html/doc/quickstart.html').is_file()
+    query, anchor = (('shortcutfoo', '_what_to_do_now') if generated else
+                     ('choose a second tab to split with', 'organize-tabs'))
+    run('bind ,privatekeys malgarin --edit')
+    run('malgarin-help ' + query)
+    tab = tabs.currentWidget()
+    until(lambda: tab.load_status() == usertypes.LoadStatus.success and
+          getattr(tab.focusProxy(), 'kind', None) == 'help', 'Quick start search')
+    page = tab.focusProxy()
+    page.field.setText('privatekeys')
+    assert not page.rows.items
+    page.field.setText(query)
+    assert page.rows.items[0].path == 'quickstart.html#' + anchor
+    QTest.keyClick(host.windowHandle(), Qt.Key.Key_Return)
+    path = 'quickstart.html#' + anchor
+    assert manual(tab, path) is page
+    if not generated:
+        assert ',privatekeys' in page.reader.toPlainText()
+        run('unbind ,privatekeys')
+        assert ',privatekeys' not in page.reader.toPlainText() and page.reader.visible_anchor == anchor
+    host.resize(442, 760)
+    until(lambda: page.width() < 500, 'Compact reader')
+    run('malgarin-theme light')
+    until(lambda: page.light, 'Light theme')
+    page.set_size(21)
+    manual(tab, path)
+    capture(page, 'compact-light')
+    QTest.keyClick(host.windowHandle(), Qt.Key.Key_Right)
+    assert page.contents.hasFocus() and not page.reader.isVisible() and not page.notice.isVisible()
+    QTest.keyClick(host.windowHandle(), Qt.Key.Key_Left)
+    assert page.reader.isVisible() and page.notice.isVisible()
+    run('malgarin-theme dark')
+    host.resize(1280, 820)
+    until(lambda: not page.light and page.side, 'Wide reader')
+    page.set_size(17)
+    run('back')
+    until(lambda: page.field.hasFocus() and page.field.text() == query, 'Search restored')
+    assert not page.notice.isVisible()
+    QTest.keyClick(host.windowHandle(), Qt.Key.Key_Escape)
+    run('open qute://help/quickstart.html#find-text')
+    until(lambda: page.path == 'getting-started.html' and page.reader.visible_anchor == 'find-text', 'Legacy link')
+    assert not page.notice.isVisible()
 
 
 def exercise():
     objects.qapp.setActiveWindow(host)
     host.resize(1280, 820)
-    check_reference(':open', 'commands.html#open')
+    page = check_reference(':open', 'commands.html#open')
+    assert 'Open a URL' in page.reader.toPlainText()
+    capture(page, 'commands')
+    assert check_reference(':malgarin-help', 'commands.html#malgarin-help') is page
     check_reference('tabs.show', 'settings.html#tabs.show')
+    check_settings()
+    check_quickstart()
     try:
         qutescheme.data_for_url(QUrl('qute://pastebin-version/'))
     except qutescheme.NotFoundError:

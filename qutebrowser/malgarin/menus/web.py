@@ -8,8 +8,7 @@ from qutebrowser.api import cmdutils
 from qutebrowser.browser import shared
 from qutebrowser.commands.runners import CommandRunner
 from qutebrowser.config import config
-from qutebrowser.malgarin import glance
-from qutebrowser.malgarin.cove import links
+from qutebrowser.malgarin import glance, links
 from qutebrowser.malgarin.cove.popup import PopupMenu
 from qutebrowser.malgarin.splits import SplitController
 from qutebrowser.qt.core import QUrl
@@ -152,10 +151,9 @@ class WebContextMenu(_WebMenu):
         self._add('Reload', 'arrow-clockwise', 'r', web=_Web.Reload)
         self._add('Stop', 'x', web=_Web.Stop)
         self.addSeparator()
-        url = self.tab.url()
-        self._add('Copy page URL', 'copy', 'yy', callback=partial(links.copy, url))
-        if links.has_original(url):
-            self._add('Copy original link', 'link-simple', callback=partial(links.copy, url, original=True))
+        self._add('Copy page URL', 'copy', 'yy', callback=partial(run, 'yank'))
+        if links.has_original(self.tab.url()):
+            self._add('Copy original link', 'link-simple', callback=partial(run, 'malgarin-copy-original'))
         self._add('Save quickmark', 'star', 'm', callback=partial(run, 'quickmark-save'))
         self._add('Add bookmark', 'bookmark-simple', 'M', callback=partial(run, 'bookmark-add'))
         self.addSeparator()

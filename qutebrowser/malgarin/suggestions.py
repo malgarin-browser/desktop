@@ -12,11 +12,11 @@ from qutebrowser.qt.core import QObject, Qt, QTimer, QUrl, pyqtSignal, pyqtSlot
 from qutebrowser.qt.network import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 
 from qutebrowser.config import config
-from qutebrowser.malgarin.search.providers import PROVIDERS
+from qutebrowser.malgarin.search.providers import PROVIDERS, SearchEntry
 from qutebrowser.utils import objreg
 
 if TYPE_CHECKING:
-    from qutebrowser.mainwindow import mainwindow
+    from qutebrowser.malgarin.pages.settings.providers import SearchPreferences
 
 
 # A matching host alone would also disclose custom and site-specific searches.
@@ -34,20 +34,17 @@ _SENSITIVE = re.compile(
     r'[a-f]{16,}|(?-i:[A-Z]{12,}))\b', re.IGNORECASE)
 
 
-def suggestion_provider(key: str) -> str | None:
-    """Label only destinations that can receive suggestions, not lookalike hosts."""
-    template = config.val.url.searchengines.get(key)
-    if template not in _ENDPOINTS:
-        return None
-    return QUrl(template).host().removeprefix('www.')
+def supports_suggestions(entry: SearchEntry) -> bool:
+    """Only built-in web searches qualify, even if a custom shortcut copies the URL."""
+    return entry.builtin and entry.template in _ENDPOINTS
 
 
-def _plain_search(query: str) -> bool:
+def _plain_search(query: str, key: str) -> bool:
     """Accept less than :open, without doing DNS lookups on typed text."""
     if not config.val.malgarin.suggestion_minimum <= len(query) <= 96 or _SENSITIVE.search(query):
         return False
     # Don't send partial city names while typing an offline clock query.
-    if query.casefold().startswith('time in '):
+    if key == 'DEFAULT' and query.casefold().startswith('time in '):
         return False
     words = query.split(' ')
     if not words[0].isalpha() or any(
@@ -55,14 +52,14 @@ def _plain_search(query: str) -> bool:
             for word in words):
         return False
     settings = config.val.url
-    if words[0] in settings.searchengines or settings.auto_search == 'never':
+    if words[0] in settings.searchengines or (key == 'DEFAULT' and settings.auto_search == 'never'):
         return False
     if settings.auto_search == 'dns' and QUrl.fromUserInput(query).isValid():
         return False
     # A pause in the middle of typing a quickmark isn't a web search either.
-    prefix = query.casefold()
+    prefixes = (query.casefold(), f'{key} {query}'.casefold())
     marks = objreg.get('quickmark-manager').marks
-    return not (any(name.casefold().startswith(prefix) for name in marks) or os.path.exists(query))
+    return not (any(name.casefold().startswith(prefixes) for name in marks) or os.path.exists(query))
 
 
 def _parse(body: bytes, engine: str, query: str) -> list[str]:
@@ -107,12 +104,13 @@ class Suggestions(QObject):
 
     ready = pyqtSignal(list)
 
-    def __init__(self, window: 'mainwindow.MainWindow', parent: QObject) -> None:
+    def __init__(self, parent: QObject, *, private: bool, preferences: 'SearchPreferences') -> None:
         super().__init__(parent)
-        self._private = window.is_private
+        self._private = private
+        self._preferences = preferences
         self._manager: QNetworkAccessManager | None = None
         self._reply: QNetworkReply | None = None
-        self._pending: tuple[str, str] | None = None
+        self._pending: tuple[str, str, str] | None = None
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -128,28 +126,29 @@ class Suggestions(QObject):
                 reply.abort()
             reply.deleteLater()
 
-    def _engine(self, query: str) -> str | None:
+    def _engine(self, query: str, key: str) -> str | None:
         if self._private or not config.val.malgarin.online_suggestions:
             return None
-        engine = config.val.url.searchengines['DEFAULT']
-        if engine not in _ENDPOINTS or not _plain_search(query):
+        entry = self._preferences.provider_for(key)
+        if entry is None or not supports_suggestions(entry) or not _plain_search(query, key):
             return None
-        return engine
+        return entry.template
 
-    def request(self, text: str) -> None:
+    def request(self, text: str, key: str = 'DEFAULT') -> None:
         """Replace the previous edit, even when this edit cannot be sent."""
         self.cancel()
         query = text.strip(' ')
-        engine = self._engine(query)
+        engine = self._engine(query, key)
         if engine is not None:
-            self._pending = query, engine
+            # A shortcut can be reassigned while waiting for the timer or reply.
+            self._pending = query, key, engine
             self._timer.start(config.val.malgarin.suggestion_delay)
 
     @pyqtSlot()
     def _timeout(self) -> None:
         assert self._pending is not None
-        query, engine = self._pending
-        if self._reply is not None or self._engine(query) != engine:
+        query, key, engine = self._pending
+        if self._reply is not None or self._engine(query, key) != engine:
             self.cancel()
             return
 
@@ -182,11 +181,11 @@ class Suggestions(QObject):
         if reply is None or self.sender() is not reply:
             return
         assert self._pending is not None
-        query, engine = self._pending
+        query, key, engine = self._pending
         phrases = []
         if (reply.error() == QNetworkReply.NetworkError.NoError
                 and reply.attribute(QNetworkRequest.Attribute.HttpStatusCodeAttribute) == 200
-                and reply.bytesAvailable() <= _MAX_BYTES and self._engine(query) == engine):
+                and reply.bytesAvailable() <= _MAX_BYTES and self._engine(query, key) == engine):
             phrases = _parse(reply.read(_MAX_BYTES), engine, query)
         self.cancel()
         if phrases:

@@ -138,11 +138,11 @@ def exercise():
     a.run_js_async('document.querySelector("button").focus()', ready.append, world=usertypes.JsWorld.main)
     until(lambda: ready)
     run('fake-key <Space>')
-    until(lambda: a.data.fullscreen)
+    until(lambda: a.data.fullscreen and pages[a].title() == 'Full')
     assert not c.isVisible() and not handle.isVisible()
     assert a.geometry() == a.parentWidget().contentsRect() and focused(a)
     a.run_js_async('document.exitFullscreen()', world=usertypes.JsWorld.main)
-    until(lambda: not a.data.fullscreen)
+    until(lambda: not a.data.fullscreen and pages[a].title() == 'A')
     pair('Fullscreen exit:', a, 0.5)
     for name, command in [('Work', 'space-add'), ('Archive', 'space-file')]:
         run(f'space-create {name}')
@@ -161,14 +161,19 @@ def exercise():
     run('tab-split 2')
     QTest.keyClick(win, Qt.Key.Key_1, Qt.KeyboardModifier.AltModifier)
     assert focused(a)
+    run('space-mark 1,3')
+    assert strip.spaces.marked == {a, c, b}
     run('tab-close --force')
     single('Closed active:', c, [c, b])
+    assert strip.spaces.marked == {b}
     print('Survivor filed:', strip.spaces.group(c) is group and c.data.pinned)
     run('undo')
     reopened = widget.currentWidget()
     until(lambda: reopened.title() == 'A')
     assert list(browser.widgets()) == [reopened, c, b] and focused(reopened)
     assert strip.spaces.group(reopened) is group and reopened.data.pinned
+    assert strip.spaces.marked == {b}
+    run('space-clear')
     QTest.keyClick(win, Qt.Key.Key_2, Qt.KeyboardModifier.AltModifier)
     assert focused(c)
     browser.close_tab(reopened, add_undo=False)

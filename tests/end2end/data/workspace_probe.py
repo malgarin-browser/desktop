@@ -50,7 +50,8 @@ def until(condition):
 def loaded(tab, name):
     web = page(tab)
     target = url(name)
-    until(lambda: web.url() == target and web.title() == name and not web.isLoading())
+    title = name.partition('#')[0]
+    until(lambda: web.url() == target and web.title() == title and not web.isLoading())
 
 
 def check_split(left, right):
@@ -115,6 +116,16 @@ def save():
                 layout['splits'][0]['ratio'] == 0.64 and saved['tabs'][tabs.indexOf(right)].get('active'))
 
     until(checkpointed)
+    # Wait for separate checkpoints: a pending save from one pane must not
+    # hide a missing URL notification from the other.
+    for tab, method, target in ((right, 'pushState', 'right#notes'), (left, 'replaceState', 'left#sources')):
+        web = page(tab)
+        loads = QSignalSpy(web.loadStarted)
+        web.runJavaScript(f"history.{method}(null, '', '/{target}')")
+        until(lambda: web.url() == url(target))
+        until(lambda: target in path.read_text(encoding='utf-8'))
+        assert not loads
+    check_split(left, right)
     print('Workspace saved: 5 tabs, sleeping first, right focused', flush=True)
     os._exit(0)
 
@@ -132,8 +143,9 @@ def restore():
     assert not any(spaces.group(tab) is spaces.find('Empty') for tab in all_tabs())
     right = tabs.currentWidget()
     left, = [tab for tab in all_tabs() if tab is not right and tab.isVisible()]
-    loaded(left, 'left')
-    loaded(right, 'right')
+    loaded(left, 'left#sources')
+    loaded(right, 'right#notes')
+    assert page(right).history().backItem().url() == url('right')
     check_split(left, right)
     for layout in ('top', 'sidebar'):
         run('malgarin-layout ' + layout)

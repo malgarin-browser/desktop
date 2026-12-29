@@ -3,34 +3,18 @@
 """Offer independent tab and Space actions in the window's notification stack."""
 
 from functools import partial
-import re
 from typing import TYPE_CHECKING
 
-from qutebrowser.qt.core import QObject, QTimer, QUrl
+from qutebrowser.qt.core import QObject, QTimer
 
 from qutebrowser.config import config
 from qutebrowser.malgarin.notifications.cards import CLOSED_TAB, FILING
 from qutebrowser.malgarin.spaces import Spaces
+from qutebrowser.malgarin.tabs import tab_title
 from qutebrowser.utils import objreg
 
 if TYPE_CHECKING:
     from qutebrowser.mainwindow import mainwindow, tabbedbrowser
-
-
-_USERINFO = re.compile(r'//[^/?#\s]*@')
-
-
-def tab_title(title: str, url: QUrl) -> str:
-    # A saved or live title can itself be a URL, even before the URL is known.
-    title = title.strip()
-    if '@' in title and (_USERINFO.search(title) or
-                         (url.userInfo() and '@' + url.host() in title)):
-        return url.host() or 'Untitled tab'
-    if title and not title.startswith(('data:', 'javascript:')):
-        return title
-    if url.scheme() in ('data', 'javascript'):
-        return url.scheme() + ':…'
-    return url.fileName() or url.host() or 'Untitled tab'
 
 
 def closed_depth(browser: 'tabbedbrowser.TabbedBrowser', key: str) -> int | None:

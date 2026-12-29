@@ -8,10 +8,11 @@ from heapq import merge
 
 from qutebrowser.api import cmdutils
 from qutebrowser.completion.models import listcategory, miscmodels
-from qutebrowser.malgarin.closed import closed_depth, tab_title
+from qutebrowser.malgarin.closed import closed_depth
+from qutebrowser.malgarin.tabs import tab_address, tab_title
 from qutebrowser.utils import objreg
 
-from .models import PickerModel, TabResult, tab_address, tab_location
+from .models import PickerModel, TabResult, tab_location
 
 
 _CLOSED_TITLE = 'Recently closed'

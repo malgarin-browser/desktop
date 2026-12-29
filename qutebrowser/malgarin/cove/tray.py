@@ -11,7 +11,7 @@ from qutebrowser.qt.widgets import (
 from qutebrowser.config import config
 from qutebrowser.keyinput import keyutils, modeman
 from qutebrowser.malgarin import icons, typography
-from qutebrowser.malgarin.sidebar.labels import tab_address
+from qutebrowser.malgarin.tabs import tab_address, tab_url
 from qutebrowser.misc import objects
 from qutebrowser.utils import usertypes
 
@@ -307,10 +307,10 @@ class TopTray(QWidget):
 
     def detail(self, tab):
         if tab not in self.matches:
-            return tab_address(tab)
+            return tab_address(tab_url(tab))
         rank, url = self.matches[tab]
         if '%' in url and '%' not in self.query.text:
-            url = tab_address(tab)
+            url = tab_address(tab_url(tab))
         address = self.query.matching_address(url)
         if space := self.controller.spaces.group(tab):
             address = f'{breadcrumb(space)}  ·  {address}'

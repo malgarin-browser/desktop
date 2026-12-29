@@ -74,12 +74,16 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_layout
           tests/end2end/test_invocations.py::test_malgarin_cove
           tests/end2end/test_invocations.py::test_malgarin_sidebar
+          tests/end2end/test_invocations.py::test_malgarin_sidebar_scroll
+          tests/end2end/test_invocations.py::test_malgarin_sidebar_transitions
           tests/end2end/test_invocations.py::test_malgarin_sidebar_width
           tests/end2end/test_invocations.py::test_malgarin_motion
           tests/end2end/test_invocations.py::test_malgarin_spaces
           tests/end2end/test_invocations.py::test_malgarin_space_controls
+          tests/end2end/test_invocations.py::test_malgarin_space_placement
           tests/end2end/test_invocations.py::test_malgarin_space_batch
           tests/end2end/test_invocations.py::test_malgarin_space_sound
+          tests/end2end/test_invocations.py::test_malgarin_clear_tabs
           tests/end2end/test_invocations.py::test_malgarin_split
           tests/end2end/test_invocations.py::test_malgarin_split_picker
           tests/end2end/test_invocations.py::test_malgarin_navigation
@@ -99,12 +103,15 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_home
           tests/end2end/test_invocations.py::test_malgarin_home_gallery
           tests/end2end/test_invocations.py::test_malgarin_settings
+          tests/end2end/test_invocations.py::test_malgarin_compact_settings
+          tests/end2end/test_invocations.py::test_malgarin_settings_interface
           tests/end2end/test_invocations.py::test_malgarin_settings_search
           tests/end2end/test_invocations.py::test_malgarin_settings_privacy
           tests/end2end/test_invocations.py::test_malgarin_permissions
           tests/end2end/test_invocations.py::test_malgarin_site_dialogs
           tests/end2end/test_invocations.py::test_malgarin_certificates
           tests/end2end/test_invocations.py::test_malgarin_exit_privacy
+          tests/unit/utils/test_urlutils.py
           tests/end2end/test_invocations.py::test_malgarin_tracking
           tests/end2end/test_invocations.py::test_malgarin_context_menu
           tests/end2end/test_invocations.py::test_malgarin_controls
@@ -121,6 +128,7 @@ jobs:
           tests/end2end/test_invocations.py::test_malgarin_pair_workspace
           tests/end2end/test_invocations.py::test_malgarin_recovery_choice
           tests/end2end/test_invocations.py::test_malgarin_private_recovery
+          tests/end2end/test_invocations.py::test_malgarin_window_behavior
           tests/end2end/test_invocations.py::test_malgarin_window_lifecycle
           tests/end2end/test_invocations.py::test_malgarin_theme
           tests/end2end/test_invocations.py::test_malgarin_site_theme
@@ -136,6 +144,7 @@ jobs:
           tests/unit/test_malgarin_permissions.py
           tests/end2end/test_malgarin_downloads.py
           tests/end2end/test_invocations.py::test_malgarin_downloads
+          tests/unit/browser/webengine/test_webenginesettings.py::test_slack_user_agent
           tests/unit/browser/test_pdfjs.py
           tests/unit/browser/test_qutescheme.py::TestPDFJSHandler
           tests/unit/browser/test_downloads.py

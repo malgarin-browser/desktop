@@ -23,7 +23,7 @@ _PORTABLE = {
     'search.ignore_case', 'search.incremental', 'search.wrap', 'search.wrap_messages',
     'auto_save.session', 'malgarin.crash_recovery', 'session.lazy_restore',
     'new_instance_open_target', 'new_instance_open_target_window', 'confirm_quit',
-    'window.hide_decoration', 'window.transparent', 'content.fullscreen.window',
+    'window.hide_decoration', 'window.transparent', 'content.fullscreen.window', 'content.fullscreen.overlay_timeout',
     'malgarin.tab_layout', 'malgarin.preview_delay', 'tabs.tooltips',
     'malgarin.close_notification', 'malgarin.protect_pinned', 'tabs.pinned.frozen',
     'malgarin.animations', 'malgarin.reveal_on_hover', 'malgarin.reveal_delay', 'malgarin.hide_delay',
@@ -161,7 +161,7 @@ def _command(value: object, legacy: bool) -> str:
     command = value.partition(' ')[0]
     if command == 'aurora' or command.startswith('aurora-'):
         value = 'malgarin' + value[len('aurora'):]
-    return 'help -t' if value == 'malgarin-help' else value
+    return value
 
 
 def _shortcuts(keymaps: list[tuple[bool, dict]], imported: set[str], warnings: list[str]) -> int:

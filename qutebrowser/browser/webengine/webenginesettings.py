@@ -579,20 +579,18 @@ def _init_site_specific_quirks():
         "Safari/{webkit_version}"
     )
 
-    def maybe_newer_chrome_ua(at_least_version):
-        """Return a new UA if our current chrome version isn't at least at_least_version."""
-        current_chome_version = version.qtwebengine_versions().chromium_major
-        if current_chome_version >= at_least_version:
+    def maybe_newer_chrome_ua(at_least_version, report_version):
+        """Leave supported engines and user-selected browser identities alone."""
+        current = version.qtwebengine_versions().chromium_major
+        if current is None or current >= at_least_version:
+            return None
+        if config.instance.get_obj('content.headers.user_agent', fallback=False) is not usertypes.UNSET:
             return None
 
         return (
-            "Mozilla/5.0 ({os_info}) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            f"Chrome/{at_least_version} "
-            "Safari/537.36"
+            "Mozilla/5.0 ({os_info}) AppleWebKit/{webkit_version} (KHTML, like Gecko) "
+            f"Chrome/{report_version}.0.0.0 Safari/{{webkit_version}}"
         )
-
-    utils.unused(maybe_newer_chrome_ua)
 
     user_agents = [
         # Needed to avoid a "you're using a browser [...] that doesn't allow us
@@ -600,6 +598,8 @@ def _init_site_specific_quirks():
         # https://github.com/qutebrowser/qutebrowser/issues/5182
         ("ua-google", "https://accounts.google.com/*", firefox_ua),
         ("ua-gnome-gitlab", "https://gitlab.gnome.org/*", not_mozilla_ua),
+        # Slack serves an upgrade page below Chrome 143, including Qt's Chromium 140.
+        ("ua-slack", "https://*.slack.com/*", maybe_newer_chrome_ua(143, 152)),
     ]
 
     for name, pattern, ua in user_agents:

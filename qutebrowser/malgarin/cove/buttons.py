@@ -10,7 +10,7 @@ from qutebrowser.qt.widgets import QApplication, QToolButton
 from qutebrowser.utils import usertypes
 
 from qutebrowser.malgarin.icons import glyph
-from qutebrowser.malgarin.sidebar.labels import tab_address
+from qutebrowser.malgarin.tabs import tab_address, tab_url
 from qutebrowser.malgarin.typography import font
 
 from .controls import ICON_GAP, LEFT, CloseButton, Control, centered_box, pill, with_alpha
@@ -109,7 +109,7 @@ class TabButton(Control):
     def describe(self):
         self.title = self.bar.tab_title(self.tab)
         self.selected = self.tab is self.bar.active
-        self.detail = tab_address(self.tab) if self.bar.url_height and not self.tab.data.pinned else ''
+        self.detail = tab_address(tab_url(self.tab)) if self.bar.url_height and not self.tab.data.pinned else ''
         self.label = self.bar.address if self.selected and not self.pin and not self.detail else self.title
         self._label_width = None
         self.show_icon = self.tab.data.should_show_icon()

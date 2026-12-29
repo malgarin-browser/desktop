@@ -2,6 +2,8 @@
 
 """Drive the real loose shelf, appearance popup and temporary folder projection."""
 
+import os
+from pathlib import Path
 from time import monotonic
 
 from qutebrowser.api import cmdutils
@@ -62,15 +64,44 @@ def snapshot():
     return record['malgarin-workspace']['spaces']
 
 
+def edit_rows(expected, replacement=None, *, shortcut=False):
+    until(strip.transitions.isHidden)
+    QTest.mouseClick(button(view, 'Manage Spaces'), left)
+    menu = objects.qapp.activePopupWidget()
+    assert QTest.qWaitForWindowExposed(menu)
+    action, = (a for a in menu.actions() if a.text() == 'Pin rows…')
+    if shortcut:
+        QTest.keyClick(window.windowHandle(), Qt.Key.Key_P)
+    else:
+        pos = menu.actionGeometry(action).center()
+        QTest.mouseMove(menu.windowHandle(), pos)
+        if folder := os.environ.get('QUTE_PHASE2_CAPTURE'):
+            menu.grab().save(str(Path(folder) / 'pin-rows-menu.png'))
+        QTest.mouseClick(menu.windowHandle(), left, pos=pos)
+    cmd = window.status.cmd
+    until(cmd.hasFocus)
+    assert cmd.text() == expected
+    if replacement is None:
+        QTest.keyClick(window.windowHandle(), Qt.Key.Key_Escape)
+    else:
+        for _ in expected[len(':pin-rows '):]:
+            QTest.keyClick(window.windowHandle(), Qt.Key.Key_Backspace)
+        QTest.keyClicks(cmd, replacement)
+        QTest.keyClick(window.windowHandle(), Qt.Key.Key_Return)
+    until(lambda: not cmd.hasFocus())
+
+
 def check_rows(pins):
-    run('pin-rows 3 1 2')
-    reject(spaces.set_pin_rows, '2 0 3')
+    active, order = tabs.currentWidget(), list(browser.widgets())
+    edit_rows(':pin-rows ', '3 1 2')
+    for invalid in ('0', '1 5 2', '1 two', '1 auto'):
+        reject(spaces.set_pin_rows, invalid)
     assert cell(pins[0]).top() == cell(pins[2]).top() < cell(pins[3]).top() < cell(pins[4]).top()
     assert abs(cell(pins[3]).center().x() - view.rect().center().x()) <= 1
     handle = window.windowHandle()
     row = cell(pins[2])
     edge = view.mapTo(window, QPoint(row.center().x(), row.bottom()))
-    order = list(browser.widgets())
+    sessions.session_manager.save('pin-rows', only_window=window.win_id)
     QTest.mousePress(handle, left, pos=view.mapTo(window, row.center()))
     QTest.mouseMove(handle, edge)
     QTest.mouseRelease(handle, left, pos=edge)
@@ -78,8 +109,9 @@ def check_rows(pins):
     assert list(browser.widgets()) == order
     button(window, 'Undo filing').click()
     assert spaces.pin_rows == (3, 1, 2) and cell(pins[2]).top() == row.top()
-    run('pin-rows auto')
+    edit_rows(':pin-rows 3 1 2 ', 'auto', shortcut=True)
     assert cell(pins[0]).top() == cell(pins[3]).top()
+    assert tabs.currentWidget() is active and list(browser.widgets()) == order
     run('pin-rows 1 2 1 1 1 1 1 1 1 1 1')
     window.resize(950, 350)
     objects.qapp.processEvents()
@@ -103,6 +135,8 @@ def check_rows(pins):
 def check_branches():
     run('space-create Work/Log%2FBook/Notes')
     run('space-create Archive')
+    edit_rows(':pin-rows 1 2 3 ')
+    assert spaces.pin_rows == (1, 2, 3)
     root = spaces.find('Work')
     branch = spaces.find('Work/Log%2fBook')
     child = spaces.find('Work/Log%2FBook/Notes')
@@ -201,6 +235,25 @@ def check_focus(branch, child):
     print('Spaces: durable rows and styles, transient scope and folds')
 
 
+def check_restored_rows():
+    # The original window had no folders when the row sizes were saved.
+    previous = set(objreg.window_registry)
+    sessions.session_manager.load('pin-rows', temp=True)
+    restored_id, = set(objreg.window_registry) - previous
+    restored = objreg.window_registry[restored_id]
+    other = restored.findChild(TabStrip)
+    until(lambda: other.isVisible() and other.width() == strip.width())
+    # The ordinary page precedes the pins in native order, not on the shelf.
+    pins = list(other.spaces.pin_indices())
+    assert len(pins) == 12
+    rows = [other.tab_rect(i) for i in pins[:6]]
+    assert all(row.isValid() for row in rows)
+    a, b, c, d, e, f = (row.top() for row in rows)
+    assert a == b == c < d < e == f
+    assert spaces.pin_rows == (1, 2, 3)
+    restored.close()
+
+
 def exercise():
     objects.qapp.setActiveWindow(window)
     window.resize(1040, 850)
@@ -208,6 +261,7 @@ def exercise():
     pins = [pin(f'Pin {i}') for i in range(12)]
     check_rows(pins)
     check_focus(*check_branches())
+    check_restored_rows()
     quitter.quit_()
 
 

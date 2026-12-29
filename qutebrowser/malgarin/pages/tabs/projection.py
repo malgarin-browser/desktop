@@ -3,11 +3,10 @@
 """Project the live tabs into Space groups or cross-window duplicate groups."""
 from collections import Counter, defaultdict
 
-from qutebrowser.malgarin.commands.models import tab_address
 from qutebrowser.malgarin.commands.tabs import tab_metadata
 from qutebrowser.malgarin.cove.model import breadcrumb
 from qutebrowser.malgarin.sidebar.space_appearance import default_icon
-from qutebrowser.malgarin.tabs import duplicate_url
+from qutebrowser.malgarin.tabs import duplicate_url, tab_address
 from qutebrowser.qt.core import QUrl
 
 from .rows import Entry, Group, tab_count

@@ -50,7 +50,7 @@ def note(item):
     if item.key == MODE:
         key = shortcut_label('normal', 'hint')
         if not key:
-            return 'No shortcut is assigned to show link hints. Use the hint command on a page.'
+            return 'Assign “Show link hints” in Keyboard shortcuts to use hints on a page.'
         if hints.mode == 'number':
             return f'Press {key} on a page, then type a number or filter by link text.'
         if hints.mode == 'word' and not has_dictionary():
@@ -61,7 +61,7 @@ def note(item):
     if hints.auto_follow == 'never':
         if key := follow_key():
             return f'Narrow the hints to one match, then press {key} to follow it.'
-        return 'No shortcut is assigned to follow the selected hint. Choose an automatic option.'
+        return 'Assign “Follow selected hint” in Keyboard shortcuts or choose an automatic option.'
     if hints.auto_follow == 'always':
         return 'Follow the only available link immediately, even before you type anything.'
     if hints.auto_follow == 'full-match':

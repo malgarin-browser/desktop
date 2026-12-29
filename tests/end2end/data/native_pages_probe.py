@@ -148,8 +148,7 @@ def navigate(tab):
     assert library.dialog is None and library.results.hasFocus()
     press(key.Key_F1)
     help_page = surface('help')
-    press(key.Key_Slash)
-    assert help_page.field.hasFocus()
+    assert help_page.field.hasFocus() and help_page.results.isVisible()
     for char in 'tabs':
         press(char)
     until(lambda: help_page.rows.items, 'Guide search')

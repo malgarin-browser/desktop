@@ -2,9 +2,10 @@
 
 """Services shared by the windows of one running Malgarin profile."""
 
+from time import monotonic_ns
 from typing import TYPE_CHECKING
 
-from qutebrowser.qt.core import QObject, Qt, pyqtSignal, pyqtSlot
+from qutebrowser.qt.core import QEvent, QObject, Qt, pyqtSignal, pyqtSlot
 from qutebrowser.qt.gui import QIcon, QPixmap
 
 import qutebrowser
@@ -106,11 +107,25 @@ class Profile(QObject):
             config.instance.changed.emit(name)
         self.interface_changed.emit()
 
+    def eventFilter(self, window, event):
+        """Track regular windows even when the active window is private."""
+        kind = event.type()
+        if kind == QEvent.Type.Show:
+            window.last_visible = monotonic_ns()
+        elif kind == QEvent.Type.WindowActivate:
+            window.last_visible = window.last_focused = monotonic_ns()
+            sessions.session_manager.save_autosave()
+        elif kind in (QEvent.Type.Move, QEvent.Type.Resize) and window.remember_geometry:
+            sessions.session_manager.save_autosave()
+        return False
+
     @pyqtSlot(mainwindow.MainWindow)
     def _on_new_window(self, window: mainwindow.MainWindow) -> None:
         if window.is_private:
             log.private_window_opened()
             self.private_window_opened.emit()
+        else:
+            window.installEventFilter(self)
         self.library.install(window)
         controller = MalgarinWindow(window, self)
         objreg.register('malgarin-window', controller, scope='window', window=window.win_id)
