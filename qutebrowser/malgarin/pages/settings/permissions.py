@@ -27,3 +27,8 @@ PROMPTS = {
     QUOTA: ('Site storage', 'archive'),
     HANDLER: ('Link handling', 'arrow-square-out'),
 }
+
+
+def saved_choices(*, private):
+    """Block and allow labels shared by site requests and Saved permissions."""
+    return ('Block this session', 'Allow this session') if private else ('Always block', 'Always allow')
