@@ -29,10 +29,10 @@ class Permission(Decision):
             body = f'Let this site open {request.scheme} links for this session?'
             if keys:
                 body += ' This applies only to this site and link type.'
+        saved_block, saved_allow = permissions.saved_choices(private=private)
         if keys and option == permissions.JOINT:
             scope = 'both devices' if len(keys) == 2 else 'the ' + permissions.PROMPTS[keys[0]][0].lower()
-            choice = 'The session choice' if private else '“Always”'
-            body += f' {choice} applies to {scope}.'
+            body += f' “{saved_allow}” and “{saved_block}” apply to {scope}.'
         if private:
             body += ' Private decisions expire when you close all private windows.'
         self._header(title, icon, body)
@@ -40,6 +40,5 @@ class Permission(Decision):
         self.actions = [self._answer(deny, 'no', 191, 'text'), self._answer(allow, 'yes', 191, 'accent')]
         self.saved = []
         if keys:
-            deny, allow = ('Block this session', 'Allow this session') if private else ('Always block', 'Always allow')
-            self.saved = [self._answer(deny, 'no', 191, 'quiet', save=True),
-                          self._answer(allow, 'yes', 191, 'quiet', save=True)]
+            self.saved = [self._answer(saved_block, 'no', 191, 'quiet', save=True),
+                          self._answer(saved_allow, 'yes', 191, 'quiet', save=True)]

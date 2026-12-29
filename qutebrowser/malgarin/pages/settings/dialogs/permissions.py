@@ -170,11 +170,20 @@ class SavedPermissions(Sheet):
         self.all_site.hide()
         self.effect.hide()
         self.error.hide()
-        writable = self.page.site_data.private or not self.page.store.managed(permissions.SAVED)
+        private = self.page.site_data.private
+        writable = private or not self.page.store.managed(permissions.SAVED)
         self.submit.setEnabled(writable)
-        if self.answers and not writable:
-            self.error.setText('Saved permissions are managed by your configuration.')
-            self.error.show()
+        if self.answers:
+            self.empty.setText('No matching permissions.')
+            if not writable:
+                self.error.setText('Saved permissions are managed by your configuration.')
+                self.error.show()
+        elif not writable:
+            self.empty.setText('Your configuration prevents saving site permissions.')
+        else:
+            block, allow = permissions.saved_choices(private=private)
+            status = 'No permissions saved for this private session.' if private else 'No saved permissions.'
+            self.empty.setText(f'{status}\nTo save one, choose “{allow}” or “{block}”.')
         self.intro.setVisible(bool(self.answers))
         self.search.setVisible(bool(self.answers))
         if reviewing:
@@ -195,12 +204,6 @@ class SavedPermissions(Sheet):
         self.listing.setVisible(bool(items))
         self.submit.setVisible(bool(items))
         self.empty.setVisible(not items)
-        if self.answers:
-            self.empty.setText('No matching permissions.')
-        elif self.page.site_data.private:
-            self.empty.setText('No answers saved for this private session.')
-        else:
-            self.empty.setText('No saved permissions. Choose Always or Never on a website request to save an answer.')
         if items:
             row = next((i for i, item in enumerate(items) if item == selected), 0)
             self.listing.setCurrentIndex(self.rows.index(row))

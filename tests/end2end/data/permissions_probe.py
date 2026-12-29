@@ -21,6 +21,8 @@ from qutebrowser.utils import objreg, urlmatch, usertypes
 regular, = objreg.window_registry.values()
 first, second = os.environ['MALGARIN_TEST_ORIGINS'].split()
 settings = 'qute://settings/'
+saved_actions = {'yes': 'Always allow', 'no': 'Always block'}
+session_actions = {'yes': 'Allow this session', 'no': 'Block this session'}
 
 
 def until(done, message):
@@ -68,8 +70,17 @@ def camera(window, origin, expected, *, answer=None, remember=False,
         assert question.permission.option == (permissions.JOINT if microphone else permissions.CAMERA)
         if before_answer:
             before_answer(question.permission)
-        flag = '--save ' if remember else ''
-        CommandRunner(window.win_id).run(f'prompt-accept {flag}{answer}')
+        if remember:
+            panel = window._prompt_container._prompt
+            labels = session_actions if window.is_private else saved_actions
+            buttons = {button.text(): button for button in panel.saved}
+            assert buttons.keys() == set(labels.values())
+            if microphone:
+                text = panel.body.toPlainText()
+                assert all(label in text for label in buttons) and 'the microphone' in text
+            buttons[labels[answer]].click()
+        else:
+            CommandRunner(window.win_id).run(f'prompt-accept {answer}')
     until(lambda: js(tab, '!!window.result'), f'Camera unanswered for {origin}')
     result = js(tab, 'window.result')
     # The queue emits None again when the answer dismisses the prompt.
@@ -162,6 +173,8 @@ def check_private():
     private.show()
     sheet = saved(private)
     assert not answers(sheet) and sheet.empty.isVisible()
+    assert 'Always' not in sheet.empty.text()
+    assert all(label in sheet.empty.text() for label in session_actions.values())
     page = sheet.page
     assert first not in js(page.tab, 'document.documentElement.outerHTML')
     sheet.cancel.click()
@@ -198,6 +211,10 @@ def exercise():
         assert answers(saved(regular)) == {(second, permissions.CAMERA): 'Block'}
         print('Restart: only the second site is blocked')
     else:
+        sheet = saved(regular)
+        assert sheet.empty.isVisible()
+        assert all(label in sheet.empty.text() for label in saved_actions.values())
+        sheet.cancel.click()
         camera(regular, first, 'allowed', answer='yes', remember=True)
         camera(regular, second, 'denied', answer='no', remember=True)
         camera(regular, first, 'allowed')
