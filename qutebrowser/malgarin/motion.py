@@ -68,8 +68,7 @@ class DesktopMotion(QObject):
         if option == 'malgarin.animations':
             self._set(self._system_enabled)
         elif (option == 'tabs.show' or
-              (option == 'statusbar.show' and config.val.malgarin.tab_bar == 'sidebar') or
-              (option == 'malgarin.tab_bar' and config.val.malgarin.tab_bar == 'native')):
+              (option == 'statusbar.show' and config.val.malgarin.tab_bar == 'sidebar')):
             self._override = False
 
     @property

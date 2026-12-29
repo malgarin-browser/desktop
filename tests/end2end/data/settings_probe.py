@@ -214,6 +214,8 @@ def compact_settings(page):
     layout = 'malgarin.tab_bar'
     hit(page, layout, 'top')
     assert page.value(layout) == 'top' and page.inactive(items['tabs.position'])
+    press(key.Key_Right)
+    assert page.value(layout) == 'top'
     press(key.Key_Left)
     until(lambda: page.value(layout) == 'sidebar')
     hit(page, 'tabs.position', 'right')
@@ -879,7 +881,6 @@ def open_window(private):
 
 def tab_appearance(page, controls):
     item = controls['malgarin.tab_layout']
-    assert page.inactive(item) and not page.can_reset(item)  # Native bar.
     run('set -t tabs.show never')
     hit(page, 'malgarin.tab_bar', 'top')
     assert page.inactive(item)  # Hidden bar.
@@ -1099,12 +1100,11 @@ def edits(page):
     controls = options()
     page.choose('Tabs & windows')
     layout = controls['malgarin.tab_bar']
-    page.activate(layout, 'native')
-    assert config.val.malgarin.tab_bar == 'native' and not tabs.tab_bar().presented_elsewhere
-    assert page.inactive(controls['tabs.width']) and page.inactive(controls['tabs.position'])
+    assert list(page.choices(layout)) == ['sidebar', 'top']
     tab_appearance(page, controls)
-    page.activate(layout, 'sidebar')
-    assert tabs.tab_bar().presented_elsewhere
+    hit(page, layout.key, 'sidebar')
+    assert win._tab_area.cove is None and tabs.tab_bar().isHidden()
+    assert not page.inactive(controls['tabs.width']) and not page.inactive(controls['tabs.position'])
 
     limit = controls['tabs.undo_stack_size']
     saved = config.val.tabs.undo_stack_size

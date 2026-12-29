@@ -155,8 +155,6 @@ class MalgarinWindow(QObject):
         Sidebar brings the status line with it. Cove leaves it independent.
         Toggle again to return to your saved visibility settings.
         """
-        if self.profile.settings.malgarin.tab_bar == 'native':
-            raise cmdutils.CommandError('Use Sidebar or Cove to toggle compact mode.')
         self.profile.motion.toggle()
 
     @cmdutils.register(instance='malgarin-window', scope='window',

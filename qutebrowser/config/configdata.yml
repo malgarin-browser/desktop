@@ -2446,12 +2446,11 @@ malgarin.tab_bar:
     valid_values:
       - sidebar: Show pinned tiles above a vertical list of tabs.
       - top: Show Cove, a horizontal strip with pins first.
-      - native: Use the original qutebrowser tab bar.
   default: sidebar
   desc: >-
     Tab layout for this profile. Use `:malgarin-layout` to switch between
-    Sidebar and Cove. Drag within each group to reorder. Numbers refer to
-    native tab positions, even when pins are displayed together.
+    Sidebar and Cove. Drag within each group to reorder. Tab numbers follow
+    the underlying tab order, even when pins are displayed together.
 
 malgarin.tab_layout:
   type:
@@ -2781,8 +2780,8 @@ tabs.position:
   default: left
   type: Position
   desc: >-
-    Position of the native tab bar. Sidebar uses the right edge for `right`
-    and the left edge otherwise. Cove always uses the top edge.
+    Sidebar uses the right edge for `right` and the left edge otherwise.
+    Cove always uses the top edge.
 
 tabs.select_on_remove:
   default: 'next'

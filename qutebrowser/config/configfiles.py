@@ -450,6 +450,7 @@ class YamlMigrations(QObject):
         self._migrate_bindings_default()
         self._migrate_font_default_family()
         self._migrate_font_replacements()
+        self._migrate_string_value('malgarin.tab_bar', r'^native$', 'sidebar')
 
         self._migrate_bool('tabs.favicons.show', 'always', 'never')
         self._migrate_bool('scrolling.bar', 'always', 'overlay')

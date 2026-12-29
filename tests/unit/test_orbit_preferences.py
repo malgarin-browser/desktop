@@ -70,6 +70,15 @@ def test_legacy_values_and_explicit_defaults_survive_reload(config_stub, yaml_co
     assert not config_stub.val.malgarin.online_suggestions
 
 
+def test_import_retired_tab_layout(config_stub):
+    warnings = []
+    profile = _native({'malgarin.tab_bar': 'native', 'tabs.position': 'right'})
+    assert preferences.apply(profile, None, warnings) == (2, 0)
+    assert not warnings
+    assert config_stub.val.malgarin.tab_bar == 'sidebar'
+    assert config_stub.val.tabs.position == QTabWidget.TabPosition.East
+
+
 def test_unsafe_and_invalid_fields_do_not_poison_other_settings(config_stub):
     native = _native({
         'aliases': {'x': 'spawn secret'}, 'content.javascript.enabled': False,

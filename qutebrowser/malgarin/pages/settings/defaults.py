@@ -43,7 +43,7 @@ TAB_LOCAL = {
 }
 _PLACEMENT = {'first': 'Beginning', 'last': 'End', 'prev': 'Before current', 'next': 'After current'}
 TAB_CHOICES = {
-    'malgarin.tab_bar': {'sidebar': 'Sidebar', 'top': 'Top bar', 'native': 'Native'},
+    'malgarin.tab_bar': {'sidebar': 'Sidebar', 'top': 'Top bar'},
     'tabs.new_position.unrelated': _PLACEMENT,
     'tabs.new_position.related': _PLACEMENT,
     'malgarin.duplicate_tabs': {'allow': 'Allow duplicates', 'switch': 'Switch to existing', 'ask': 'Ask each time'},

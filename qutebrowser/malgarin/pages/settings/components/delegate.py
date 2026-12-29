@@ -387,21 +387,7 @@ class OptionDelegate(QStyledItemDelegate):
             box(p, tile, ink.selected if on else ink.field, ink.accent if on else ink.edge, 9)
             image = tile.adjusted(5, 5, -5, -32)
             preview(p, image, background, page.light, 5, theme=True)
-            if side == 'native':
-                # The native strip follows tabs.position, without Sidebar's
-                # icon grid or Cove's floating groups.
-                edge = page.value('tabs.position')
-                vertical = edge in ('left', 'right')
-                for n in range(3):
-                    if vertical:
-                        x = image.left() if edge == 'left' else image.right() - 22
-                        tab = QRect(x, image.y() + n * 15, 23, 14)
-                    else:
-                        top = image.y() if edge == 'top' else image.bottom() - 11
-                        tab = QRect(image.x() + n * image.width() // 3, top, image.width() // 3 - 1, 12)
-                    box(p, tab, ink.selected if n == 1 else ink.foot, ink.rule, 2)
-                    box(p, tab.adjusted(4, 5, -4, -5), ink.accent if n == 1 else ink.muted, radius=1)
-            elif side == 'top':
+            if side == 'top':
                 # Mirror the three groups in the horizontal bar.
                 wing = image.width() // 5
                 center = image.adjusted(wing + 6, 4, -wing - 6, 0)

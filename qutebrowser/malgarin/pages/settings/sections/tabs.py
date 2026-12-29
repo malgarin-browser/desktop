@@ -10,7 +10,7 @@ WINDOW_GROUP = 'Window behavior'
 
 def register(group):
     add = group('Tab bar & layout', 'sidebar')
-    add('malgarin.tab_bar', 'Tab bar layout', 'Choose Sidebar, Top bar or the native tab bar for this profile.')
+    add('malgarin.tab_bar', 'Tab bar layout', 'Show tabs in the vertical Sidebar or in Cove, the horizontal top bar.')
     add('tabs.position', 'Sidebar position', 'Choose which side of the window holds your tabs.')
     add('tabs.show', 'Tab bar visibility', 'Keep the sidebar or top bar visible, show it temporarily or hide it.',
         topic='missing-sidebar')
