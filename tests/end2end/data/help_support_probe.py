@@ -73,6 +73,34 @@ def check_reference(topic, path):
     return page
 
 
+def check_command_visibility(page):
+    debug = objects.args.debug
+    text = page.reader.toPlainText()
+    assert 'mode-leave' in text  # Non-normal modes are still part of user Help.
+    for name in ('debug-crash', 'debug-console', 'debug-all-objects'):
+        assert (name in text) == debug, name
+        page.find(':help :' + name)
+        results = page.rows.items
+        if debug:
+            assert results and results[0].path == 'commands.html#' + name
+        else:
+            assert not any(name in item.title or name in item.body for item in results)
+    page.field.setText(':debug-')
+    capture(page, 'debug-search' if debug else 'normal-search')
+    assert any(item.path.startswith('commands.html#debug-') for item in page.rows.items) == debug
+    page.field.setText(':help :mode-leave')
+    assert page.rows.items[0].path == 'commands.html#mode-leave'
+    QTest.keyClick(host.windowHandle(), Qt.Key.Key_Escape)
+    if debug:
+        assert check_reference(':debug-crash', 'commands.html#debug-crash') is page
+        capture(page, 'debug-command')
+    else:
+        target = QUrl('qute://help/commands.html#debug-crash')
+        run('open ' + target.toString())
+        until(lambda: page.tab.url() == target and page.fragment == target.fragment(), 'Hidden topic link')
+        assert page.reader.visible_anchor != target.fragment() and 'debug-crash' not in page.reader.toPlainText()
+
+
 def check_settings():
     for topic, target in (('tabs.position', 'qute://settings/#input-tabs.position'),
                           ('content.headers.custom', 'qute://settings/')):
@@ -149,6 +177,11 @@ def exercise():
     page = check_reference(':open', 'commands.html#open')
     assert 'Open a URL' in page.reader.toPlainText()
     capture(page, 'commands')
+    check_command_visibility(page)
+    if objects.args.debug:
+        print('PASS: debug help')
+        quitter.quit_()
+        return
     assert check_reference(':malgarin-help', 'commands.html#malgarin-help') is page
     check_reference('tabs.show', 'settings.html#tabs.show')
     check_settings()

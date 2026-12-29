@@ -103,7 +103,13 @@ def _manual(path):
             return '<p><code>' + escape(source).replace('\n', '<br>') + '</code></p>'
         # The generated XHTML article excludes the theme, scripts and footer.
         body = source.partition('<div id="content">')[2].partition('<div id="footnotes">')[0]
-        return _rich(ElementTree.fromstring('<div>' + body))
+        document = ElementTree.fromstring('<div>' + body)
+        if path == 'commands.html' and not objects.args.debug:
+            # Full upstream builds put both the quick table and the individual
+            # entries in this section. Keep syntax and flags for all other modes.
+            for section in document.findall("div/h2[@id='_debugging_commands']/.."):
+                document.remove(section)
+        return _rich(document)
     except (OSError, UnicodeError, ElementTree.ParseError):
         return ''
 
@@ -122,6 +128,10 @@ def _entries(pages):
             continue
         guide = path in GUIDES
         body = article(path, search=True)
+        if path == 'contributing.html' and not objects.args.debug:
+            # Keep the upstream article intact, but don't surface its command
+            # examples as matches or excerpts in ordinary Help searches.
+            body = re.sub(r':debug-[\w-]+', '…', body)
         parts = HEADING.split(BINDING.sub('', body) if guide else body)
         symbol = GUIDES[path][1] if guide else 'books'
         intro = plain(parts[0]) or '  ·  '.join(plain(t) for t in parts[3:20:4])
@@ -159,8 +169,8 @@ def catalog():
         'Malgarin guides': _guides(),
         commands: (
             Entry(commands, 'qutebrowser', 'terminal-window', 'commands.html', 'Browse commands'),
-            *(Entry(':' + name, commands, 'terminal-window', 'commands.html#' + name, command.desc)
-              for name, command in sorted(objects.commands.items()) if not command.deprecated),
+            *(Entry(':' + name, commands, 'terminal-window', 'commands.html#' + name, description)
+              for name, description in documents.command_topics()),
         ),
         settings: (
             Entry(settings, 'qutebrowser', 'sliders-horizontal', 'settings.html', 'Browse settings'),
