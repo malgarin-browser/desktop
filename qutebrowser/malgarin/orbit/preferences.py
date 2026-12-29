@@ -69,6 +69,8 @@ _MAXIMUM = {
 def _translate(name: str, value: object) -> tuple[str, object]:
     if name.startswith('aurora.'):
         name = 'malgarin' + name[len('aurora'):]
+    if name == 'malgarin.tab_bar' and value == 'native':
+        return name, 'sidebar'
     if name in _BOOLEANS and isinstance(value, bool):
         name, yes, no = _BOOLEANS[name]
         return name, yes if value else no

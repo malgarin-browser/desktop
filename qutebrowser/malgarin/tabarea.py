@@ -35,6 +35,9 @@ class TabArea(QWidget):
         super().__init__(parent)
         self._tabs = browser.widget
         self._tabs.setParent(self)
+        bar = self._tabs.tab_bar()
+        bar.presented_elsewhere = True
+        bar.maybe_hide()
         self._rail = QFrame(self)
         self._rail.setObjectName('tabRail')
         splits = SplitController(parent)
@@ -132,11 +135,7 @@ class TabArea(QWidget):
             self._strip.viewport().update()
 
     def _configure(self):
-        layout = config.val.malgarin.tab_bar
-        bar = self._tabs.tab_bar()
-        bar.presented_elsewhere = layout != 'native'
-        bar.maybe_hide()
-        self._choose_view(layout)
+        self._choose_view(config.val.malgarin.tab_bar)
         self._right = config.instance.get_str('tabs.position') == 'right'
         self._strip.right = self._right
         if self._chrome is None:
@@ -152,7 +151,7 @@ class TabArea(QWidget):
     def _arrange(self):
         mode = self._mode
         tab = self._tabs.currentWidget()
-        enabled = (self._tabs.tab_bar().presented_elsewhere and mode != 'never' and
+        enabled = (mode != 'never' and
                    (mode != 'multiple' or self._tabs.count() > 1) and
                    not (tab and tab.data.fullscreen))
         auto = enabled and mode == 'switching'

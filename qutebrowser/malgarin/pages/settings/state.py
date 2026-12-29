@@ -109,8 +109,6 @@ class OptionState:
         if item.key in ('downloads.location.remember', link_hints.KEYS) or item.key in suggestions.ONLINE_CHOICES or (
                 item.key == suggestions.ONLINE and self.host.is_private):
             return not self.inactive(item)
-        if item.key == 'malgarin.tab_layout':
-            return self.value('malgarin.tab_bar') != 'native'
         return not self._sidebar_disabled(item)
 
     def _has_pdf_viewer(self):
@@ -162,10 +160,6 @@ class OptionState:
             return ''
         if self._sidebar_disabled(item):
             return 'Choose Sidebar under Tab bar layout to change this setting.'
-        if self.value('malgarin.tab_bar') == 'native' and item.key in (
-                'malgarin.tab_layout', 'malgarin.reveal_on_hover', 'malgarin.reveal_delay',
-                'malgarin.hide_delay', 'malgarin.preview_delay'):
-            return 'Choose Sidebar or Top bar to use this setting.'
         if item.key == 'tabs.show':
             return ''
         mode = self.value('tabs.show')

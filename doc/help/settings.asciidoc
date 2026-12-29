@@ -307,7 +307,7 @@
 |<<malgarin.sleep_minutes,malgarin.sleep_minutes>>|Minutes a tab must spend in the background before it can sleep.
 |<<malgarin.sleep_sites,malgarin.sleep_sites>>|URL patterns to keep awake. Use `*.example.org` for a domain and its subdomains.
 |<<malgarin.sleep_tabs,malgarin.sleep_tabs>>|Free memory by putting idle background tabs to sleep after `malgarin.sleep_minutes`. Select a sleeping tab to reload its page.
-|<<malgarin.tab_bar,malgarin.tab_bar>>|Tab layout for this profile. Use `:malgarin-layout` to switch between Sidebar and Cove. Drag within each group to reorder. Numbers refer to native tab positions, even when pins are displayed together.
+|<<malgarin.tab_bar,malgarin.tab_bar>>|Tab layout for this profile. Use `:malgarin-layout` to switch between Sidebar and Cove. Drag within each group to reorder. Tab numbers follow the underlying tab order, even when pins are displayed together.
 |<<malgarin.tab_layout,malgarin.tab_layout>>|What unpinned tabs show in the sidebar and Cove, the top bar. Click the selected tab to edit its address.
 |<<messages.timeout,messages.timeout>>|Duration (in milliseconds) to show messages in the statusbar for.
 |<<new_instance_open_target,new_instance_open_target>>|How to open links in an existing instance if a new one is launched.
@@ -361,7 +361,7 @@
 |<<tabs.padding,tabs.padding>>|Padding (in pixels) around text for tabs.
 |<<tabs.pinned.frozen,tabs.pinned.frozen>>|Force pinned tabs to stay at fixed URL.
 |<<tabs.pinned.shrink,tabs.pinned.shrink>>|Shrink pinned tabs down to their contents.
-|<<tabs.position,tabs.position>>|Position of the native tab bar. Sidebar uses the right edge for `right` and the left edge otherwise. Cove always uses the top edge.
+|<<tabs.position,tabs.position>>|Sidebar uses the right edge for `right` and the left edge otherwise. Cove always uses the top edge.
 |<<tabs.select_on_remove,tabs.select_on_remove>>|Which tab to select when the focused tab is removed.
 |<<tabs.show,tabs.show>>|When to show the tab bar. Use `:malgarin-toggle-compact` to temporarily change visibility without changing this setting.
 |<<tabs.show_switching_delay,tabs.show_switching_delay>>|Duration (in milliseconds) to show the tab bar before hiding it when tabs.show is set to 'switching'.
@@ -4023,7 +4023,7 @@ Default: +pass:[true]+
 
 [[malgarin.tab_bar]]
 === malgarin.tab_bar
-Tab layout for this profile. Use `:malgarin-layout` to switch between Sidebar and Cove. Drag within each group to reorder. Numbers refer to native tab positions, even when pins are displayed together.
+Tab layout for this profile. Use `:malgarin-layout` to switch between Sidebar and Cove. Drag within each group to reorder. Tab numbers follow the underlying tab order, even when pins are displayed together.
 
 Type: <<types,String>>
 
@@ -4031,7 +4031,6 @@ Valid values:
 
  * +sidebar+: Show pinned tiles above a vertical list of tabs.
  * +top+: Show Cove, a horizontal strip with pins first.
- * +native+: Use the original qutebrowser tab bar.
 
 Default: +pass:[sidebar]+
 
@@ -4772,7 +4771,7 @@ Default: +pass:[false]+
 
 [[tabs.position]]
 === tabs.position
-Position of the native tab bar. Sidebar uses the right edge for `right` and the left edge otherwise. Cove always uses the top edge.
+Sidebar uses the right edge for `right` and the left edge otherwise. Cove always uses the top edge.
 
 Type: <<types,Position>>
 

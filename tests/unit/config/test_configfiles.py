@@ -640,6 +640,9 @@ class TestYamlMigrations:
 
         return run
 
+    def test_retired_tab_layout(self, migration_test):
+        migration_test('malgarin.tab_bar', 'native', 'sidebar')
+
     def test_deleted_key(self, monkeypatch, yaml, autoconfig):
         """A key marked as deleted should be removed."""
         autoconfig.write({'hello': {'global': 'world'}})
