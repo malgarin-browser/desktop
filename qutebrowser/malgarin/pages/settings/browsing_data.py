@@ -17,6 +17,8 @@ from qutebrowser.utils import log, message
 
 CLEAR = 'malgarin.clear_browsing_data'
 ON_EXIT = 'malgarin.clear_on_exit'
+PRIVATE_CLEAR_NOTE = ('Clear cookies or cached files across all private windows in this profile. '
+                      'Regular browsing data won’t change.')
 TYPES = {
     'history': ('Browsing history', 'Visited pages and address suggestions. Open tabs and saved sessions stay.'),
     'searches': ('Recent searches', 'Search commands and suggestions from past visits. Other commands stay.'),

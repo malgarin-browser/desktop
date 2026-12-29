@@ -347,9 +347,11 @@ GUIDES = {
         <h2><a name="cookies"></a>Clear site data</h2>
         <p>In <a href="qute://settings/#clear-data">Settings → Privacy &amp; security</a>, open
         <strong>Stored cookies</strong> to remove one cookie or all cookies for a domain. This can sign you out of that site.</p>
-        <p>Choose <strong>Clear browsing data</strong> to remove history, searches, cookies or cached files.
-        Changing the <a href="qute://settings/#input-content.cookies.accept">cookie policy</a> controls future access.</p>
-        <p>Use a cookie exception for a trusted site instead of relaxing the policy everywhere.
+        <p>In a regular window, <strong>Clear browsing data</strong> lets you remove history, recent searches,
+        cookies or cached files. In a private window, you can clear only cookies and cached files.
+        This affects all private windows in the same profile and leaves regular browsing data untouched.</p>
+        <p>Changing the <a href="qute://settings/#input-content.cookies.accept">cookie policy</a> controls future access.
+        Use a cookie exception for a trusted site instead of relaxing the policy everywhere.
         Keeping cookies between sessions can keep you signed in. Removing cookies does not clear
         <a href="#site-storage">local storage</a>.</p>
         <p><strong>Clear data on exit</strong> runs on a normal quit after using a regular window.

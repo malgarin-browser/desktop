@@ -48,10 +48,12 @@ class BrowsingData(Sheet):
         self.body.setSpacing(6)
         self.card.setMaximumWidth(536)
         self.body.addSpacerItem(QSpacerItem(450, 0, QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed))
-        intro = ('Choose what to clear when you quit this profile. Saving won’t clear anything now.' if self.on_exit else
-                 'Clear selected data for all time in this profile. This can’t be undone.')
         if page.site_data.private:
-            intro = 'Clear selected data for all private windows. Regular browsing data won’t change.'
+            intro = data.PRIVATE_CLEAR_NOTE
+        elif self.on_exit:
+            intro = 'Choose what to clear when you quit this profile. Saving won’t clear anything now.'
+        else:
+            intro = 'Clear selected data for all time in this profile. This can’t be undone.'
         self.body.addWidget(self.label(intro))
         self.checks = {}
         selected = data.selection(self.before)

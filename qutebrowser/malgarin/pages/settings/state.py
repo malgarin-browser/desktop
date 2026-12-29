@@ -260,6 +260,8 @@ class OptionState:
                 return 'Local storage is off. Saved data stays on this device. Reload open sites to apply the change.'
             if self.value(cookies.ACCEPT) == 'never':
                 return 'Block all prevents local storage except on sites allowed by cookie exceptions.'
+        if item.key == data.CLEAR and self.site_data.private:
+            return data.PRIVATE_CLEAR_NOTE
         if item.key == data.ON_EXIT and (selected := data.selection(self.value(item.key))):
             names = ', '.join(data.TYPES[key][0].lower() for key in selected)
             return f'Clears {names} when you quit after using a regular window.'

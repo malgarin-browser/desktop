@@ -9,7 +9,7 @@ from qutebrowser.config import configdata, configtypes
 from qutebrowser.misc import objects
 from qutebrowser.utils import qtutils
 
-from . import blocking, cookies, hints as link_hints, interface, permissions, suggestions, tracking
+from . import blocking, browsing_data as data, cookies, hints as link_hints, interface, permissions, suggestions, tracking
 from .defaults import (EXTERNAL_LINKS, FIND_LOCAL, MESSAGE_TIMEOUT, SCROLLBARS, SECURITY,
                        SHORTCUT_TIMINGS, TAB_CHOICES, TAB_LOCAL, WEBSITE_THEME)
 from .values import download_visibility, zoom_presets
@@ -19,6 +19,7 @@ from .sections import permissions as sites
 
 _SECTIONS = (general, appearance, tabs, search, privacy, sites, downloads, keyboard)
 CATEGORIES = tuple((section.TITLE, section.ICON) for section in (*_SECTIONS, advanced))
+_PRIVATE_CLEAR_TERMS = f'{privacy.DATA_GROUP}\n{data.PRIVATE_CLEAR_NOTE}'.casefold()
 
 
 def command_only(key):
@@ -288,7 +289,7 @@ def _search_index():
                  for row in options().values())
 
 
-def matches(category: str | None, query: str) -> list[Option]:
+def matches(category: str | None, query: str, *, private: bool) -> list[Option]:
     """Rank exact keys and titles before partial names, then descriptions."""
     terms = query.casefold().split()
     if not terms:
@@ -308,6 +309,8 @@ def matches(category: str | None, query: str) -> list[Option]:
     query = ' '.join(terms)
     direct, related = [], []
     for row, title, note in _search_index():
+        if private and row.key == data.CLEAR:
+            note = _PRIVATE_CLEAR_TERMS
         if query == row.key or query == title:
             direct.insert(0, row)
         elif all(term in row.key or term in title for term in terms):
