@@ -214,6 +214,7 @@ def compact_settings(page):
     layout = 'malgarin.tab_bar'
     hit(page, layout, 'top')
     assert page.value(layout) == 'top' and page.inactive(items['tabs.position'])
+    assert page.display(items[layout]) == 'Cove'
     press(key.Key_Right)
     assert page.value(layout) == 'top'
     press(key.Key_Left)
@@ -1098,6 +1099,9 @@ def edits(page):
     from qutebrowser.malgarin.pages.settings.index import options
 
     controls = options()
+    for query in ('Cove', 'top bar'):
+        page.field.setText(query)
+        assert page.current().key == 'malgarin.tab_bar'
     page.choose('Tabs & windows')
     layout = controls['malgarin.tab_bar']
     assert list(page.choices(layout)) == ['sidebar', 'top']

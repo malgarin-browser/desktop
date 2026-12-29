@@ -285,12 +285,16 @@ def options() -> dict[str, Option]:
 
 @cache
 def _search_index():
-    return tuple((row, row.title.casefold(), f'{row.group}\n{row.note}'.casefold())
-                 for row in options().values())
+    def entry(row):
+        # The picker shows both tile labels. An exact “Cove” should beat “recovery”.
+        tiles = tuple(label.casefold() for _, label in row.choices) if row.tab_placement else ()
+        return row, row.title.casefold(), tiles, f'{row.group}\n{row.note}'.casefold()
+
+    return tuple(entry(row) for row in options().values())
 
 
 def matches(category: str | None, query: str, *, private: bool) -> list[Option]:
-    """Rank exact keys and titles before partial names, then descriptions."""
+    """Rank exact keys, titles and tile labels before partial names, then descriptions."""
     terms = query.casefold().split()
     if not terms:
         rows = options().values()
@@ -308,10 +312,10 @@ def matches(category: str | None, query: str, *, private: bool) -> list[Option]:
 
     query = ' '.join(terms)
     direct, related = [], []
-    for row, title, note in _search_index():
+    for row, title, tiles, note in _search_index():
         if private and row.key == data.CLEAR:
             note = _PRIVATE_CLEAR_TERMS
-        if query == row.key or query == title:
+        if query == row.key or query == title or query in tiles:
             direct.insert(0, row)
         elif all(term in row.key or term in title for term in terms):
             direct.append(row)
