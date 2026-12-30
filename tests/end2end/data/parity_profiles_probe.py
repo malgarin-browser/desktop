@@ -93,13 +93,14 @@ def check_manual():
         page.grab().save(str(Path(folder) / 'help-manual-search.png'))
     QTest.keyClick(window.windowHandle(), Qt.Key.Key_Return)
 
-    def article(path):
+    def article(path, *, source='qutebrowser manual'):
         target = QUrl('qute://help/' + path)
         name, _, anchor = path.partition('#')
         until(lambda: view.url() == target and not view.isLoading() and tab.focusProxy() is page and
               page.path == name and page.reader.isVisible() and
               (not anchor or page.reader.visible_anchor == anchor), path)
         assert page.notice.isVisible() and page.notice.geometry().bottom() < page.reader.y()
+        assert source in page.notice.text() and page.reader.accessibleName().startswith(source + ':')
         assert not page.reader.horizontalScrollBar().maximum()
         assert page.nav['Advanced reference'].isChecked()
         if anchor:
@@ -130,6 +131,10 @@ def check_manual():
         page.go(blocked)
     QTest.qWait(35)
     assert not requests and tabs.count() == count and view.url() == QUrl('qute://help/userscripts.html#_getting_information')
+    page.go('quickstart.html#organize-tabs')
+    article('quickstart.html#organize-tabs', source='Malgarin Help')
+    if folder:
+        page.grab().save(str(Path(folder) / 'help-quickstart.png'))
     page.go('index.html')
     article('index.html')
     QTest.keyClick(window.windowHandle(), Qt.Key.Key_Tab)

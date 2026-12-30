@@ -520,9 +520,9 @@ GUIDES = {
 
     REFERENCE: ('Advanced reference', 'books', '''
         <h2><a name="manual"></a>Malgarin and qutebrowser</h2>
-        <p>Malgarin Desktop is built on qutebrowser. The offline <a href="quickstart.html">quick start</a>
-        may show different default keys. See <a href="qute://bindings/">Keyboard shortcuts</a>
-        for your actual bindings in Malgarin.</p>
+        <p>Malgarin Desktop is built on qutebrowser. Open the <a href="quickstart.html">Quick start</a>
+        for the basics. The qutebrowser manual shows default keys. See
+        <a href="qute://bindings/">Keyboard shortcuts</a> for your current bindings in Malgarin.</p>
         <p>Search Help for a heading or a phrase in the manual. Open a result to jump to that
         section, then go back to return to your search.</p>
         <h2><a name="commands"></a>Command lookup</h2>
@@ -550,6 +550,6 @@ GUIDES = {
         <p>Hover over a browser message to pause its timer. For more reading time, increase
         <a href="qute://settings/#input-messages.timeout">Browser message duration</a> or keep messages until you dismiss them.</p>
         <h2><a name="more"></a>More from qutebrowser</h2>
-        <p><a href="quickstart.html">Quick start</a> · <a href="commands.html">Commands</a> ·
+        <p><a href="commands.html">Commands</a> ·
         <a href="settings.html">Settings reference</a></p>'''),
 }

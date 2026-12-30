@@ -102,15 +102,14 @@ class HelpPage(SidebarFrame):
         self.go(_TOPICS[category])
 
     def _bindings_changed(self, key):
-        if key in ('bindings.commands', 'bindings.default') and (
-                self.path in GUIDES or self.path == 'quickstart.html' and guides.LIVE_QUICKSTART):
+        if key in ('bindings.commands', 'bindings.default') and guides.is_guide(self.path):
             self.render()
 
     def go(self, path):
         self.follow(QUrl(path))
 
     def _open_malgarin(self):
-        _, _, target = self.reader.manual_info
+        _, _, target = self.reader.reference_info
         if self.path == 'settings.html':
             from ..settings.index import options
             item = options().get(self.reader.visible_anchor)
@@ -129,7 +128,7 @@ class HelpPage(SidebarFrame):
             return
         if self.path == TROUBLESHOOTING and url.toString() in (ISSUES, NEW_ISSUE):
             self.navigate(url, new=True)
-        elif self.reader.manual_info and url.scheme() in ('http', 'https') and url.host():
+        elif self.path and not guides.is_guide(self.path) and url.scheme() in ('http', 'https') and url.host():
             self.navigate(url)
         elif url.scheme() == 'qute' and not url.hasQuery():
             path = url.path().removeprefix('/')
@@ -147,8 +146,8 @@ class HelpPage(SidebarFrame):
         if not path or path == 'index.html' and path not in DOCS:
             path = GETTING_STARTED
         # Bookmarks from before the guide moved out of Quick Start.
-        if path == 'quickstart.html' and (url.fragment() in ('work-with-tabs', 'run-a-command', 'find-text')
-                                         or url.fragment() == 'open-a-page' and not guides.LIVE_QUICKSTART):
+        if path == guides.QUICKSTART and (url.fragment() in ('work-with-tabs', 'run-a-command', 'find-text')
+                                          or url.fragment() == 'open-a-page' and not guides.LIVE_QUICKSTART):
             path = GETTING_STARTED
         # A command can mount the reader before Chromium announces the URL.
         # Don't clear a query already typed into that same page.
@@ -163,7 +162,7 @@ class HelpPage(SidebarFrame):
         self.toc_open = False
         if changed:
             self.title = self.reader.set_topic(path)
-        self.category = DOCS[REFERENCE] if self.reader.manual_info else DOCS[path]
+        self.category = DOCS[REFERENCE] if self.reader.reference_info else DOCS[path]
         self._select_category()
         self.pending_jump = True
         if self.isVisible():
@@ -466,7 +465,7 @@ class HelpPage(SidebarFrame):
         width = self.content_width
         end = x + width
         reading = self.results.isHidden() and not self.toc_open
-        self.notice.setVisible(reading and self.reader.manual_info is not None)
+        self.notice.setVisible(reading and self.reader.reference_info is not None)
         self.reader.setVisible(reading)
         self.contents.setVisible(self.results.isHidden() and (self.side or self.toc_open))
         self.support.setVisible(not self.contents.isHidden())
