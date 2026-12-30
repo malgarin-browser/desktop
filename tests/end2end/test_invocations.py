@@ -1206,8 +1206,9 @@ def test_malgarin_recovery(run_malgarin, server):
 def test_malgarin_help(run_malgarin, probe, marker, flags):
     """Browse the installed guides and exercise explicit support actions offline."""
     source = Path(__file__).resolve().parent / 'data' / f'{probe}_probe.py'
-    # Exercise the real external destinations without contacting a public site.
-    env = {'QTWEBENGINE_CHROMIUM_FLAGS': '--disable-gpu --proxy-server=http://127.0.0.1:9'}
+    # Use this checkout's profile launcher even on hosts with an unrelated mg.
+    path = os.pathsep.join((str(source.parents[3]), str(Path(sys.executable).parent), os.environ['PATH']))
+    env = {'PATH': path, 'QTWEBENGINE_CHROMIUM_FLAGS': '--disable-gpu --proxy-server=http://127.0.0.1:9'}
     result = run_malgarin(*flags, '--override-restore', '--set', 'tabs.show', 'never', 'about:blank',
                           f':config-source "{source}"', extra_env=env)
     assert f'PASS: {marker}' in result

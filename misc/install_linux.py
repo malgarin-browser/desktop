@@ -7,6 +7,7 @@ from contextlib import ExitStack
 import os
 from pathlib import Path
 import shutil
+import sys
 
 
 DESKTOP_ID = 'io.github.malgarin_browser.Malgarin'
@@ -22,6 +23,9 @@ def _links(prefix: Path, app: Path):
     ):
         link = prefix / path
         yield link, Path(os.path.relpath(app / target, link.parent))
+    # The private launcher is present only if this install claimed the shortcut.
+    if (app / 'mg').is_file():
+        yield prefix / 'bin/mg', Path('../lib/malgarin/mg')
 
 
 def install(prefix: Path) -> None:
@@ -34,6 +38,11 @@ def install(prefix: Path) -> None:
         app.mkdir(parents=True)
         rollback.callback(shutil.rmtree, app)
         shutil.copytree(BUNDLE, app, dirs_exist_ok=True, ignore=shutil.ignore_patterns('__pycache__'))
+        # Do not shadow an existing command, even later on PATH. A dangling
+        # link at the destination is also someone else's, not ours to repair.
+        if os.path.lexists(prefix / 'bin/mg') or shutil.which('mg'):
+            (app / 'mg').unlink()
+            print('Skipped mg: already in use. Open profiles with malgarin --profile SHORTCUT.', file=sys.stderr)
         for link, target in _links(prefix, app):
             link.parent.mkdir(parents=True, exist_ok=True)
             link.symlink_to(target)

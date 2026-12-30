@@ -5,7 +5,9 @@
 from __future__ import annotations
 
 import argparse
+from functools import cache
 from pathlib import Path
+import shutil
 import sys
 from typing import TYPE_CHECKING
 
@@ -14,6 +16,21 @@ from qutebrowser.malgarin.orbit.registry import Profile, Registry
 
 if TYPE_CHECKING:
     from qutebrowser.qt.core import QUrl
+
+
+@cache
+def terminal_prefix() -> str:
+    """Never suggest a different program named mg as an Orbit launcher."""
+    local = Path(qutebrowser.basedir).parent / 'mg'
+    found = shutil.which('mg')
+    if local.is_file() and (not found or Path(found).resolve() == local):
+        return 'mg'
+    return 'malgarin --profile'
+
+
+def terminal_command(shortcut: str) -> str:
+    prefix = terminal_prefix()
+    return f'{prefix} {shortcut}' if shortcut else prefix
 
 
 def select_profile(args: argparse.Namespace) -> None:

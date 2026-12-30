@@ -13,6 +13,7 @@ from qutebrowser.qt.widgets import QToolTip, QWidget
 from qutebrowser.utils import log, message, resources, usertypes
 
 from qutebrowser.malgarin import icons, links, splitcommands, typography
+from qutebrowser.malgarin.orbit.launcher import terminal_command
 from qutebrowser.malgarin.pages.addresses import HOME_TITLE, HOME_URL, native_kind
 from qutebrowser.malgarin.sidebar.labels import tab_logo
 from qutebrowser.malgarin.tabs import tab_title, tab_url
@@ -169,7 +170,9 @@ class TopBar(Strip):
         pixmap = QPixmap()
         pixmap.loadFromData(resources.read_file_binary(f'malgarin/orbit/assets/planets/{planet}.png'))
         self.orbit.glyph = QIcon(pixmap)
-        label = 'Orbit profiles' + (f' · {profile.name}' if profile else '')
+        label = 'Orbit profiles'
+        if profile:
+            label += f' · {profile.name} · {terminal_command(profile.shortcut)}'
         if self.host.is_private:
             label += ' · Private window'
         self.orbit.setToolTip(label)

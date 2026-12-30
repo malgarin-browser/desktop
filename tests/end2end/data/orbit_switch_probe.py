@@ -50,11 +50,14 @@ def exercise():
     def press(code):
         QTest.keyClick(window.windowHandle(), code)
 
-    def search():
+    def search(query='lab'):
         run('malgarin')
         panel, = (p for p in window.findChildren(QWidget, 'malgarin-navigation') if p.isVisible())
-        QTest.keyClicks(panel.field, '@profiles lab')
+        QTest.keyClicks(panel.field, '@profiles ' + query)
         assert panel.selected().profile.shortcut == 'lab'  # Exact shortcut outranks Lab Notebook.
+        index = panel.results.currentIndex()
+        assert index.data(Qt.ItemDataRole.ToolTipRole).startswith('mg lab · ')
+        assert index.data(Qt.ItemDataRole.AccessibleDescriptionRole) == panel.selected().detail
         return panel
 
     cmd = window.status.cmd
@@ -81,6 +84,7 @@ def exercise():
     press(key.Key_N)
     QTest.keyClicks(page.editor.name, 'Lab')
     assert page.editor.shortcut.text() == 'lab'
+    assert page.editor.preview.accessibleDescription() == 'mg lab'
     page.editor.save.click()
     until(lambda: not window.findChildren(Orbit), 'Create and open did not finish')
     base = registry.basedir('lab')
@@ -95,7 +99,7 @@ def exercise():
         assert ipc.send_to_running_instance(str(endpoint), [f':config-source "{__file__}"'], '')
         until((data / 'ready').exists, 'No receiver')
         press(key.Key_Escape)
-        panel = search()
+        panel = search('mg lab')
         assert 'Running' in panel.selected().detail
         press(key.Key_Return)
         until((data / 'activated').exists, 'Running profile did not receive activation')

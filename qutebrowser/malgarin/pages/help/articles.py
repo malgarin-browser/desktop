@@ -2,6 +2,8 @@
 
 """Malgarin Help articles. [command] and [mode|command] show the reader's active shortcuts."""
 
+from qutebrowser.malgarin.orbit.launcher import terminal_command
+
 SOURCE = 'https://github.com/malgarin-browser/desktop'
 ISSUES = SOURCE + '/issues'
 NEW_ISSUE = ISSUES + '/new?template=01-bug.yml'
@@ -334,7 +336,7 @@ GUIDES = {
         Use the viewer’s download button to save a copy. The viewer needs PDF.js. If it’s unavailable,
         turn this option off to use your normal <a href="#downloads">download settings</a>.</p>'''),
 
-    'privacy-and-security.html': ('Privacy & security', 'shield-check', '''
+    'privacy-and-security.html': ('Privacy & security', 'shield-check', f'''
         <h2><a name="private-windows"></a>Private windows</h2>
         <p>Open a private window [open -p] to browse without saving visits to your history.
         Bookmarks and downloaded files stay on your device. Websites and your network can still see your activity.</p>
@@ -342,6 +344,8 @@ GUIDES = {
         <p>For separate work and personal sign-ins, run <code>:orbit</code> or type <code>about:profiles</code>
         or <code>@profiles</code> in Malgarin search. Choose or create a profile in Orbit.
         Each profile has its own cookies, bookmarks and sessions.</p>
+        <p>To open a profile from a terminal, use its shortcut. For example, if you chose
+        <code>work</code>, run <code>{terminal_command('work')}</code>.</p>
         <p>Run <code>:orbit-import</code> in a new profile to import supported preferences, shortcuts,
         bookmarks, quickmarks and named sessions. Existing items win on repeat imports.
         Reopen a saved workspace with <code>:session-load</code>.</p>

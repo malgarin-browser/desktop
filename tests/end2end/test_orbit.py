@@ -57,7 +57,8 @@ def profiles(monkeypatch, tmp_path, short_tmpdir):
     monkeypatch.setenv('XDG_RUNTIME_DIR', str(short_tmpdir))
     for name in ['DATA', 'CACHE', 'CONFIG', 'STATE']:
         monkeypatch.setenv(f'XDG_{name}_HOME', str(tmp_path / name.lower()))
-    monkeypatch.setenv('PATH', f'{Path(sys.executable).parent}{os.pathsep}{os.environ["PATH"]}')
+    path = os.pathsep.join((str(LAUNCHER.parent), str(Path(sys.executable).parent), os.environ['PATH']))
+    monkeypatch.setenv('PATH', path)
     monkeypatch.setenv('QT_QPA_PLATFORM', 'offscreen')
     registry = Registry()
     for name in ['home', 'work']:
@@ -101,9 +102,9 @@ def test_routing(profiles, origin):
     with running('home', origin) as home, running('work', origin) as work:
         send('--profile', 'work', '--target', 'private-window', 'about:blank')
         assert work()['private']
-        send('--profile', 'work')
+        subprocess.run(['mg', 'work'], check=True, timeout=10)
         address = '/inbox?q=a%20b&x=1%26two;;:quit'
-        send('--profile', 'work', '--untrusted-args', origin + address)
+        subprocess.run(['mg', 'work', '--untrusted-args', origin + address], check=True, timeout=10)
         assert work() == {'window': 0, 'private': False, 'windows': 2, 'tabs': 2,
                           'page': address + ' orbit=work', 'marks': {f'{origin}/work': 'work'}}
 
@@ -395,6 +396,16 @@ def test_invalid_profile(profiles, args):
     result = subprocess.run([LAUNCHER, '--version', *args], capture_output=True, timeout=10)
     assert result.returncode != 0
     assert b'error:' in result.stderr or b'aborting' in result.stderr
+
+
+@pytest.mark.parametrize('args', [
+    [], ['unknown', '--version'], ['work', '--basedir', '.', '--version'],
+    ['work', '--untrusted-args', ':quit'],
+])
+def test_invalid_shortcut(profiles, args):
+    result = subprocess.run(['mg', *args], capture_output=True, text=True, timeout=10)
+    assert result.returncode != 0
+    assert any(message in result.stderr for message in ('Usage: mg', 'Unknown profile', 'cannot be combined', 'aborting'))
 
 
 def test_switching(profiles, monkeypatch, tmp_path):
