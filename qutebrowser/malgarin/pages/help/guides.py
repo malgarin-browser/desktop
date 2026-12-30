@@ -20,13 +20,15 @@ from .search import Entry
 
 
 SHORTCUTS = 'qute://bindings/'
+QUICKSTART = 'quickstart.html'
+MANUAL_TITLE = 'qutebrowser manual'
 HEADING = re.compile(r'<h([234])><a name="([^"]+)"></a>(.*?)</h[234]>', re.S)
 BINDING = re.compile(r'\[(?:(\w+)\|)?([^]]+)\]')
 
 # :help opens these documents through qutescheme. Source builds can lack
 # generated HTML; only the quick start and two references have built-in fallbacks.
 _MANUAL = {
-    'index.html': 'qutebrowser manual',
+    'index.html': MANUAL_TITLE,
     'configuring.html': 'Configuration', 'userscripts.html': 'Userscripts',
     'faq.html': 'Frequently asked questions', 'changelog.html': 'Changelog',
     'install.html': 'Installation', 'stacktrace.html': 'Reporting crashes',
@@ -35,7 +37,7 @@ _MANUAL = {
 
 
 _FOLDER = files(qutebrowser) / 'html' / 'doc'
-LIVE_QUICKSTART = not (_FOLDER / 'quickstart.html').is_file()
+LIVE_QUICKSTART = not (_FOLDER / QUICKSTART).is_file()
 
 
 def _installed(path):
@@ -44,12 +46,17 @@ def _installed(path):
 
 MANUAL = {path: title for path, title in _MANUAL.items() if _installed(path)}
 DOCS = {path: title for path, (title, _, _) in GUIDES.items()} | MANUAL | {
-    'quickstart.html': 'Quick start', 'commands.html': 'Commands', 'settings.html': 'Settings reference',
+    QUICKSTART: 'Quick start', 'commands.html': 'Commands', 'settings.html': 'Settings reference',
 }
 
 
+def is_guide(path):
+    """The live Malgarin guide and the generated upstream Quick Start share a URL."""
+    return path in GUIDES or (path == QUICKSTART and LIVE_QUICKSTART)
+
+
 def article(path, *, search=False):
-    if path == 'quickstart.html' and LIVE_QUICKSTART:
+    if path == QUICKSTART and LIVE_QUICKSTART:
         return documents.reference(path, bindings=not search)
     if path not in GUIDES:
         return _manual(path) if path in DOCS else ''
@@ -126,14 +133,14 @@ def _entries(pages):
         if path == 'changelog.html':
             yield Entry(title, 'qutebrowser', 'books', path, 'Release notes')
             continue
-        guide = path in GUIDES
+        guide = is_guide(path)
         body = article(path, search=True)
         if path == 'contributing.html' and not objects.args.debug:
             # Keep the upstream article intact, but don't surface its command
             # examples as matches or excerpts in ordinary Help searches.
             body = re.sub(r':debug-[\w-]+', '…', body)
-        parts = HEADING.split(BINDING.sub('', body) if guide else body)
-        symbol = GUIDES[path][1] if guide else 'books'
+        parts = HEADING.split(BINDING.sub('', body) if path in GUIDES else body)
+        symbol = GUIDES[path][1] if path in GUIDES else 'books'
         intro = plain(parts[0]) or '  ·  '.join(plain(t) for t in parts[3:20:4])
         yield Entry(title, HELP_TITLE if guide else 'qutebrowser', symbol, path, intro, guide)
         for i in range(1, len(parts), 4):
@@ -165,8 +172,16 @@ def catalog():
     """Use the same topic names and anchors as :help, not profile settings or aliases."""
     commands = DOCS['commands.html']
     settings = DOCS['settings.html']
+    # Add Quick Start only to search. Its #open-a-page must not replace the
+    # Getting started destination used by contextual Help.
+    local = _guides()
+    manual = MANUAL
+    if LIVE_QUICKSTART:
+        local = (*local, *_entries((QUICKSTART,)))
+    else:
+        manual = (QUICKSTART, *MANUAL)
     return {
-        'Malgarin guides': _guides(),
+        'Malgarin guides': local,
         commands: (
             Entry(commands, 'qutebrowser', 'terminal-window', 'commands.html', 'Browse commands'),
             *(Entry(':' + name, commands, 'terminal-window', 'commands.html#' + name, command.desc)
@@ -177,5 +192,5 @@ def catalog():
             *(Entry(name, settings, 'sliders-horizontal', 'settings.html#' + name, option.description)
               for name, option in sorted(configdata.DATA.items())),
         ),
-        'qutebrowser manual': tuple(_entries(('quickstart.html', *MANUAL))),
+        MANUAL_TITLE: tuple(_entries(manual)),
     }

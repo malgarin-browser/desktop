@@ -36,13 +36,13 @@ def _keycap(match):
         for chord in chords)
 
 
-def _manual_note(path):
+def _reference_note(path):
     if path in GUIDES:
         return None
-    if path == 'quickstart.html' or path in HELP_IMAGES:
-        note = ('See all your current key assignments.' if path == 'quickstart.html' and guides.LIVE_QUICKSTART
-                else 'Default keys may differ in Malgarin.')
-        return note, 'Your shortcuts', SHORTCUTS
+    if path == guides.QUICKSTART and guides.LIVE_QUICKSTART:
+        return 'These shortcuts match your profile.', 'Your shortcuts', SHORTCUTS
+    if path == guides.QUICKSTART or path in HELP_IMAGES:
+        return 'Default keys may differ in Malgarin.', 'Your shortcuts', SHORTCUTS
     if path == 'settings.html':
         return 'Defaults may differ from your current settings.', 'Malgarin Settings', 'qute://settings/'
     if path == 'configuring.html':
@@ -97,14 +97,16 @@ class Reader(QTextBrowser):
         self.document().setDocumentMargin(0)
         self.anchorClicked.connect(page.follow)
         self.image = QImage()
-        self.manual_info = None
+        self.reference_info = None
+        self.source_name = HELP_TITLE
         self._positions = {}
         self._headings = []
         self.visible_anchor = ''
         self.jump_offset = None
 
     def set_topic(self, path):
-        self.manual_info = _manual_note(path)
+        self.reference_info = _reference_note(path)
+        self.source_name = HELP_TITLE if guides.is_guide(path) else guides.MANUAL_TITLE
         self.image = QImage()
         if path in HELP_IMAGES:
             title = 'Default shortcuts'
@@ -116,8 +118,7 @@ class Reader(QTextBrowser):
             title = 'Manual index'
         else:
             title = DOCS[path]
-        source = 'qutebrowser manual' if self.manual_info else HELP_TITLE
-        self.setAccessibleName(f'{source}: {title}')
+        self.setAccessibleName(f'{self.source_name}: {title}')
         return title
 
     def loadResource(self, kind, url):
@@ -159,11 +160,11 @@ class Reader(QTextBrowser):
         if not body:
             body = '<p>This topic is not available. <a href="qute://help/">Open Malgarin Help</a> or search above.</p>'
         # The source notice stays visible without changing the article's link order.
-        if self.manual_info:
-            note, label, target = self.manual_info
-            page.notice.setText(f'<b>qutebrowser manual</b> · {note} '
+        if self.reference_info:
+            note, label, target = self.reference_info
+            page.notice.setText(f'<b>{self.source_name}</b> · {note} '
                                 f'<a href="{target}" style="color:{c.accent}">{label}</a>')
-            page.notice.setAccessibleName(f'qutebrowser manual. {note} {label}')
+            page.notice.setAccessibleName(f'{self.source_name}. {note} {label}')
             self.setAccessibleDescription(note)
         else:
             self.setAccessibleDescription('')

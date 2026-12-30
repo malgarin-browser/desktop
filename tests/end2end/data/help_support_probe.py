@@ -36,7 +36,7 @@ def js(tab, code):
     return results[0]
 
 
-def manual(tab, path):
+def manual(tab, path, *, source='qutebrowser manual'):
     target = QUrl('qute://help/' + path)
     name, _, anchor = path.partition('#')
 
@@ -49,8 +49,9 @@ def manual(tab, path):
     until(reading, path)
     page = tab.focusProxy()
     reader = page.reader
-    assert page.nav['Advanced reference'].isChecked() and 'qutebrowser manual' in reader.accessibleName()
+    assert page.nav['Advanced reference'].isChecked() and reader.accessibleName().startswith(source + ':')
     assert page.notice.isVisible() and page.notice.geometry().bottom() < reader.y()
+    assert source in page.notice.text() and page.notice.accessibleName().startswith(source + '.')
     assert not reader.horizontalScrollBar().maximum()
     assert not js(tab, 'document.body.innerText')
     if anchor:
@@ -182,11 +183,20 @@ def check_quickstart():
     page = tab.focusProxy()
     page.field.setText('privatekeys')
     assert not page.rows.items
-    page.field.setText(query)
-    assert page.rows.items[0].path == 'quickstart.html#' + anchor
-    QTest.keyClick(host.windowHandle(), Qt.Key.Key_Return)
+    source = 'qutebrowser manual' if generated else 'Malgarin Help'
+    owner = 'qutebrowser' if generated else 'Malgarin'
     path = 'quickstart.html#' + anchor
-    assert manual(tab, path) is page
+    for term, target in (('Quick start', 'quickstart.html'), (query, path)):
+        page.field.setText(term)
+        assert page.rows.items[0].path == target
+        assert sum(item.path == target for item in page.rows.items) == 1
+        index = page.rows.index(0)
+        assert owner in index.data(Qt.ItemDataRole.AccessibleTextRole)
+        assert owner in index.data(Qt.ItemDataRole.ToolTipRole)
+    capture(page, 'quickstart-search')
+    QTest.keyClick(host.windowHandle(), Qt.Key.Key_Return)
+    assert manual(tab, path, source=source) is page
+    assert 'Your shortcuts' in page.notice.accessibleName()
     if not generated:
         assert ',privatekeys' in page.reader.toPlainText()
         run('unbind ,privatekeys')
@@ -196,7 +206,7 @@ def check_quickstart():
     run('malgarin-theme light')
     until(lambda: page.light, 'Light theme')
     page.set_size(21)
-    manual(tab, path)
+    manual(tab, path, source=source)
     capture(page, 'compact-light')
     QTest.keyClick(host.windowHandle(), Qt.Key.Key_Right)
     assert page.contents.hasFocus() and not page.reader.isVisible() and not page.notice.isVisible()
