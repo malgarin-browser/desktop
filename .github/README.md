@@ -29,11 +29,13 @@ make -f misc/Makefile install
 
 Launch **Malgarin** from the app menu or run `malgarin`. Keep `~/.local/bin` on your desktop session’s `PATH`. The build includes [Veto](https://github.com/malgarin-browser/veto) and lives in `~/.local/lib/malgarin`, separate from qutebrowser. Your default browser stays the same.
 
+Create a profile with `:orbit`. If its shortcut is `work`, open it with `mg work`. The installer skips `mg` if the name is already taken. `malgarin --profile work` always works, including in scripts.
+
 To remove it, quit Malgarin and run `python3 -I ~/.local/lib/malgarin/install_linux.py uninstall`. Profiles stay on disk. Packagers can stage the same layout with `make -f misc/Makefile install PREFIX=/usr DESTDIR="$pkgdir"`.
 
 ### Run from source
 
-With the runtime dependencies above installed, run `./malgarin` from the checkout. Malgarin keeps its own profile alongside qutebrowser. Use `./malgarin --temp-basedir` for a disposable session.
+With the runtime dependencies above installed, run `./malgarin` from the checkout, or `./mg work` for an existing profile. Malgarin keeps its own profile alongside qutebrowser. Use `./malgarin --temp-basedir` for a disposable session.
 
 Run `make -f misc/Makefile manual` to include the offline manual in a source checkout. Linux packages already include it. Press **F1** and search for `URL pattern support` to jump straight to that section. Use **→** for sections or **Shift+Tab** for the related Malgarin page.
 

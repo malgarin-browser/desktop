@@ -19,19 +19,28 @@ def remove():
     current = page.current
     assert current.shortcut == 'home'
     card = page.findChild(QAbstractButton, 'orbit-home')
-    assert 'Current, Default' in card.accessibleDescription()
+    assert card.accessibleDescription() == 'mg home, Current, Default'
+    assert 'mg home' in card.toolTip()
     QTest.mouseClick(card, Qt.MouseButton.LeftButton)
     assert card.isChecked() and page.isVisible()
     QTest.keyClick(handle, key.Key_E)
     editor = page.editor
     assert not editor.remove.isVisible()
+    assert editor.prefix.text().split()[0] == 'mg' and editor.shortcut.text() == 'home'
+    assert editor.preview.accessibleDescription() == 'mg home'
     editor.name.setText('Field Notes')
     editor.shortcut.setText('notes')
+    assert editor.shortcut.accessibleDescription() == editor.shortcut.toolTip() == 'mg notes'
+    assert editor.preview.accessibleDescription() == 'mg notes'
     editor.save.click()
     assert page.current.directory == current.directory and page.snapshot.default == 'notes'
-    assert 'Field Notes' in window._tab_area.cove.orbit.accessibleName()
+    orbit = window._tab_area.cove.orbit
+    assert 'Field Notes' in orbit.accessibleName() and 'mg notes' in orbit.toolTip()
+    assert 'mg notes' in page.findChild(QAbstractButton, 'orbit-notes').toolTip()
     for cancel in ('button', 'escape'):
         QTest.keyClick(handle, key.Key_N)
+        assert editor.prefix.text().split()[0] == 'mg' and not editor.shortcut.text()
+        assert editor.preview.accessibleDescription() == 'mg'
         editor.name.setText('Discard')
         editor.shortcut.setText('discard')
         editor.save.click()

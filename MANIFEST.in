@@ -19,7 +19,7 @@ include misc/io.github.malgarin_browser.Malgarin.desktop
 include misc/install_linux.py
 include misc/Makefile
 include requirements.txt
-include malgarin
+include malgarin mg
 include misc/cheatsheet.svg
 include qutebrowser/config/configdata.yml
 include pytest.ini

@@ -21,6 +21,7 @@ all:
 	rmdir "$(bundle)/bin"
 	{ echo '#!/usr/bin/python3 -I'; tail -n +2 malgarin; } > "$(bundle)/malgarin"
 	chmod 755 "$(bundle)/malgarin"
+	install -m755 mg "$(bundle)/"
 	install -m644 misc/io.github.malgarin_browser.Malgarin.desktop misc/install_linux.py "$(bundle)/"
 
 manual:

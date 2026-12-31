@@ -126,6 +126,52 @@ def check_profiles(home: Path, app: Path):
                 assert b'parity68-private' not in path.read_bytes(), path
 
 
+def check_shortcut(app: Path):
+    """The installed shortcut and the long form must select the same non-default profile."""
+    from qutebrowser.malgarin.orbit.registry import Registry
+
+    registry = Registry()
+    registry.save(None, name='Work', shortcut='work', planet='mars', make_default=False)
+    base = Path(registry.basedir('work'))
+    for command in (('mg', 'work'), ('malgarin', '--profile', 'work')):
+        info = run(*command, '--version')
+        assert f'Imported from {app}/qutebrowser' in info and str(base / 'config') in info, info
+    run('mg', 'work', '--no-err-windows', '-s', 'qt.force_software_rendering', 'chromium',
+        'about:blank', ':session-save shortcut', ':quit')
+    assert (base / 'data/sessions/shortcut.yml').is_file()
+
+
+def check_shortcut_conflicts(home: Path, installer, app: Path):
+    """An existing command can live either at the destination or later on PATH."""
+    link = home / '.local/bin/mg'
+    uninstall = ['/usr/bin/python3', '-I', app / 'install_linux.py', 'uninstall']
+    other = home / 'other'
+    other.mkdir()
+    foreign = other / 'mg'
+    foreign.symlink_to('/usr/bin/true')
+    env = {**os.environ, 'PATH': f'{link.parent}:{other}:/usr/bin'}
+    run(*installer, env=env)
+    assert not os.path.lexists(link) and shutil.which('mg', path=env['PATH']) == str(foreign)
+    assert 'Malgarin v' in run('malgarin', '--profile', 'work', '--version', env=env)
+    run(*uninstall)
+    assert foreign.readlink() == Path('/usr/bin/true')
+
+    link.symlink_to('missing')
+    run(*installer)
+    run(*uninstall)
+    assert link.readlink() == Path('missing')
+    link.unlink()
+
+    run(*installer, env={**os.environ, 'PATH': str(link.parent)})
+    link.unlink()
+    link.write_bytes(b'other command')
+    run(*uninstall)
+    assert link.read_bytes() == b'other command'
+    run(*installer)
+    run(*uninstall)
+    assert link.read_bytes() == b'other command'
+
+
 def check(home: Path):
     prefix = home / '.local'
     app = prefix / 'lib/malgarin'
@@ -156,8 +202,10 @@ def check(home: Path):
     desktop.symlink_to('foreign.desktop')
     assert subprocess.run(installer, timeout=10).returncode != 0
     assert desktop.is_symlink() and not app.exists() and not (prefix / 'bin/malgarin').is_symlink()
+    assert not os.path.lexists(prefix / 'bin/mg')
     desktop.unlink()
-    run(*installer)
+    # The host may already provide an editor named mg. Isolate the clean install.
+    run(*installer, env={**os.environ, 'PATH': str(prefix / 'bin')})
     run('desktop-file-validate', desktop)
     entry = configparser.ConfigParser(interpolation=None)
     entry.read(desktop)
@@ -171,19 +219,22 @@ def check(home: Path):
     assert f'Imported from {app}/qutebrowser' in info and 'Using Python from /usr/bin/python3' in info, info
     assert 'Backend: QtWebEngine 6.' in info
     check_artwork(app)
+    check_shortcut(app)
     exercise(desktop, session)
     check_profiles(home, app)
     saved = session.read_bytes()
     assert defaults.read_text(encoding='utf-8') == policy
     run('/usr/bin/python3', '-I', app / 'install_linux.py', 'uninstall')
-    assert not any(os.path.lexists(p) for p in (app, desktop, icon, prefix / 'bin/malgarin'))
+    assert not any(os.path.lexists(p) for p in (app, desktop, icon, prefix / 'bin/malgarin', prefix / 'bin/mg'))
+    check_shortcut_conflicts(home, installer, app)
     assert defaults.read_text(encoding='utf-8') == policy and session.read_bytes() == saved
     assert legacy.read_text(encoding='utf-8') == 'Exec=qutebrowser\n'
     after = run('qutebrowser', '--version').splitlines()
     assert all(line in after for line in stock)
     run('qutebrowser', '--no-err-windows', '-s', 'qt.force_software_rendering', 'chromium',
         'about:blank', ':cmd-later 400 quit')
-    print('Installed desktop URL, shared session, restart, removal and stock browser passed.')
+    print('Installed profile commands, mg conflicts, desktop URL, shared session, '
+          'restart, removal and stock browser passed.')
 
 
 if __name__ == '__main__':

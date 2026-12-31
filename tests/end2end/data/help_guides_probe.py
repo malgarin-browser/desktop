@@ -132,7 +132,7 @@ def search(page):
             ('missing Cove', '#missing-sidebar'), ('missing top bar', '#missing-sidebar'),
             ('Open a page', 'getting-started.html#open-a-page'), (':help undo', 'commands.html#undo'),
             ('sign-in loop', '#site-not-working'), ('using too much RAM', '#high-memory'),
-            ('Veto', '#ad-blocking'), ('Orbit', '#profiles'), ('Glance', '#glance'),
+            ('Veto', '#ad-blocking'), ('Orbit', '#profiles'), ('mg work', '#profiles'), ('Glance', '#glance'),
             ('report a bug', '#get-support'), ('close extras', '#find-a-tab'), ('undo', '#reopen-tabs'),
             (':help :open', 'commands.html#open'), (':open -t example.test', 'commands.html#open'),
             (':help tabs.position', 'settings.html#tabs.position'), ('keybaord shortcuts', 'qute://bindings/')):

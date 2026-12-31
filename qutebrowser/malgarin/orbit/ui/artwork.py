@@ -15,6 +15,7 @@ from qutebrowser.qt.widgets import QAbstractButton, QWidget
 
 from qutebrowser.malgarin import icons
 from qutebrowser.malgarin.motion import DesktopMotion
+from qutebrowser.malgarin.orbit.launcher import terminal_command
 from qutebrowser.utils import resources
 
 
@@ -135,12 +136,12 @@ class World(QAbstractButton):
         self._content = content
         self._layers.clear()
         self.name = name
-        self.shortcut = f'--profile {shortcut}'
+        self.shortcut = terminal_command(shortcut)
         self.planet = planet
         self.status = status
         self.default = default
         self.setAccessibleName(name)
-        description = ['malgarin ' + self.shortcut]
+        description = [self.shortcut]
         if status:
             description.append(status)
         if default:
@@ -234,13 +235,8 @@ class World(QAbstractButton):
         mono = font(max(12, scale * 15), mono=True)
         label = font(max(12, scale * 15), 500)
         metrics = QFontMetricsF(label)
-        shortcut = self.shortcut
-        mono_metrics = QFontMetricsF(mono)
-        shortcut_width = mono_metrics.horizontalAdvance(shortcut)
+        shortcut_width = QFontMetricsF(mono).horizontalAdvance(self.shortcut)
         status = self.status
-        if status and metrics.horizontalAdvance(status) + 56 + shortcut_width > width:
-            shortcut = shortcut.removeprefix('--profile ')
-            shortcut_width = mono_metrics.horizontalAdvance(shortcut)
         if self.default:
             full = f'{status} · Default'
             if metrics.horizontalAdvance(full) + 56 + shortcut_width <= width:
@@ -248,7 +244,7 @@ class World(QAbstractButton):
         tag_width = metrics.horizontalAdvance(status) + 42 if status else 0
         advance = min(max(0, width - tag_width - 14), shortcut_width)
         left = (width - advance - tag_width) / 2
-        _text(painter, QRectF(left - 2, y - 13, advance + 4, 26), shortcut,
+        _text(painter, QRectF(left - 2, y - 13, advance + 4, 26), self.shortcut,
               mono, ACCENT if self.isChecked() else MUTED)
         if not status:
             return

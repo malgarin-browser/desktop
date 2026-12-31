@@ -11,6 +11,7 @@ from qutebrowser.misc import ipc, objects
 from qutebrowser.qt.core import QFileSystemWatcher, QStandardPaths, QTimer, pyqtSignal
 from qutebrowser.qt.gui import QIcon
 
+from .launcher import terminal_command, terminal_prefix
 from .registry import Profile
 
 
@@ -116,7 +117,7 @@ class ProfileList(QFileSystemWatcher):
         return 'Running' if profile in self._running else 'Inactive'
 
     def results(self, query):
-        text = query.casefold()
+        text = query.casefold().removeprefix(terminal_prefix() + ' ')
         terms = text.split()
         rows = []
         for profile in self.snapshot.profiles:
@@ -127,7 +128,7 @@ class ProfileList(QFileSystemWatcher):
             if profile.planet not in self._icons:
                 self._icons[profile.planet] = QIcon(str(Path(__file__).parent / 'assets' / 'planets'
                                                        / f'{profile.planet}.png'))
-            detail = f'--profile {profile.shortcut} · {self.status(profile)}'
+            detail = f'{terminal_command(profile.shortcut)} · {self.status(profile)}'
             if profile.shortcut == self.snapshot.default:
                 detail += ' · Default'
             row = _Result(profile, profile.name, detail, self._icons[profile.planet])

@@ -11,6 +11,7 @@ from qutebrowser.qt.widgets import (
     QButtonGroup, QCheckBox, QHBoxLayout, QLineEdit, QToolButton, QVBoxLayout, QWidget,
 )
 
+from qutebrowser.malgarin.orbit.launcher import terminal_prefix
 from qutebrowser.malgarin.orbit.registry import PLANETS, Profile
 from qutebrowser.malgarin.orbit.ui.artwork import ACCENT, MUTED, TEXT, World, font
 from qutebrowser.malgarin.orbit.ui.controls import button, text_label
@@ -57,7 +58,7 @@ class Editor(QWidget):
         self.name = self._field('name', 'Profile name', 48)
         self.shortcut = self._field('shortcut', 'Terminal shortcut', 32)
         self.shortcut.setFont(font(16, mono=True))
-        self.prefix = text_label(self.shortcut, '--profile │')
+        self.prefix = text_label(self.shortcut, f'{terminal_prefix()} │')
         self.prefix.setStyleSheet(f'color: {MUTED};')
         self.prefix.setFont(self.shortcut.font())
         self.prefix.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
@@ -123,6 +124,8 @@ class Editor(QWidget):
 
     def _preview(self) -> None:
         self.preview.display(self.name.text().strip() or 'New profile', self.shortcut.text(), self.planet)
+        self.shortcut.setAccessibleDescription(self.preview.shortcut)
+        self.shortcut.setToolTip(self.preview.shortcut)
 
     @property
     def planet(self) -> str:
