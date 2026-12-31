@@ -4,6 +4,7 @@
 
 import json
 import os
+import traceback
 from time import monotonic
 from urllib.request import urlopen
 
@@ -46,9 +47,23 @@ def page(tab):
 
 
 def visit(tab, path='/home'):
-    done = QSignalSpy(tab.load_finished)
-    tab.load_url(QUrl(origin + path))
-    assert done.wait(5000) and done[0][0] and tab.title() == 'Home', tab.url()
+    target = QUrl(origin + path)
+    engine = page(tab)
+    # WebEngine can coalesce our first navigation with the launcher's about:blank.
+    until(lambda: not engine.isLoading(), 'Previous navigation did not finish')
+    changes = QSignalSpy(engine.loadingChanged)
+
+    def finished():
+        if not changes:
+            return False
+        info = changes[-1][0]
+        return info.url() == target and info.status() != info.LoadStatus.LoadStartedStatus
+
+    tab.load_url(target)
+    until(finished, f'No load result for {target.toString()}')
+    result = changes[-1][0]
+    assert result.status() == result.LoadStatus.LoadSucceededStatus, (path, result.status(), result.errorString())
+    assert page_input.committed(engine) == target and tab.title() == 'Home', (tab.url(), tab.title())
 
 
 def js(tab, code, *, world=usertypes.JsWorld.main):
@@ -293,8 +308,18 @@ def exercise():
     private_session(protection)
     visits = (visit.url for visit in window.findChild(TrailCommands).visits.values())
     assert not any('/document' in url or '/denied-two' in url or '?private' in url for url in visits)
-    print('PASS: veto navigation', flush=True)
-    quitter.quit_()
 
 
-QTimer.singleShot(0, exercise)
+def run_probe():
+    try:
+        exercise()
+    except AssertionError:
+        # Let Qt dispose of WebEngine widgets before the interpreter exits.
+        traceback.print_exc()
+        quitter.instance.shutdown(status=1)
+    else:
+        print('PASS: veto navigation', flush=True)
+        quitter.quit_()
+
+
+QTimer.singleShot(0, run_probe)
