@@ -4,6 +4,7 @@
 
 from contextlib import contextmanager
 import os
+import traceback
 from time import monotonic
 
 from qutebrowser.commands.runners import CommandRunner
@@ -152,11 +153,17 @@ def external_links():
         # Both requests happen in a fresh page; only one has a trusted click.
         tab = win.tabbed_browser.tabopen(background=False)
         view = tab._widget
-        view.setHtml(f'''<title>Links</title>
+        # The automatic navigation can stop before Chromium has painted a
+        # clickable frame. Signal readiness on the frame after the first paint.
+        view.setHtml(f'''
             <a style="display:block;height:80px" href="malgarintest:{name}"
-               onclick="document.title='Clicked'">Open app</a>
-            <script>location.href = 'malgarintest:automatic-{name}'</script>''', QUrl(origin + '/' + name))
-        until(lambda: tab.title() == 'Links' and not view.page().isLoading(), 'Links page did not load')
+               onclick="if (event.isTrusted) document.title='Clicked'">Open app</a>
+            <script>
+                requestAnimationFrame(() => requestAnimationFrame(() => document.title = 'Links'));
+                location.href = 'malgarintest:automatic-{name}';
+            </script>''', QUrl(origin + '/' + name))
+        until(lambda: tab.title() == 'Links' and not view.page().isLoading(), 'Links page did not render: ' + name)
+        assert js(tab, 'document.elementFromPoint(20, 20) === document.links[0]'), name
         engine = view.page()
         assert view.settings().unknownUrlSchemePolicy() == policy
         target = 'malgarintest:' + name
@@ -223,7 +230,16 @@ def exercise():
         dialogs(tab)
         external_links()
     handlers(tab)
-    quitter.quit_()
 
 
-QTimer.singleShot(0, exercise)
+def run_probe():
+    try:
+        exercise()
+    except (AssertionError, RuntimeError):
+        traceback.print_exc()
+        quitter.instance.shutdown(status=1)
+    else:
+        quitter.quit_()
+
+
+QTimer.singleShot(0, run_probe)
