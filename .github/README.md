@@ -1,42 +1,91 @@
 ![Malgarin](https://raw.githubusercontent.com/malgarin-browser/.github/0c59eb539ae4a6291d6b15eb5c4ac3f59f268003/profile/banner.webp)
 
-<p align="center">
-  <strong>Solace for the internet</strong><br>
-  A keyboard-first browser for Linux, built on <a href="https://github.com/qutebrowser/qutebrowser">qutebrowser</a>.
-</p>
+## Install on Linux
 
-<p align="center">
-  <a href="https://github.com/malgarin-browser/desktop/discussions/1">Join the conversation</a> ·
-  <a href="https://github.com/malgarin-browser/desktop/milestones">Roadmap</a> ·
-  <a href="https://github.com/malgarin-browser/desktop/tree/dev/doc/decisions">Design decisions</a>
-</p>
+[Preview 2](https://github.com/malgarin-browser/desktop/releases/tag/v0.1.0-preview.2) · Wayland or X11 · No `sudo` needed
 
-### Malgarin Desktop
+<details>
+<summary><strong>System requirements</strong></summary>
 
-Keep a project’s tabs in a **Space**. Preview a link without leaving your page, or open it alongside your work in a **split view**.
+- **All options:** System Python 3.10+, PyQt6 with Qt 6.8+ (WebEngine, WebChannel, Quick, SVG and SQLite), Jinja2, PyYAML and libpsl.
+- **Preview 2:** `curl`, `tar` and `sha256sum`.
+- **Source:** Git, Make and Python’s `venv` with pip.
 
-This is a development build, not a release.
+On Ubuntu 26.04, install `qt6-svg-plugins` alongside `python3-pyqt6.qtsvg` for icons.
 
-### Install on Linux
+</details>
 
-Use your distribution’s Python 3.10+, PyQt6 (WebEngine, Quick and SVG), Qt SQLite driver, Qt SVG image plugin, Jinja2 and PyYAML. On Ubuntu 26.04, install `qt6-svg-plugins` alongside `python3-pyqt6.qtsvg` so the browser can display its icons.
-
-Build with Make and pip. No `sudo` or system-wide `pip install` needed.
+<details open>
+<summary><strong>Try Preview 2</strong> · No installation, temporary profile</summary>
 
 ```sh
-make -f misc/Makefile install
+(
+  set -e
+  dir=$(mktemp -d "$HOME/.malgarin.XXXXXXXX")
+  trap 'rm -r -- "$dir"' EXIT
+  cd "$dir"
+  version=0.1.0-preview.2
+  url=https://github.com/malgarin-browser/desktop/releases/download/v$version
+  pkg=malgarin-$version-linux
+  curl -fLO "$url/$pkg.tar.gz" -O "$url/SHA256SUMS"
+  sha256sum -c --ignore-missing SHA256SUMS
+  tar -xzf "$pkg.tar.gz"
+  "./$pkg/malgarin" --temp-basedir
+)
 ```
 
-Launch **Malgarin** from the app menu or run `malgarin`. Keep `~/.local/bin` on your desktop session’s `PATH`. The build includes [Veto](https://github.com/malgarin-browser/veto) and lives in `~/.local/lib/malgarin`, separate from qutebrowser. Your default browser stays the same.
+</details>
 
-Create a profile with `:orbit`. If its shortcut is `work`, open it with `mg work`. The installer skips `mg` if the name is already taken. `malgarin --profile work` always works, including in scripts.
+<details>
+<summary><strong>Install Preview 2</strong> · Add Malgarin to your app menu</summary>
 
-To remove it, quit Malgarin and run `python3 -I ~/.local/lib/malgarin/install_linux.py uninstall`. Profiles stay on disk. Packagers can stage the same layout with `make -f misc/Makefile install PREFIX=/usr DESTDIR="$pkgdir"`.
+```sh
+(
+  set -e
+  dir=$(mktemp -d "$HOME/.malgarin.XXXXXXXX")
+  trap 'rm -r -- "$dir"' EXIT
+  cd "$dir"
+  version=0.1.0-preview.2
+  url=https://github.com/malgarin-browser/desktop/releases/download/v$version
+  pkg=malgarin-$version-linux
+  curl -fLO "$url/$pkg.tar.gz" -O "$url/SHA256SUMS"
+  sha256sum -c --ignore-missing SHA256SUMS
+  tar -xzf "$pkg.tar.gz"
+  /usr/bin/python3 -I "$pkg/install_linux.py" install
+  "$HOME/.local/bin/malgarin"
+)
+```
 
-### Run from source
+</details>
 
-With the runtime dependencies above installed, run `./malgarin` from the checkout, or `./mg work` for an existing profile. Malgarin keeps its own profile alongside qutebrowser. Use `./malgarin --temp-basedir` for a disposable session.
+<details>
+<summary><strong>Build from source</strong> · Install the latest <code>dev</code> build</summary>
 
-Run `make -f misc/Makefile manual` to include the offline manual in a source checkout. Linux packages already include it. Press **F1** and search for `URL pattern support` to jump straight to that section. Use **→** for sections or **Shift+Tab** for the related Malgarin page.
+```sh
+(
+  set -e
+  repo=https://github.com/malgarin-browser/desktop.git
+  git clone --depth 1 --branch dev "$repo" malgarin-desktop
+  cd malgarin-desktop
+  /usr/bin/python3 -m venv .venv
+  make -f misc/Makefile PYTHON=.venv/bin/python install
+  "$HOME/.local/bin/malgarin"
+)
+```
 
-[Report a bug](https://github.com/malgarin-browser/desktop/issues/new?template=01-bug.yml) · [Share an idea](https://github.com/malgarin-browser/desktop/discussions/categories/ideas) · [Propose a design](https://github.com/malgarin-browser/desktop/issues/new?template=02-rfc.yml) · [Contribute](CONTRIBUTING.asciidoc)
+</details>
+
+Both installs use `~/.local` and keep your default browser. Reopen from the app menu or run `~/.local/bin/malgarin`.
+
+<details>
+<summary><strong>Upgrade or remove</strong></summary>
+
+Quit Malgarin and back up your profiles. This removes only the app:
+
+```sh
+/usr/bin/python3 -I ~/.local/lib/malgarin/install_linux.py uninstall
+```
+
+To upgrade, choose an install above. Start in a fresh directory if building from source.
+
+</details>
