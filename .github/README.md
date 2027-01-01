@@ -1,5 +1,15 @@
 ![Malgarin](https://raw.githubusercontent.com/malgarin-browser/.github/0c59eb539ae4a6291d6b15eb5c4ac3f59f268003/profile/banner.webp)
 
+<p align="center">
+  <strong>Solace for the internet</strong>
+</p>
+
+<p align="center">
+  <a href="https://github.com/malgarin-browser/desktop/issues/new?template=01-bug.yml">Report a bug</a> ·
+  <a href="https://github.com/malgarin-browser/desktop/tree/dev/doc/decisions">Design decisions</a> ·
+  <a href="https://github.com/malgarin-browser/desktop/issues/new/choose">Create an issue</a>
+</p>
+
 ## Install on Linux
 
 [Preview 2](https://github.com/malgarin-browser/desktop/releases/tag/v0.1.0-preview.2) · Wayland or X11 · No `sudo` needed
