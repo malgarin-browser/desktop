@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/malgarin-browser/desktop/issues/new?template=01-bug.yml">Report a bug</a> ·
-  <a href="https://github.com/malgarin-browser/desktop/tree/dev/doc/decisions">Design decisions</a> ·
+  <a href="https://github.com/malgarin-browser/desktop/discussions">Discussions</a> ·
   <a href="https://github.com/malgarin-browser/desktop/issues/new/choose">Create an issue</a>
 </p>
 
